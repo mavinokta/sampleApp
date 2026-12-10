@@ -1,0 +1,23 @@
+/**
+ * ci4shield Vite / Tailwind CSS v4 Entry Point.
+ *
+ * Imports upstream fonts, PrimeIcons, Tailwind v4, and the three permanent CSS
+ * layers:
+ *   1. ./css/tailwindadmin-theme.css  (Official theme tokens, palettes & utilities)
+ *   2. ./css/theme-components.css     (Shared Dual-Engine UI component kit)
+ *   3. ./css/app-overrides.css        (Runtime overrides & scrollbar rules)
+ */
+
+@import "primeicons/primeicons.css";
+
+@import "tailwindcss";
+@import "./css/tailwindadmin-theme.css";
+@import "./css/theme-components.css";
+@import "./css/app-overrides.css";
+
+@source "../../app/Modules/**/Views/**/*.php";
+@source "../../app/Modules/**/Libraries/**/*.php";
+@source "../../app/Modules/**/Models/**/*.php";
+@source "../../app/Modules/**/Frontend/**/*.{vue,js}";
+
+@custom-variant dark (&:is(.dark *));

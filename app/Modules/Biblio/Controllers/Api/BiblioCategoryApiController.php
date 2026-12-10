@@ -1,0 +1,266 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Biblio\Controllers\Api;
+
+use App\Controllers\BaseController;
+use CodeIgniter\HTTP\RequestInterface;
+use CodeIgniter\HTTP\ResponseInterface;
+use Modules\Biblio\Libraries\BiblioBookService;
+use Modules\Biblio\Models\BiblioCategoryModel;
+use Modules\Biblio\Validation\BiblioCategoryValidation;
+use Psr\Log\LoggerInterface;
+
+/**
+ * BiblioCategoryApiController (Standalone JSON API Controller for Categories — Zero Traits)
+ *
+ * -----------------------------------------------------------------------------
+ * ARCHITECTURAL CONNECTIONS (Called By / Calls):
+ * - Routes (`app/Modules/Biblio/Config/Routes.php` -> `/bibliocategory/api/*`) dispatch directly to this controller.
+ * - Client-Side Consumers: `Frontend/views/{BiblioCategoryList,BiblioCategoryAdd,BiblioCategoryEdit}.vue`,
+ *   quick-create modals in `Frontend/views/{BiblioBookAdd,BiblioBookEdit}.vue` (`Frontend/utils/biblioHelpers.js`),
+ *   and `Views/bibliobook/{add,edit}/script.php`.
+ * -----------------------------------------------------------------------------
+ */
+final class BiblioCategoryApiController extends BaseController
+{
+    /**
+     * Category model instance.
+     *
+     * @var BiblioCategoryModel
+     */
+    private BiblioCategoryModel $categoryModel;
+
+    /**
+     * Session namespace prefix (`'bibliocategory'`), read by `BaseController::getSessionKey()`
+     * so JSON API list requests synchronize filter state with `BiblioCategoryController`.
+     *
+     * @var string
+     */
+    protected string $viewFolder = 'bibliocategory';
+
+    /**
+     * Initializes the category model after `BaseController::initController`.
+     *
+     * @param RequestInterface  $request  Current HTTP request instance
+     * @param ResponseInterface $response Current HTTP response instance
+     * @param LoggerInterface   $logger   PSR-3 logger instance
+     *
+     * @return void
+     */
+    public function initController(RequestInterface $request, ResponseInterface $response, LoggerInterface $logger): void
+    {
+        parent::initController($request, $response, $logger);
+
+        $this->categoryModel = new BiblioCategoryModel();
+    }
+
+    /**
+     * Returns the paginated, filtered, and sorted category list as JSON.
+     *
+     * @return ResponseInterface
+     */
+    public function list(): ResponseInterface
+    {
+        $criteria  = $this->categoryModel->buildCategoryFilterCriteria($this->request->getPost());
+        $dataLike  = $criteria['dataLike'];
+        $dataWhere = $criteria['dataWhere'];
+
+        $rawLimit  = $this->request->getPost('limit');
+        $rawPage   = $this->request->getPost('page');
+        $rawField  = $this->request->getPost('sortField');
+        $rawOrder  = $this->request->getPost('sortOrder');
+
+        $limit        = BiblioBookService::resolvePerPageLimit(is_scalar($rawLimit) ? (int) $rawLimit : 0);
+        $totalRecords = $this->categoryModel->countRecordsAllLike($dataLike, $dataWhere);
+        $page         = BiblioBookService::clampPage(max(1, is_scalar($rawPage) ? (int) $rawPage : 1), $totalRecords, $limit);
+        $offset       = ($page - 1) * $limit;
+        $order        = $this->categoryModel->resolveSortOrder(
+            is_scalar($rawField) && (string) $rawField !== '' ? (string) $rawField : 'name',
+            is_scalar($rawOrder) && (string) $rawOrder !== '' ? (string) $rawOrder : 'ASC'
+        );
+
+        session()->set([
+            $this->getSessionKey('like')   => $dataLike,
+            $this->getSessionKey('where')  => $dataWhere,
+            $this->getSessionKey('option') => [
+                'categoryOrder' => $order,
+                'categoryLimit' => $limit,
+                'categoryStart' => $page,
+            ],
+        ]);
+
+        $records = $this->categoryModel->getRecordsAllLike($dataLike, $dataWhere, $order, $limit, $offset);
+        $user    = function_exists('auth') ? auth()->user() : null;
+
+        return $this->response->setJSON([
+            'success'      => true,
+            'categories'   => $records,
+            'totalRecords' => $totalRecords,
+            'page'         => $page,
+            'permissions'  => [
+                'canBookAccess' => $user !== null ? $user->can('book.access') : false,
+                'canAction'     => $user !== null ? $user->can('category.action') : false,
+            ],
+        ]);
+    }
+
+    /**
+     * Creates a new category record (used by Vue Add view and the Quick Create modal on the Book form).
+     *
+     * @return ResponseInterface
+     */
+    public function save(): ResponseInterface
+    {
+        $rules = BiblioCategoryValidation::rules();
+        $data  = $this->categoryModel->collectPostData($this->request->getPost());
+
+        if (! $this->validateData($data, $rules)) {
+            $errs = $this->validator->getErrors();
+
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => implode(' ', $errs),
+                'errors'  => $errs,
+            ])->setStatusCode(400);
+        }
+
+        if (! $this->categoryModel->saveRecord($data)) {
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => lang('Category.create_error'),
+            ])->setStatusCode(500);
+        }
+
+        $newId = (int) $this->categoryModel->getInsertID();
+
+        return $this->response->setJSON([
+            'success'  => true,
+            'message'  => lang('Category.created_success'),
+            'category' => [
+                'id'   => $newId,
+                'name' => $data['name'],
+            ],
+        ]);
+    }
+
+    /**
+     * Returns a single category record payload along with its active book count and Audit Trail history.
+     *
+     * @param int $id Category primary key
+     *
+     * @return ResponseInterface
+     */
+    public function edit(int $id): ResponseInterface
+    {
+        $categoryData = $this->categoryModel->getDetailWithBookCount($id);
+        if ($categoryData === null) {
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => lang('Category.record_not_found'),
+            ])->setStatusCode(404);
+        }
+
+        $user = function_exists('auth') ? auth()->user() : null;
+
+        return $this->response->setJSON([
+            'success'      => true,
+            'category'     => $categoryData,
+            'activityLogs' => $this->categoryModel->getActivityHistory($id),
+            'permissions'  => [
+                'canBookAccess' => $user !== null ? $user->can('book.access') : false,
+            ],
+        ]);
+    }
+
+    /**
+     * Validates and updates an existing category record.
+     *
+     * @param int $id Category primary key
+     *
+     * @return ResponseInterface
+     */
+    public function update(int $id): ResponseInterface
+    {
+        $category = $id > 0 ? $this->categoryModel->find($id) : null;
+        if (! $category) {
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => lang('Category.record_not_found'),
+            ])->setStatusCode(404);
+        }
+
+        if ($this->categoryModel->hasConcurrencyConflict($category, $this->request->getPost('expected_updated_at'))) {
+            return $this->response->setJSON([
+                'success'  => false,
+                'conflict' => true,
+                'message'  => lang('Category.concurrent_update_conflict'),
+            ])->setStatusCode(409);
+        }
+
+        $rules = BiblioCategoryValidation::rules($id);
+        $data  = $this->categoryModel->collectPostData($this->request->getPost());
+
+        if (! $this->validateData($data, $rules)) {
+            $errs = $this->validator->getErrors();
+
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => implode(' ', $errs),
+                'errors'  => $errs,
+            ])->setStatusCode(400);
+        }
+
+        if (! $this->categoryModel->updateRecord($id, $data)) {
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => lang('Category.update_error'),
+            ])->setStatusCode(500);
+        }
+
+        return $this->response->setJSON([
+            'success' => true,
+            'message' => lang('Category.updated_success'),
+        ]);
+    }
+
+    /**
+     * Checks book dependencies and soft-deletes the category record.
+     *
+     * @param int $id Category primary key
+     *
+     * @return ResponseInterface
+     */
+    public function delete(int $id): ResponseInterface
+    {
+        $category = $id > 0 ? $this->categoryModel->find($id) : null;
+        if (! $category) {
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => lang('Category.record_not_found'),
+            ])->setStatusCode(404);
+        }
+
+        $dependencies = $this->categoryModel->checkDependenciesBeforeDelete($id);
+        if (! $dependencies['status']) {
+            return $this->response->setJSON([
+                'success' => false,
+                'blocked' => true,
+                'message' => $dependencies['message'],
+            ])->setStatusCode(400);
+        }
+
+        if (! $this->categoryModel->deleteRecord($id)) {
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => lang('Category.delete_error'),
+            ])->setStatusCode(500);
+        }
+
+        return $this->response->setJSON([
+            'success' => true,
+            'message' => lang('Category.deleted_success'),
+        ]);
+    }
+}

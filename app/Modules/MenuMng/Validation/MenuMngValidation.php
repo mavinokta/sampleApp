@@ -1,0 +1,192 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\MenuMng\Validation;
+
+/**
+ * MenuMngValidation Class (Validation Rules & Localized Error Keys)
+ *
+ * Provides centralized validation rules (`$this->validateData()`) for incoming
+ * Sidebar Menu Management (`MenuMng`) requests per the Official CodeIgniter 4 Validation guide.
+ */
+final class MenuMngValidation
+{
+    /**
+     * Returns validation rules for saving or updating a menu item or header (`POST /menumng/save` and `POST /menumng/update/(:num)`).
+     *
+     * @param bool              $requireRoutePath   Whether `route_path` is required (sub-links and direct headers)
+     * @param list<string>|null $allowedPermissions Optional permission key whitelist from `Config\AuthGroups`
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function saveRules(bool $requireRoutePath = false, ?array $allowedPermissions = null): array
+    {
+        $perms = $allowedPermissions;
+        if ($perms === null) {
+            $perms = array_map('strval', array_keys((array) (config('AuthGroups')->permissions ?? [])));
+        }
+        $permInList = $perms !== [] ? implode(',', $perms) : '__none__';
+
+        $routeRules = [
+            $requireRoutePath ? 'required' : 'permit_empty',
+            'max_length[255]',
+            'regex_match[/^\/[A-Za-z0-9_\/\-]*$/]',
+        ];
+
+        return [
+            'title' => [
+                'label'  => lang('MenuMng.val_title'),
+                'rules'  => ['required', 'min_length[1]', 'max_length[255]'],
+                'errors' => [
+                    'required'   => 'MenuMng.validation.title_required',
+                    'min_length' => 'MenuMng.validation.title_min',
+                    'max_length' => 'MenuMng.validation.title_max',
+                ],
+            ],
+            'route_path' => [
+                'label'  => lang('MenuMng.val_route_path'),
+                'rules'  => $routeRules,
+                'errors' => [
+                    'required'    => 'MenuMng.validation.route_required',
+                    'max_length'  => 'MenuMng.validation.route_max',
+                    'regex_match' => 'MenuMng.validation.route_regex',
+                ],
+            ],
+            'icon' => [
+                'label'  => lang('MenuMng.val_icon'),
+                'rules'  => ['permit_empty', 'max_length[100]', 'regex_match[/^pi pi-[a-z0-9\-]+$/]'],
+                'errors' => [
+                    'max_length'  => 'MenuMng.validation.icon_max',
+                    'regex_match' => 'MenuMng.validation.icon_regex',
+                ],
+            ],
+            'icon_color' => [
+                'label'  => lang('MenuMng.val_icon_color'),
+                'rules'  => ['permit_empty', 'max_length[24]', 'in_list[brand,indigo,sky,cyan,emerald,teal,violet,purple,amber,rose]'],
+                'errors' => [
+                    'max_length' => 'MenuMng.validation.color_max',
+                    'in_list'    => 'MenuMng.validation.color_in_list',
+                ],
+            ],
+            'permission_name' => [
+                'label'  => lang('MenuMng.val_permission_name'),
+                'rules'  => ['permit_empty', 'max_length[100]', 'in_list[' . $permInList . ']'],
+                'errors' => [
+                    'max_length' => 'MenuMng.validation.permission_max',
+                    'in_list'    => 'MenuMng.validation.permission_in_list',
+                ],
+            ],
+            'sort_order' => [
+                'label'  => lang('MenuMng.val_sort_order'),
+                'rules'  => ['permit_empty', 'integer'],
+                'errors' => [
+                    'integer' => 'MenuMng.validation.sort_integer',
+                ],
+            ],
+            'is_header' => [
+                'label'  => lang('MenuMng.val_is_header'),
+                'rules'  => ['permit_empty', 'in_list[0,1]'],
+                'errors' => [
+                    'in_list' => 'MenuMng.validation.flag_in_list',
+                ],
+            ],
+            'is_active' => [
+                'label'  => lang('MenuMng.val_is_active'),
+                'rules'  => ['permit_empty', 'in_list[0,1]'],
+                'errors' => [
+                    'in_list' => 'MenuMng.validation.flag_in_list',
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Returns validation rules for a single menu reorder entry (`POST /menumng/reorder`).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function reorderItemRules(): array
+    {
+        return [
+            'id' => [
+                'label'  => lang('MenuMng.field_title'),
+                'rules'  => ['required', 'is_natural_no_zero'],
+                'errors' => [
+                    'required'           => 'MenuMng.validation.id_required',
+                    'is_natural_no_zero' => 'MenuMng.validation.id_natural',
+                ],
+            ],
+            'sort_order' => [
+                'label'  => lang('MenuMng.val_sort_order'),
+                'rules'  => ['required', 'integer'],
+                'errors' => [
+                    'required' => 'MenuMng.validation.sort_required',
+                    'integer'  => 'MenuMng.validation.sort_integer',
+                ],
+            ],
+            'parent_id' => [
+                'label'  => lang('MenuMng.field_parent'),
+                'rules'  => ['permit_empty', 'integer'],
+                'errors' => [
+                    'integer' => 'MenuMng.validation.parent_integer',
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Returns validation rules for bulk menu translation saves (`POST /menulangmng/save`).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function bulkLangRules(): array
+    {
+        return [
+            'group_key' => [
+                'label'  => lang('MenuMng.langmng_groups_title'),
+                'rules'  => ['required', 'min_length[1]', 'max_length[100]'],
+                'errors' => [
+                    'required'   => 'MenuMng.validation.group_required',
+                    'min_length' => 'MenuMng.validation.group_min',
+                    'max_length' => 'MenuMng.validation.group_max',
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Returns validation rules for a single language option item (`POST /menulangmng/save-languages`).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function languageItemRules(): array
+    {
+        return [
+            'code' => [
+                'label'  => lang('MenuMng.langmng_col_code'),
+                'rules'  => ['required', 'alpha_numeric', 'min_length[2]', 'max_length[10]'],
+                'errors' => [
+                    'required'      => 'MenuMng.validation.code_required',
+                    'alpha_numeric' => 'MenuMng.validation.code_alpha_num',
+                    'min_length'    => 'MenuMng.validation.code_min',
+                    'max_length'    => 'MenuMng.validation.code_max',
+                ],
+            ],
+            'order' => [
+                'label'  => lang('MenuMng.langmng_col_order'),
+                'rules'  => ['permit_empty', 'integer'],
+                'errors' => [
+                    'integer' => 'MenuMng.validation.sort_integer',
+                ],
+            ],
+            'status' => [
+                'label'  => lang('MenuMng.langmng_col_status'),
+                'rules'  => ['permit_empty', 'in_list[0,1]'],
+                'errors' => [
+                    'in_list' => 'MenuMng.validation.flag_in_list',
+                ],
+            ],
+        ];
+    }
+}

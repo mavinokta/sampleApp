@@ -1,0 +1,641 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\MenuMng\Libraries;
+
+use Modules\ModuleMng\Libraries\ModuleManager;
+
+/**
+ * MenuLocalizer
+ *
+ * Provides multi-language title resolution (`shield_menu_items.title_lang`),
+ * active menu language list (`languageOptions`) management, header module metadata
+ * resolution, and the default TR/EN/DE menu translation dictionary.
+ */
+final class MenuLocalizer
+{
+    /**
+     * Canonical sidebar color palette keys supported across HTML and Vue themes.
+     *
+     * @var list<string>
+     */
+    public const COLOR_PALETTE_KEYS = ['brand', 'sky', 'emerald', 'violet', 'amber', 'rose'];
+
+    /**
+     * Per-request cache of all normalized menu languages.
+     *
+     * @var list<array{code: string, name: array<string, string>, order: int, status: int}>|null
+     */
+    private static ?array $allMenuLanguagesCache = null;
+
+    /**
+     * Per-request cache of route and header translations discovered from module manifests.
+     *
+     * @var array{routes: array<string, array<string, string>>, headers: array<string, array<string, string>>}|null
+     */
+    private static ?array $manifestTitleLangCache = null;
+
+    /**
+     * Returns the atomic PHP cache file path for `MenuMng.languages`.
+     *
+     * @return string
+     */
+    private static function languagesCacheFile(): string
+    {
+        return WRITEPATH . 'cache' . DIRECTORY_SEPARATOR . 'menu_languages.php';
+    }
+
+    /**
+     * Returns the atomic PHP cache file path for manifest route/header dictionaries.
+     *
+     * @return string
+     */
+    private static function manifestDictCacheFile(): string
+    {
+        return WRITEPATH . 'cache' . DIRECTORY_SEPARATOR . 'menu_manifest_dicts.php';
+    }
+
+    /**
+     * Atomically writes a PHP cache array to disk via a temporary file and rename.
+     *
+     * @param string               $path Target cache file path
+     * @param array<string, mixed> $data Cache payload
+     *
+     * @return void
+     */
+    private static function writeCacheFile(string $path, array $data): void
+    {
+        $dir = dirname($path);
+        if (! is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+
+        $tmpFile = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        $content = "<?php\n\ndeclare(strict_types=1);\n\nreturn " . var_export($data, true) . ";\n";
+
+        if (@file_put_contents($tmpFile, $content, LOCK_EX) !== false) {
+            @rename($tmpFile, $path);
+        }
+    }
+
+    /**
+     * Clears in-memory and file-backed language and manifest dictionary caches.
+     *
+     * @return void
+     */
+    public static function clearCache(): void
+    {
+        self::$allMenuLanguagesCache  = null;
+        self::$manifestTitleLangCache = null;
+
+        foreach ([self::languagesCacheFile(), self::manifestDictCacheFile()] as $path) {
+            if (is_file($path)) {
+                @unlink($path);
+            }
+        }
+    }
+
+    /**
+     * Returns the configured menu languages (`setting('MenuMng.languages')`).
+     *
+     * @param bool $onlyActive When true, returns only active languages (`status == 1`).
+     *
+     * @return list<array{code: string, name: array<string, string>, order: int, status: int}>
+     */
+    public static function getMenuLanguages(bool $onlyActive = true): array
+    {
+        if (self::$allMenuLanguagesCache === null) {
+            $cachePath = self::languagesCacheFile();
+            $cached    = is_file($cachePath) ? (@include $cachePath) : null;
+            if (is_array($cached)) {
+                self::$allMenuLanguagesCache = $cached;
+            }
+        }
+
+        if (self::$allMenuLanguagesCache === null) {
+            $raw = [];
+
+            if (function_exists('setting')) {
+                $saved = setting('MenuMng.languages');
+                if (is_string($saved) && $saved !== '') {
+                    $decoded = json_decode($saved, true);
+                    if (is_array($decoded)) {
+                        $raw = $decoded;
+                    }
+                } elseif (is_array($saved)) {
+                    $raw = $saved;
+                }
+            }
+
+            if (empty($raw)) {
+                $raw = [
+                    ['code' => 'tr', 'name' => ['tr' => 'Türkçe', 'en' => 'Turkish'], 'order' => 1, 'status' => 1],
+                    ['code' => 'en', 'name' => ['tr' => 'İngilizce', 'en' => 'English'], 'order' => 2, 'status' => 1],
+                    ['code' => 'de', 'name' => ['tr' => 'Almanca', 'en' => 'German'], 'order' => 3, 'status' => 1],
+                ];
+            }
+
+            $normalized = [];
+            foreach ($raw as $idx => $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+                $code = strtolower(trim((string) ($item['code'] ?? '')));
+                if ($code === '') {
+                    continue;
+                }
+                $status = 1;
+                if (isset($item['status'])) {
+                    $status = (int) $item['status'];
+                } elseif (isset($item['active'])) {
+                    $status = (int) $item['active'];
+                }
+
+                $nameMap = ['tr' => strtoupper($code), 'en' => strtoupper($code)];
+                if (is_array($item['name'] ?? null)) {
+                    $nameMap = $item['name'];
+                }
+
+                $normalized[] = [
+                    'code'   => $code,
+                    'name'   => $nameMap,
+                    'order'  => (int) ($item['order'] ?? ($idx + 1)),
+                    'status' => $status,
+                ];
+            }
+
+            usort($normalized, static fn (array $a, array $b): int => $a['order'] <=> $b['order']);
+            self::$allMenuLanguagesCache = $normalized;
+            self::writeCacheFile(self::languagesCacheFile(), $normalized);
+        }
+
+        if (! $onlyActive) {
+            return self::$allMenuLanguagesCache;
+        }
+
+        return array_values(array_filter(
+            self::$allMenuLanguagesCache,
+            static fn (array $l): bool => (int) ($l['status'] ?? 0) === 1
+        ));
+    }
+
+    /**
+     * Persists the menu language configuration (`MenuMng.languages`).
+     *
+     * @param list<array<string, mixed>> $languages
+     *
+     * @return void
+     */
+    public static function saveMenuLanguages(array $languages): void
+    {
+        $clean = [];
+        foreach ($languages as $idx => $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+            $code = strtolower(trim((string) ($item['code'] ?? '')));
+            if ($code === '') {
+                continue;
+            }
+
+            $rawNameMap = is_array($item['name'] ?? null) ? $item['name'] : [];
+            $nameMap    = [];
+            foreach ($rawNameMap as $locKey => $locVal) {
+                $cleanLoc = strtolower(trim((string) $locKey));
+                if ($cleanLoc === '' || ! is_scalar($locVal)) {
+                    continue;
+                }
+                $cleanVal = mb_substr(trim(strip_tags((string) $locVal)), 0, 100);
+                if ($cleanVal !== '') {
+                    $nameMap[$cleanLoc] = $cleanVal;
+                }
+            }
+            if ($nameMap === []) {
+                $upperCode     = strtoupper($code);
+                $nameMap['tr'] = $upperCode;
+                $nameMap['en'] = $upperCode;
+            }
+
+            $clean[$code] = [
+                'code'   => $code,
+                'name'   => $nameMap,
+                'order'  => (int) ($item['order'] ?? ($idx + 1)),
+                'status' => ((int) ($item['status'] ?? 0) === 1) ? 1 : 0,
+            ];
+        }
+
+        $clean = array_values($clean);
+        usort($clean, static fn (array $a, array $b): int => $a['order'] <=> $b['order']);
+        $json = json_encode($clean, JSON_UNESCAPED_UNICODE);
+
+        if (function_exists('setting')) {
+            setting('MenuMng.languages', $json);
+        }
+        self::clearCache();
+    }
+
+    /**
+     * Builds the default multi-language (`tr`, `en`, `de`) translation map for known routes and headers.
+     *
+     * @param string      $title
+     * @param string|null $routePath
+     *
+     * @return array<string, string>
+     */
+    public static function buildDefaultTitleLang(string $title, ?string $routePath = null): array
+    {
+        $routeDictionary = [
+            '/'            => ['tr' => 'Ana Sayfa', 'en' => 'Dashboard', 'de' => 'Startseite'],
+            '/dashboard'   => ['tr' => 'Kontrol Paneli', 'en' => 'Dashboard', 'de' => 'Dashboard'],
+            '/profile'     => ['tr' => 'Profil', 'en' => 'Profile', 'de' => 'Profil'],
+            '/usermng'     => ['tr' => 'Kullanıcı Listesi', 'en' => 'User List', 'de' => 'Benutzerliste'],
+            '/usermng/add' => ['tr' => 'Yeni Kullanıcı', 'en' => 'New User', 'de' => 'Neuer Benutzer'],
+            '/rolemng'     => ['tr' => 'Grup & Rol İzinleri', 'en' => 'Group & Role Permissions', 'de' => 'Rollen & Berechtigungen'],
+            '/menumng'     => ['tr' => 'Menü Yönetimi', 'en' => 'Menu Management', 'de' => 'Menüverwaltung'],
+            '/menulangmng' => ['tr' => 'Menü Dil Yönetimi', 'en' => 'Menu Language Management', 'de' => 'Menüsprachen'],
+            '/settings'    => ['tr' => 'Site Ayarları', 'en' => 'Site Settings', 'de' => 'Seiteneinstellungen'],
+            '/modulemng'   => ['tr' => 'Modül Yönetimi', 'en' => 'Module Management', 'de' => 'Modulverwaltung'],
+            '/legalmng'    => ['tr' => 'Yasal Metinler & Politikalar', 'en' => 'Legal Texts & Policies', 'de' => 'Rechtstexte & Richtlinien'],
+        ];
+
+        $headerDictionary = [
+            'Ana Sayfa'          => ['tr' => 'Ana Sayfa', 'en' => 'Home', 'de' => 'Startseite'],
+            'Ana sayfa'          => ['tr' => 'Ana Sayfa', 'en' => 'Home', 'de' => 'Startseite'],
+            'Home'               => ['tr' => 'Ana Sayfa', 'en' => 'Home', 'de' => 'Startseite'],
+            'Kullanıcı Yönetimi' => ['tr' => 'Kullanıcı Yönetimi', 'en' => 'User Management', 'de' => 'Benutzerverwaltung'],
+            'User Management'    => ['tr' => 'Kullanıcı Yönetimi', 'en' => 'User Management', 'de' => 'Benutzerverwaltung'],
+            'Sistem Yönetimi'    => ['tr' => 'Sistem Yönetimi', 'en' => 'System Management', 'de' => 'Systemverwaltung'],
+            'System Management'  => ['tr' => 'Sistem Yönetimi', 'en' => 'System Management', 'de' => 'Systemverwaltung'],
+            'Ayarlar'            => ['tr' => 'Ayarlar', 'en' => 'Settings', 'de' => 'Einstellungen'],
+            'Settings'           => ['tr' => 'Ayarlar', 'en' => 'Settings', 'de' => 'Einstellungen'],
+        ];
+
+        $cleanRoute = $routePath !== null && trim($routePath) !== ''
+            ? ('/' . ltrim(trim($routePath), '/'))
+            : '';
+
+        if ($cleanRoute !== '' && isset($routeDictionary[$cleanRoute])) {
+            return $routeDictionary[$cleanRoute];
+        }
+
+        $manifestDicts = self::getManifestDictionaries();
+        if ($cleanRoute !== '' && isset($manifestDicts['routes'][$cleanRoute])) {
+            return $manifestDicts['routes'][$cleanRoute];
+        }
+
+        $cleanTitle = trim($title);
+        if ($cleanTitle !== '' && isset($headerDictionary[$cleanTitle])) {
+            return $headerDictionary[$cleanTitle];
+        }
+        if ($cleanTitle !== '' && isset($manifestDicts['headers'][$cleanTitle])) {
+            return $manifestDicts['headers'][$cleanTitle];
+        }
+
+        return [
+            'tr' => $cleanTitle,
+            'en' => $cleanTitle,
+            'de' => $cleanTitle,
+        ];
+    }
+
+    /**
+     * Collects TR/EN/DE route and header translations dynamically from each module's `Config/Module.php` manifest.
+     *
+     * @return array{routes: array<string, array<string, string>>, headers: array<string, array<string, string>>}
+     */
+    private static function getManifestDictionaries(): array
+    {
+        if (self::$manifestTitleLangCache !== null) {
+            return self::$manifestTitleLangCache;
+        }
+
+        $files = glob(APPPATH . 'Modules/*/Config/Module.php') ?: [];
+        sort($files, SORT_STRING);
+
+        $sigParts = [];
+        foreach ($files as $manifestFile) {
+            $sigParts[] = basename(dirname($manifestFile, 2)) . ':' . (@filemtime($manifestFile) ?: 0);
+        }
+        $fingerprint = md5(implode('|', $sigParts));
+        $cachePath   = self::manifestDictCacheFile();
+
+        if (is_file($cachePath)) {
+            $cached = @include $cachePath;
+            if (is_array($cached) && ($cached['fingerprint'] ?? '') === $fingerprint && is_array($cached['data'] ?? null)) {
+                return self::$manifestTitleLangCache = $cached['data'];
+            }
+        }
+
+        $routes  = [];
+        $headers = [];
+
+        if ($files !== []) {
+            $langService = service('language');
+            $prevLocale  = $langService->getLocale();
+
+            try {
+                foreach ($files as $manifestFile) {
+                    $langService->setLocale('tr');
+                    $trCfg = require $manifestFile;
+                    $langService->setLocale('en');
+                    $enCfg = require $manifestFile;
+
+                    if (! is_array($trCfg) || ! is_array($enCfg)) {
+                        continue;
+                    }
+
+                    $trMenus = is_array($trCfg['menus'] ?? null) ? $trCfg['menus'] : [];
+                    $enMenus = is_array($enCfg['menus'] ?? null) ? $enCfg['menus'] : [];
+
+                    foreach ($trMenus as $gIdx => $trGroup) {
+                        if (! is_array($trGroup)) {
+                            continue;
+                        }
+                        $enGroup  = is_array($enMenus[$gIdx] ?? null) ? $enMenus[$gIdx] : [];
+                        $trHeader = trim((string) ($trGroup['header'] ?? ''));
+                        $enHeader = trim((string) ($enGroup['header'] ?? $trHeader));
+                        $deHeader = trim((string) ($trGroup['header_lang']['de'] ?? $enHeader));
+
+                        if ($trHeader !== '') {
+                            $headerEntry        = ['tr' => $trHeader, 'en' => $enHeader, 'de' => $deHeader];
+                            $headers[$trHeader] = $headerEntry;
+                            if ($enHeader !== '') {
+                                $headers[$enHeader] = $headerEntry;
+                            }
+                        }
+
+                        $enByPath = [];
+                        foreach ((array) ($enGroup['items'] ?? []) as $enItem) {
+                            if (is_array($enItem) && ! empty($enItem['path'])) {
+                                $p = '/' . ltrim(trim((string) $enItem['path']), '/');
+                                $enByPath[$p] = $enItem;
+                            }
+                        }
+
+                        foreach ((array) ($trGroup['items'] ?? []) as $trItem) {
+                            if (! is_array($trItem) || empty($trItem['path'])) {
+                                continue;
+                            }
+                            $cleanPath = '/' . ltrim(trim((string) $trItem['path']), '/');
+                            $trTitle   = trim((string) ($trItem['title'] ?? ''));
+                            $enItem    = $enByPath[$cleanPath] ?? [];
+                            $enTitle   = trim((string) ($enItem['title'] ?? $trTitle));
+                            $deTitle   = trim((string) ($trItem['title_lang']['de'] ?? $enTitle));
+
+                            $routes[$cleanPath] = [
+                                'tr' => $trTitle,
+                                'en' => $enTitle,
+                                'de' => $deTitle,
+                            ];
+                        }
+                    }
+                }
+            } finally {
+                $langService->setLocale($prevLocale);
+            }
+        }
+
+        $result = [
+            'routes'  => $routes,
+            'headers' => $headers,
+        ];
+        self::writeCacheFile($cachePath, [
+            'fingerprint' => $fingerprint,
+            'data'        => $result,
+        ]);
+
+        return self::$manifestTitleLangCache = $result;
+    }
+
+    /**
+     * Decodes the `title_lang` JSON column into an array and fills missing languages from the default dictionary.
+     *
+     * @param string|null $json
+     * @param string      $fallbackTitle
+     * @param string|null $routePath
+     *
+     * @return array<string, string>
+     */
+    public static function decodeTitleLang(?string $json, string $fallbackTitle = '', ?string $routePath = null): array
+    {
+        $decoded = [];
+
+        if (is_string($json) && trim($json) !== '') {
+            $parsed = json_decode($json, true);
+            if (is_array($parsed)) {
+                foreach ($parsed as $k => $v) {
+                    if (is_string($k) && is_scalar($v) && trim((string) $v) !== '') {
+                        $decoded[strtolower(trim($k))] = trim((string) $v);
+                    }
+                }
+            }
+        }
+
+        $menuLanguages = self::getMenuLanguages(false);
+        $needsDefaults = empty($decoded['tr'])
+            || empty($decoded['en'])
+            || (isset($decoded['tr'], $decoded['en']) && $decoded['tr'] === $decoded['en']);
+
+        if (! $needsDefaults) {
+            foreach ($menuLanguages as $langMeta) {
+                if (empty($decoded[$langMeta['code']])) {
+                    $needsDefaults = true;
+                    break;
+                }
+            }
+        }
+
+        if ($needsDefaults) {
+            $defaults = self::buildDefaultTitleLang($fallbackTitle, $routePath);
+            foreach ($defaults as $langCode => $val) {
+                if (! isset($decoded[$langCode]) || $decoded[$langCode] === '') {
+                    $decoded[$langCode] = $val;
+                } elseif ($langCode !== 'tr' && isset($defaults['tr']) && $val !== $defaults['tr'] && $decoded[$langCode] === ($decoded['tr'] ?? '')) {
+                    $decoded[$langCode] = $val;
+                }
+            }
+        }
+
+        foreach ($menuLanguages as $langMeta) {
+            $lc = $langMeta['code'];
+            if (! isset($decoded[$lc])) {
+                $decoded[$lc] = $decoded['tr'] ?? $fallbackTitle;
+            }
+        }
+
+        return $decoded;
+    }
+
+    /**
+     * Resolves the display title of a menu item according to the active language, session, or default locale.
+     *
+     * @param array<string, mixed> $row    Menu database row or normalized node
+     * @param string|null          $locale Explicit locale override
+     *
+     * @return string
+     */
+    public static function resolveLocalizedTitle(array $row, ?string $locale = null): string
+    {
+        $resolvedLocale = $locale !== null ? trim($locale) : '';
+        if ($resolvedLocale === '') {
+            $langLocale  = function_exists('service') ? (string) service('language')->getLocale() : '';
+            $sessionLang = function_exists('session') ? (string) (session()->get('lang') ?? '') : '';
+            $defaultLang = function_exists('setting') ? (string) (setting('Site.defaultLanguage') ?? '') : '';
+
+            if (trim($langLocale) !== '') {
+                $resolvedLocale = $langLocale;
+            } elseif (trim($sessionLang) !== '') {
+                $resolvedLocale = $sessionLang;
+            } elseif (trim($defaultLang) !== '') {
+                $resolvedLocale = $defaultLang;
+            } else {
+                $resolvedLocale = 'tr';
+            }
+        }
+        $activeLocale = strtolower(trim($resolvedLocale));
+        if ($activeLocale === '') {
+            $activeLocale = 'tr';
+        }
+
+        $fallback  = (string) ($row['title'] ?? '');
+        $routePath = isset($row['route_path']) ? (string) $row['route_path'] : null;
+        if (is_array($row['title_lang'] ?? null)) {
+            $langMap = $row['title_lang'];
+        } else {
+            $rawTitleLang = isset($row['title_lang']) ? (string) $row['title_lang'] : null;
+            $langMap      = self::decodeTitleLang($rawTitleLang, $fallback, $routePath);
+        }
+
+        if (! empty($langMap[$activeLocale])) {
+            return (string) $langMap[$activeLocale];
+        }
+
+        if (! empty($langMap['tr'])) {
+            return (string) $langMap['tr'];
+        }
+
+        return $fallback;
+    }
+
+    /**
+     * Normalizes a menu/module color token into one of `COLOR_PALETTE_KEYS`.
+     *
+     * @param string|null $raw      Raw color token (`brand`, `indigo`, `sky`, `cyan`, `emerald`, `teal`, `violet`, `purple`, `amber`, `rose`)
+     * @param string      $fallback Default value when empty or unknown
+     *
+     * @return string
+     */
+    public static function normalizeColorKey(?string $raw, string $fallback = ''): string
+    {
+        $key = strtolower(trim((string) $raw));
+        if ($key === '') {
+            return $fallback;
+        }
+
+        $map = [
+            'brand'   => 'brand',
+            'indigo'  => 'brand',
+            'sky'     => 'sky',
+            'cyan'    => 'sky',
+            'emerald' => 'emerald',
+            'teal'    => 'emerald',
+            'violet'  => 'violet',
+            'purple'  => 'violet',
+            'amber'   => 'amber',
+            'rose'    => 'rose',
+        ];
+
+        return $map[$key] ?? $fallback;
+    }
+
+    /**
+     * Resolves the `icon`, `color`, `defaultColor`, `iconColor`, and `moduleKey` for a root menu header
+     * by matching it against `ModuleManager::getInstalledModules()`.
+     *
+     * @param array<string, mixed>       $root
+     * @param list<array<string, mixed>> $children
+     *
+     * @return array{icon: string, color: string, defaultColor: string, iconColor: string, moduleKey: string}
+     */
+    public static function resolveHeaderModuleMeta(array $root, array $children = []): array
+    {
+        $installed = ModuleManager::getInstalledModules();
+        $title     = trim((string) ($root['title'] ?? ''));
+        $rootRoute = trim((string) ($root['route_path'] ?? ''));
+
+        $matchedMod = null;
+
+        if (in_array($title, ['Ana Sayfa', 'Ana sayfa', 'Home', lang('MenuMng.seed.header_home')], true) || $rootRoute === '/' || $rootRoute === '/dashboard') {
+            $matchedMod = $installed['thememng'] ?? null;
+            $defIcon    = 'pi pi-home';
+            $defColor   = (string) ($matchedMod['color'] ?? 'brand');
+        } elseif (in_array($title, ['Kullanıcı Yönetimi', 'User Management', lang('MenuMng.seed.header_usermng')], true)) {
+            $matchedMod = $installed['usermng'] ?? null;
+            $defIcon    = (string) ($matchedMod['icon'] ?? 'pi pi-users');
+            $defColor   = (string) ($matchedMod['color'] ?? 'indigo');
+        } elseif (in_array($title, ['Ayarlar', 'Settings', 'Sistem Yönetimi', 'System Management', lang('MenuMng.seed.header_settings')], true)) {
+            $matchedMod = $installed['settingsmng'] ?? null;
+            $defIcon    = (string) ($matchedMod['icon'] ?? 'pi pi-sliders-h');
+            $defColor   = (string) ($matchedMod['color'] ?? 'brand');
+        } else {
+            $defIcon  = 'pi pi-folder';
+            $defColor = 'brand';
+
+            foreach ($installed as $mod) {
+                foreach ((array) ($mod['menus'] ?? []) as $mGroup) {
+                    if (trim((string) ($mGroup['header'] ?? '')) === $title) {
+                        $matchedMod = $mod;
+                        break 2;
+                    }
+                }
+            }
+
+            if ($matchedMod === null) {
+                $candidatePaths = [];
+                if ($rootRoute !== '') {
+                    $candidatePaths[] = '/' . ltrim($rootRoute, '/');
+                }
+                foreach ($children as $ch) {
+                    $cp = trim((string) ($ch['route_path'] ?? $ch['path'] ?? ''));
+                    if ($cp !== '') {
+                        $candidatePaths[] = '/' . ltrim($cp, '/');
+                    }
+                }
+
+                foreach ($candidatePaths as $cPath) {
+                    foreach ($installed as $mod) {
+                        foreach ((array) ($mod['routePrefixes'] ?? []) as $prefix) {
+                            $cleanPrefix = '/' . ltrim((string) $prefix, '/');
+                            if ($cPath === $cleanPrefix || str_starts_with($cPath, $cleanPrefix . '/')) {
+                                $matchedMod = $mod;
+                                break 3;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if ($matchedMod !== null) {
+                $defIcon  = (string) ($matchedMod['icon'] ?? 'pi pi-box');
+                $defColor = (string) ($matchedMod['color'] ?? 'brand');
+            }
+        }
+
+        $rawRootIcon  = trim((string) ($root['icon'] ?? ''));
+        $finalIcon    = ($rawRootIcon !== '' && ! in_array($rawRootIcon, ['PlugInIcon', 'folder', 'pi pi-folder', 'circle'], true))
+            ? ModuleManager::normalizeIconClass($rawRootIcon)
+            : ModuleManager::normalizeIconClass($defIcon);
+        $defaultColor = self::normalizeColorKey($defColor, 'brand');
+        $customColor  = self::normalizeColorKey(isset($root['icon_color']) ? (string) $root['icon_color'] : null, '');
+
+        return [
+            'icon'         => $finalIcon,
+            'color'        => $customColor !== '' ? $customColor : $defaultColor,
+            'defaultColor' => $defaultColor,
+            'iconColor'    => $customColor,
+            'moduleKey'    => (string) ($matchedMod['key'] ?? ''),
+        ];
+    }
+}
+

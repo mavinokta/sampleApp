@@ -1,0 +1,294 @@
+/**
+ * usermngApi.js (UserMng Module Central Endpoint Map, 0ms SPA Memory Cache & Hydration Helpers)
+ *
+ * All `/usermng/...` URLs, in-memory cache state, SSR bridge hydration, and detail cache sync
+ * live here; pure stateless helpers are imported and re-exported from `usermngHelpers.js`.
+ */
+export * from './usermngHelpers'
+
+/**
+ * Encodes a dynamic route segment safely for UserMng endpoint builders.
+ *
+ * @param {string|number} v Raw path segment
+ * @returns {string}
+ */
+const enc = (v) => encodeURIComponent(String(v))
+
+export const USERMNG_API = {
+  listPage: '/usermng',
+  addPage: '/usermng/add',
+  groupsPage: '/rolemng',
+  editPage: (userId) => `/usermng/edit/${enc(userId)}`,
+  editPermissionsTab: (userId) => `/usermng/edit/${enc(userId)}?tab=permissions`,
+  editPermissionsPage: (userId) => `/usermng/edit/${enc(userId)}?tab=permissions&cat=direct`,
+  csrf: '/usermng/csrf',
+  apiList: '/usermng/api/list',
+  export: '/usermng/export',
+  apiDetail: (userId) => `/usermng/api/detail/${enc(userId)}`,
+  addSave: '/usermng/add/save',
+  active: (userId) => `/usermng/active/${enc(userId)}`,
+  delete: (userId) => `/usermng/delete/${enc(userId)}`,
+  updateProfile: (id) => `/usermng/updateprofile/${enc(id)}`,
+  updateProfileImage: (id) => `/usermng/updateProfileImage/${enc(id)}`,
+  updateNotes: (id) => `/usermng/updatenotes/${enc(id)}`,
+  changePassword: (id) => `/usermng/changepassword/${enc(id)}`,
+  updateUserPermissions: (userId) => `/rolemng/updateuserpermissions/${enc(userId)}`,
+  moduleTab: (userId, tabKey) => `/usermng/module-tab/${enc(userId)}/${enc(tabKey)}`,
+  statesByCountry: (countryCode) => `/usermng/states/${enc(countryCode)}`
+}
+
+export const usermngMemoryCache = {
+  users: null,
+  groups: null,
+  summary: null,
+  perms: null,
+  detailsById: {}
+}
+
+/**
+ * Hydrates initial list rows, role groups, KPI summary, and actor permissions from memory cache or SSR window bridge.
+ *
+ * @param {Function} t Translator helper
+ * @returns {{ users: Array<Record<string, any>>, groups: Array<Record<string, any>>, summary: Record<string, number>, perms: Record<string, boolean> }}
+ */
+export function hydrateUserListStateFromWindow(t) {
+  let initialUsers = []
+  if (Array.isArray(usermngMemoryCache.users)) {
+    initialUsers = usermngMemoryCache.users
+  } else if (typeof window !== 'undefined' && window.vueData) {
+    if (Array.isArray(window.vueData)) {
+      initialUsers = window.vueData
+    } else if (Array.isArray(window.vueData.users)) {
+      initialUsers = window.vueData.users
+    }
+    window.vueData = null
+  }
+
+  let initialGroups = [
+    { name: 'superadmin', title: t('UserMng.groups.superadmin.title') },
+    { name: 'admin', title: t('UserMng.groups.admin.title') },
+    { name: 'user', title: t('UserMng.groups.user.title') }
+  ]
+  if (Array.isArray(usermngMemoryCache.groups) && usermngMemoryCache.groups.length > 0) {
+    initialGroups = usermngMemoryCache.groups
+  } else if (typeof window !== 'undefined' && Array.isArray(window.vueGroups) && window.vueGroups.length > 0) {
+    initialGroups = window.vueGroups
+  }
+
+  let initialSummary = {
+    total: initialUsers.length,
+    active: initialUsers.filter((u) => Number(u.active) === 1).length,
+    inactive: initialUsers.filter((u) => Number(u.active) !== 1).length,
+    direct_perms: initialUsers.filter((u) => Number(u.direct_permission_count || 0) > 0).length
+  }
+  if (usermngMemoryCache.summary) {
+    initialSummary = { ...usermngMemoryCache.summary }
+  } else if (typeof window !== 'undefined' && window.vueSummary) {
+    initialSummary = { ...window.vueSummary }
+    window.vueSummary = null
+  }
+
+  let initialPerms = { canAction: true, canView: true, canRoles: true, canManageRoles: true }
+  if (usermngMemoryCache.perms) {
+    initialPerms = { ...usermngMemoryCache.perms }
+  } else if (typeof window !== 'undefined' && window.vuePerms) {
+    initialPerms = { ...window.vuePerms }
+    window.vuePerms = null
+  }
+
+  return { users: initialUsers, groups: initialGroups, summary: initialSummary, perms: initialPerms }
+}
+
+/**
+ * Synchronizes UserMngEdit reactive state into `usermngMemoryCache.detailsById` and `usermngMemoryCache.users`.
+ *
+ * @param {number}              uid  Target Shield user ID
+ * @param {Record<string, any>} refs Edit page reactive refs bundle
+ * @returns {void}
+ */
+export function syncUserMngDetailMemoryCache(uid, refs) {
+  if (uid <= 0) {
+    return
+  }
+  usermngMemoryCache.detailsById[uid] = {
+    user: { ...refs.user.value },
+    profile: { ...refs.profile.value },
+    allCountries: refs.allCountries.value,
+    phoneCodes: refs.phoneCodes.value,
+    cities: refs.cities.value,
+    yxlOptions: refs.yxlOptions.value,
+    groups: refs.allGroups?.value || refs.shieldAllGroups.value,
+    shieldAllGroups: refs.shieldAllGroups.value,
+    shieldUserGroups: [...refs.userGroups.value],
+    shieldPermissionGroups: refs.shieldPermissionGroups.value,
+    shieldUserPermissions: [...refs.userPermissions.value],
+    shieldMatrix: refs.shieldMatrix.value,
+    shieldCategoryMeta: refs.shieldCategoryMeta.value,
+    moduleProfileTabs: refs.moduleProfileTabs.value,
+    auditHistory: refs.auditHistory.value,
+    canEditUser: refs.user.value?.can_edit !== false
+  }
+  if (Array.isArray(usermngMemoryCache.users)) {
+    const idx = usermngMemoryCache.users.findIndex((u) => Number(u.id) === uid)
+    if (idx !== -1) {
+      usermngMemoryCache.users[idx] = {
+        ...usermngMemoryCache.users[idx],
+        username: refs.user.value.username,
+        email: refs.user.value.email,
+        active: refs.user.value.active ? 1 : 0,
+        first_name: refs.profile.value.first_name,
+        last_name: refs.profile.value.last_name,
+        full_name: `${refs.profile.value.first_name || ''} ${refs.profile.value.last_name || ''}`.trim(),
+        image: refs.profile.value.image,
+        profileImageUrl: refs.profile.value.profileImageUrl,
+        profileThumbUrl: refs.profile.value.profileThumbUrl
+      }
+    }
+  }
+}
+
+/**
+ * Applies a fresh `/usermng/api/detail/{id}` response into `UserMngEdit` reactive refs.
+ *
+ * @param {number}              uid  Target Shield user ID
+ * @param {Record<string, any>} refs Edit page reactive refs bundle
+ * @param {Record<string, any>} data Parsed API JSON payload
+ * @returns {void}
+ */
+export function applyUserMngDetailApiPayload(uid, refs, data) {
+  if (!data?.success) {
+    return
+  }
+  if (data.user) {
+    refs.user.value = {
+      ...data.user,
+      can_edit: data.canEditUser !== undefined ? Boolean(data.canEditUser) : data.user.can_edit !== false,
+      is_readonly: data.canEditUser !== undefined ? !data.canEditUser : Boolean(data.user.is_readonly)
+    }
+  }
+  if (data.profile) {
+    refs.profile.value = { ...data.profile, country: data.profile.country || '' }
+    refs.expectedUpdatedAt.value = data.profile.updated_at || ''
+  }
+  if (Array.isArray(data.allCountries) && data.allCountries.length) {
+    refs.allCountries.value = data.allCountries
+  }
+  if (Array.isArray(data.phoneCodes) && data.phoneCodes.length) {
+    refs.phoneCodes.value = data.phoneCodes
+  }
+  if (Array.isArray(data.cities)) {
+    refs.cities.value = data.cities
+  }
+  if (data.yxlOptions) {
+    refs.yxlOptions.value = data.yxlOptions
+  }
+  if (data.groups && refs.allGroups) {
+    refs.allGroups.value = data.groups
+  }
+  if (data.shieldAllGroups) {
+    refs.shieldAllGroups.value = data.shieldAllGroups
+  }
+  if (Array.isArray(data.shieldUserGroups)) {
+    refs.userGroups.value = data.shieldUserGroups
+  }
+  if (data.shieldPermissionGroups) {
+    refs.shieldPermissionGroups.value = data.shieldPermissionGroups
+    if (refs.selectedCategory.value !== '__direct__' && !refs.shieldPermissionGroups.value[refs.selectedCategory.value]) {
+      refs.selectedCategory.value = Object.keys(refs.shieldPermissionGroups.value)[0] || 'usermng'
+    }
+  }
+  if (Array.isArray(data.shieldUserPermissions)) {
+    refs.userPermissions.value = data.shieldUserPermissions.map((p) => (typeof p === 'object' && p !== null ? p.permission || p.name : p))
+  }
+  if (data.shieldMatrix) {
+    refs.shieldMatrix.value = data.shieldMatrix
+  }
+  if (data.shieldCategoryMeta) {
+    refs.shieldCategoryMeta.value = data.shieldCategoryMeta
+  }
+  if (Array.isArray(data.moduleProfileTabs)) {
+    refs.moduleProfileTabs.value = data.moduleProfileTabs.map((tab) => ({ ...tab, values: { ...(tab.values || {}) } }))
+  }
+  if (Array.isArray(data.auditHistory)) {
+    refs.auditHistory.value = data.auditHistory
+  }
+  syncUserMngDetailMemoryCache(uid, refs)
+}
+
+/**
+ * Builds the FormData payload for updating a user's profile and active state.
+ *
+ * @param {Record<string, any>} prof              Profile fields object
+ * @param {boolean}             isActive          Active account flag
+ * @param {string}              expectedUpdatedAt Optimistic locking timestamp
+ * @returns {FormData}
+ */
+export function buildUserMngProfileFormData(prof, isActive, expectedUpdatedAt) {
+  const fd = new FormData()
+  const fields = ['first_name', 'last_name', 'gender', 'age', 'phone_country_code', 'phone', 'nationality', 'city']
+  fields.forEach((k) => fd.append(k, prof[k] ?? ''))
+  fd.append('country', prof.country ?? '')
+  fd.append('active', isActive ? '1' : '0')
+  if (expectedUpdatedAt) {
+    fd.append('expectedUpdatedAt', expectedUpdatedAt)
+  }
+  return fd
+}
+
+/**
+ * Applies a saved avatar response to UserMngEdit refs and synchronizes cache.
+ *
+ * @param {number}              uid  Target Shield user ID
+ * @param {Record<string, any>} refs Edit page reactive refs bundle
+ * @param {Record<string, any>} data Upload response payload
+ * @returns {boolean}
+ */
+export function applyUserMngImageSaved(uid, refs, data) {
+  if (!data?.success || !data.image) {
+    return false
+  }
+  refs.profile.value.image = data.image
+  refs.profile.value.profileImageUrl = data.imagePath || `/uploads/profile/${data.image}`
+  refs.profile.value.profileThumbUrl = data.thumbPath || data.imagePath || `/uploads/profile/${data.image}`
+  if (data.updated_at) {
+    refs.profile.value.updated_at = data.updated_at
+    refs.expectedUpdatedAt.value = data.updated_at
+  }
+  if (Array.isArray(data.auditHistory)) {
+    refs.auditHistory.value = data.auditHistory
+  }
+  syncUserMngDetailMemoryCache(uid, refs)
+  return true
+}
+
+/**
+ * Applies a saved module tab payload to UserMngEdit refs and synchronizes cache.
+ *
+ * @param {number}              uid     Target Shield user ID
+ * @param {Record<string, any>} refs    Edit page reactive refs bundle
+ * @param {Record<string, any>} payload Saved module tab payload
+ * @returns {void}
+ */
+export function applyUserMngModuleTabSaved(uid, refs, payload) {
+  const tabObj = refs.moduleProfileTabs.value.find((tab) => tab.key === payload.tabKey)
+  if (tabObj) {
+    if (payload.values) {
+      tabObj.values = { ...tabObj.values, ...payload.values }
+      if (tabObj.data) {
+        tabObj.data.values = { ...(tabObj.data.values || {}), ...payload.values }
+      }
+    }
+    if (payload.data) {
+      tabObj.data = { ...(tabObj.data || {}), ...payload.data }
+    }
+    if (payload.headerBadge !== undefined) {
+      tabObj.headerBadge = payload.headerBadge
+    }
+  }
+  if (Array.isArray(payload.auditHistory) && refs.auditHistory) {
+    refs.auditHistory.value = payload.auditHistory
+  }
+  syncUserMngDetailMemoryCache(uid, refs)
+}
+
+export default USERMNG_API

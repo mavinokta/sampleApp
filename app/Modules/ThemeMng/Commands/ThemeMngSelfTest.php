@@ -1,0 +1,571 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\ThemeMng\Commands;
+
+use CodeIgniter\CLI\BaseCommand;
+use CodeIgniter\CLI\CLI;
+use Config\AuthGroups;
+use Config\Exceptions;
+use Config\Pager;
+
+/**
+ * ThemeMngSelfTest Command (`php spark thememng:selftest`)
+ *
+ * Verifies that the ThemeMng core module (Archetype C — Master Theme, Layout, Pager, Error & Dashboard Shell)
+ * complies 100% with the Official CodeIgniter 4 User Guide and Biblio Gold Standard rules.
+ */
+final class ThemeMngSelfTest extends BaseCommand
+{
+    /**
+     * Spark command group.
+     *
+     * @var string
+     */
+    protected $group = 'ThemeMng';
+
+    /**
+     * Spark command name.
+     *
+     * @var string
+     */
+    protected $name = 'thememng:selftest';
+
+    /**
+     * Spark command description.
+     *
+     * @var string
+     */
+    protected $description = 'Runs automated CI4 User Guide & Gold Standard compliance checks for the ThemeMng module.';
+
+    /**
+     * Number of passed checks.
+     *
+     * @var int
+     */
+    private int $passed = 0;
+
+    /**
+     * Number of failed checks.
+     *
+     * @var int
+     */
+    private int $failed = 0;
+
+    /**
+     * Executes all ThemeMng self-test assertions.
+     *
+     * @param array<int|string, string|null> $params CLI parameters
+     *
+     * @return int `EXIT_SUCCESS` when all checks pass, `EXIT_ERROR` otherwise
+     */
+    public function run(array $params): int
+    {
+        CLI::write('==================================================================', 'cyan');
+        CLI::write(' ThemeMng Module — Official CI4 & Gold Standard Self-Test', 'cyan');
+        CLI::write('==================================================================', 'cyan');
+
+        $baseDir = APPPATH . 'Modules/ThemeMng/';
+
+        // 1. Directory & Required Files, Size Budget (< 780 lines / < 44,500 bytes), and LF Line Endings Check
+        $requiredFiles = [
+            'Config/Module.php',
+            'Config/Registrar.php',
+            'Config/Routes.php',
+            'Config/Events.php',
+            'Controllers/Home.php',
+            'Libraries/LangFlagSvgLibrary.php',
+            'Libraries/LayoutViewData.php',
+            'Libraries/PublicLayoutContextLibrary.php',
+            'Libraries/SidebarThemeLibrary.php',
+            'Views/layout/tailwind.php',
+            'Views/layout/head_assets.php',
+            'Views/layout/header.php',
+            'Views/layout/header_banners.php',
+            'Views/layout/header_engine_theme.php',
+            'Views/layout/header_language_switcher.php',
+            'Views/layout/header_notification_bell.php',
+            'Views/layout/header_user_menu.php',
+            'Views/layout/sidebar.php',
+            'Views/layout/footer.php',
+            'Views/layout/global_delete_modal.php',
+            'Views/layout/logo.php',
+            'Views/layout/tailwind_cdn_fallback.php',
+            'Views/landing/fallback.php',
+            'Views/pager/tailwind.php',
+            'Views/errors/html/error_404.php',
+            'Views/errors/html/error_400.php',
+            'Views/errors/html/production.php',
+            'Views/errors/cli/error_404.php',
+            'Views/errors/cli/error_exception.php',
+            'Views/errors/cli/production.php',
+            'Views/dashboard/main/index.php',
+            'Views/dashboard/main/content.php',
+            'Views/dashboard/main/script.php',
+            'Frontend/views/DashboardView.vue',
+            'Language/tr/App.php',
+            'Language/en/App.php',
+            'Language/tr/ThemeMng.php',
+            'Language/en/ThemeMng.php',
+            'README.md',
+        ];
+        $coreShellFiles = [
+            ROOTPATH . 'frontend/src/composables/useTheme.js',
+            ROOTPATH . 'frontend/src/utils/sidebarTheme.js',
+        ];
+
+        $missingFiles = [];
+        $hygieneFails = [];
+        foreach ($requiredFiles as $rel) {
+            $abs = $baseDir . $rel;
+            if (! is_file($abs)) {
+                $missingFiles[] = $rel;
+                continue;
+            }
+            $raw   = (string) file_get_contents($abs);
+            $lines = substr_count($raw, "\n") + 1;
+            $bytes = strlen($raw);
+            if ($lines >= 780 || $bytes >= 44500 || str_contains($raw, "\r\n")) {
+                $hygieneFails[] = "{$rel} ({$lines}L/{$bytes}B)";
+            }
+        }
+        foreach ($coreShellFiles as $absShell) {
+            if (! is_file($absShell)) {
+                $missingFiles[] = basename($absShell);
+                continue;
+            }
+            $raw = (string) file_get_contents($absShell);
+            if (str_contains($raw, "\r\n")) {
+                $hygieneFails[] = basename($absShell) . ' (CRLF)';
+            }
+        }
+        $this->assertCheck(
+            '1. ThemeMng directory, core helpers, size budgets & LF endings verified',
+            empty($missingFiles) && empty($hygieneFails),
+            empty($missingFiles) && empty($hygieneFails)
+                ? 'All ' . (count($requiredFiles) + count($coreShellFiles)) . ' files present, <780L/<44.5KB & LF'
+                : implode('; ', array_merge($missingFiles, $hygieneFails))
+        );
+
+        // 2. Registrar::AuthGroups(), Pager(), Exceptions(), and All ThemeMng Routes Check
+        $authGroups = config(AuthGroups::class);
+        $pagerCfg   = config(Pager::class);
+        $excCfg     = config(Exceptions::class);
+        $getRoutes  = service('routes')->getRoutes('GET');
+        $postRoutes = service('routes')->getRoutes('POST');
+        $rootTarget = $getRoutes['/'] ?? ($getRoutes[''] ?? null);
+        $hasRootRt  = is_string($rootTarget) && str_contains($rootTarget, 'Home::index');
+        $hasRoutes  = isset(
+            $getRoutes['dashboard'],
+            $getRoutes['dashboard/csrf'],
+            $getRoutes['landing'],
+            $getRoutes['landing/([^/]+)'],
+            $getRoutes['preview-page/([^/]+)'],
+            $getRoutes['switch-engine/([^/]+)'],
+            $getRoutes['switch-language/([^/]+)'],
+            $postRoutes['switch-engine/([^/]+)'],
+            $postRoutes['switch-language/([^/]+)']
+        );
+        $hasReg = isset($authGroups->permissions['theme.access'], $authGroups->permissions['theme.action'], $authGroups->permissions['theme.view'])
+            && isset($pagerCfg->templates['tailwind'])
+            && str_contains($pagerCfg->templates['tailwind'], 'ThemeMng')
+            && str_contains($excCfg->errorViewPath, 'ThemeMng')
+            && $hasRootRt
+            && $hasRoutes;
+        $this->assertCheck(
+            '2. Registrar::AuthGroups(), Pager(), Exceptions() & all ThemeMng routes active',
+            $hasReg,
+            $hasReg ? 'tailwind pager, errorViewPath, GET/POST switchers, /dashboard/csrf & theme.* active' : 'Registrar or route check failed'
+        );
+
+        // 3. Official CSRF Meta Tag in Master Layout (Views/layout/tailwind.php)
+        $layoutContent = (string) file_get_contents($baseDir . 'Views/layout/tailwind.php');
+        $hasCsrfMeta   = str_contains($layoutContent, 'csrf_meta()');
+        $this->assertCheck(
+            '3. Master layout (Views/layout/tailwind.php) outputs official CI4 csrf_meta()',
+            $hasCsrfMeta,
+            $hasCsrfMeta ? 'csrf_meta() active' : 'Missing csrf_meta()'
+        );
+
+        // 4. Dual-Engine Guard & Zero Partials in Dashboard View
+        $dashIndex = (string) file_get_contents($baseDir . 'Views/dashboard/main/index.php');
+        $hasDual   = str_contains($dashIndex, "\$currentEngine === 'vue'")
+            && ! is_dir($baseDir . 'Views/dashboard/main/partials');
+        $this->assertCheck(
+            '4. Dashboard view (Views/dashboard/main/index.php) enforces Dual-Engine guard with zero partials',
+            $hasDual,
+            $hasDual ? 'HTML + Vue 3 SPA guard active & zero partials' : 'Missing dual-engine guard or partials dir exists'
+        );
+
+        // 5. Zero Raw Superglobals in Home Controller
+        $homeSrc  = (string) file_get_contents($baseDir . 'Controllers/Home.php');
+        $codeOnly = '';
+        foreach (token_get_all($homeSrc) as $tok) {
+            if (is_array($tok) && in_array($tok[0], [\T_COMMENT, \T_DOC_COMMENT], true)) {
+                continue;
+            }
+            $codeOnly .= is_array($tok) ? $tok[1] : $tok;
+        }
+        $hasSuperglobals = (bool) preg_match('/\$_(GET|POST|REQUEST|SERVER)\b/', $codeOnly);
+        $this->assertCheck(
+            '5. Zero raw superglobals ($_GET/$_POST/$_SERVER) in ThemeMng\Controllers\Home',
+            ! $hasSuperglobals,
+            ! $hasSuperglobals ? '100% CI4 IncomingRequest API used' : 'Found raw superglobal'
+        );
+
+        // 6. Recursive Language Key Parity & Order Check (TR & EN across ThemeMng & App)
+        $trLang  = (array) (include $baseDir . 'Language/tr/ThemeMng.php');
+        $enLang  = (array) (include $baseDir . 'Language/en/ThemeMng.php');
+        $trApp   = (array) (include $baseDir . 'Language/tr/App.php');
+        $enApp   = (array) (include $baseDir . 'Language/en/App.php');
+        $flatten = static function (array $arr, string $prefix = '') use (&$flatten): array {
+            $out = [];
+            foreach ($arr as $k => $v) {
+                $key = $prefix === '' ? (string) $k : $prefix . '.' . $k;
+                if (is_array($v)) {
+                    $out += $flatten($v, $key);
+                } else {
+                    $out[$key] = $v;
+                }
+            }
+
+            return $out;
+        };
+        $langOk = array_keys($flatten($trLang)) === array_keys($flatten($enLang))
+            && array_keys($flatten($trApp)) === array_keys($flatten($enApp));
+        $this->assertCheck(
+            '6. Language files (TR & EN) have 100% recursive key parity (ThemeMng & App)',
+            $langOk,
+            $langOk ? (count($flatten($trLang)) . ' ThemeMng + ' . count($flatten($trApp)) . ' App leaf keys matched') : 'Recursive key mismatch'
+        );
+
+        // 7. Official CI4 TestResponse & DOMParser Runtime View Check (`testing/response.html`) with Session Isolation
+        $origReq    = service('request');
+        $origLocale = service('language')->getLocale();
+        $hadEngine  = session()->has('frontend_engine');
+        $prevEngine = session()->get('frontend_engine');
+        try {
+            \Config\Services::injectMock('request', \Config\Services::incomingrequest(null, false));
+            \Config\Services::resetSingle('security');
+
+            $commonDashData = [
+                'viewFolder'          => 'dashboard',
+                'subViewFolder'       => 'main',
+                'activeLang'          => 'tr',
+                'activeBrand'         => 'default',
+                'brandColor'          => 'violet',
+                'brandIcon'           => 'pi pi-th-large',
+                'siteTitle'           => 'SelfTest Portal',
+                'siteSlogan'          => 'Modular Portal',
+                'isAdmin'             => true,
+                'adminShortcuts'      => ['users' => true, 'roles' => true, 'modules' => true, 'menus' => true, 'settings' => true, 'audit' => true],
+                'userSummary'         => ['username' => 'tester', 'groupTitle' => 'Admin', 'canAnnouncements' => true, 'canSupport' => true],
+                'stats'               => ['users' => 12, 'active_modules' => 8, 'core_modules' => 8],
+                'recentLogs'          => [],
+                'systemStatus'        => ['engine' => 'html', 'maintenanceMode' => false, 'allowRegistration' => true],
+                'moduleDashboardTabs' => [],
+                'initialTab'          => 'overview',
+                'flashError'          => 'Access Denied Flash Test',
+                'flashSuccess'        => '',
+            ];
+
+            session()->set('frontend_engine', 'html');
+            $htmlOut  = view('Modules\ThemeMng\Views\dashboard\main\index', array_merge($commonDashData, [
+                'frontendEngine' => 'html',
+            ]), ['saveData' => false]);
+            $htmlResp = clone service('response');
+            $htmlResp->setStatusCode(200)->setBody($htmlOut);
+            $trHtml = new \CodeIgniter\Test\TestResponse($htmlResp);
+
+            session()->set('frontend_engine', 'vue');
+            $vueOut  = view('Modules\ThemeMng\Views\dashboard\main\index', array_merge($commonDashData, [
+                'frontendEngine' => 'vue',
+            ]), ['saveData' => false]);
+            $vueResp = clone service('response');
+            $vueResp->setStatusCode(200)->setBody($vueOut);
+            $trVue = new \CodeIgniter\Test\TestResponse($vueResp);
+
+            $pagerHtml = service('pager')->makeLinks(2, 10, 45, 'tailwind');
+            $domOk     = $trHtml->isOK()
+                && $trHtml->seeElement('#ci4-html-main')
+                && $trHtml->seeXPath('//meta[@name="X-CSRF-TOKEN"]')
+                && $trHtml->see('Access Denied Flash Test')
+                && str_contains($pagerHtml, 'aria-label=')
+                && $trVue->isOK()
+                && $trVue->seeElement('#app')
+                && $trVue->dontSeeElement('#ci4-html-main')
+                && str_contains($vueOut, 'Access Denied Flash Test');
+
+            $this->assertCheck(
+                '7. Official CI4 TestResponse & DOMParser runtime View + Pager + Flash verification (HTML & Vue SPA modes)',
+                $domOk,
+                $domOk ? 'HTML/Vue dashboard DOM, flash error alert, CSRF meta & tailwind pager aria-labels verified' : 'DOM assertion failed'
+            );
+        } catch (\Throwable $e) {
+            $this->assertCheck('7. Official CI4 TestResponse & DOMParser runtime View + Pager + Flash verification', false, $e->getMessage());
+        } finally {
+            \Config\Services::injectMock('request', $origReq);
+            \Config\Services::resetSingle('security');
+            service('language')->setLocale($origLocale);
+            \Modules\ThemeMng\Libraries\PublicLayoutContextLibrary::clearCache();
+            if ($hadEngine) {
+                session()->set('frontend_engine', $prevEngine);
+            } else {
+                session()->remove('frontend_engine');
+            }
+        }
+
+        // 8. Error Views (`error_400`, `error_404`, `production`) render cleanly via non-View ExceptionHandler include
+        $origReqErr    = service('request');
+        $origLocaleErr = service('language')->getLocale();
+        try {
+            \Config\Services::injectMock('request', \Config\Services::incomingrequest(null, false));
+            \Config\Services::resetSingle('security');
+
+            $dummyHandler = new class {
+                /**
+                 * Evaluates an error template via raw `include`, matching `BaseExceptionHandler::render()`.
+                 *
+                 * @param string $filePath Error template path
+                 *
+                 * @return string
+                 */
+                public function renderFile(string $filePath): string
+                {
+                    $message = 'SelfTest Error';
+                    ob_start();
+                    include $filePath;
+
+                    return (string) ob_get_clean();
+                }
+            };
+
+            $errorFiles = ['error_400.php', 'error_404.php', 'production.php'];
+            $errOk      = true;
+            foreach ($errorFiles as $ef) {
+                $html = $dummyHandler->renderFile($baseDir . 'Views/errors/html/' . $ef);
+                if (! str_contains($html, '<!DOCTYPE html>') || ! str_contains($html, '</html>')) {
+                    $errOk = false;
+                }
+            }
+
+            $this->assertCheck(
+                '8. Error views (error_400, error_404, production) render under non-View ExceptionHandler context',
+                $errOk,
+                $errOk ? '3/3 HTML error views rendered without View::$this binding' : 'One or more error views failed'
+            );
+        } catch (\Throwable $e) {
+            $this->assertCheck(
+                '8. Error views (error_400, error_404, production) render under non-View ExceptionHandler context',
+                false,
+                $e->getMessage()
+            );
+        } finally {
+            \Config\Services::injectMock('request', $origReqErr);
+            \Config\Services::resetSingle('security');
+            service('language')->setLocale($origLocaleErr);
+            \Modules\ThemeMng\Libraries\PublicLayoutContextLibrary::clearCache();
+        }
+
+        // 9. Color theme whitelist validation and zero-FOUC propagation via LayoutViewData
+        $origLocaleColor = service('language')->getLocale();
+        $allValidColors  = true;
+        foreach (\Modules\ThemeMng\Libraries\LayoutViewData::COLOR_THEMES as $ctKey) {
+            if (\Modules\ThemeMng\Libraries\LayoutViewData::resolveValidColorTheme($ctKey) !== $ctKey) {
+                $allValidColors = false;
+            }
+        }
+        $fallbackColorOk = \Modules\ThemeMng\Libraries\LayoutViewData::resolveValidColorTheme('Neon_Theme') === 'Blue_Theme';
+        $layoutBuilt     = \Modules\ThemeMng\Libraries\LayoutViewData::build('tr', 'html');
+        $publicCtxBuilt  = \Modules\ThemeMng\Libraries\LayoutViewData::resolvePublicContext();
+        service('language')->setLocale($origLocaleColor);
+        \Modules\ThemeMng\Libraries\PublicLayoutContextLibrary::clearCache();
+        $colorOk = $allValidColors
+            && $fallbackColorOk
+            && isset($layoutBuilt['siteDefaultLanguage'])
+            && in_array($layoutBuilt['siteColorTheme'] ?? '', \Modules\ThemeMng\Libraries\LayoutViewData::COLOR_THEMES, true)
+            && in_array($publicCtxBuilt['siteColorTheme'] ?? '', \Modules\ThemeMng\Libraries\LayoutViewData::COLOR_THEMES, true);
+        $this->assertCheck(
+            '9. LayoutViewData validates 6 TailwindAdmin color themes and exposes siteColorTheme in build & public contexts',
+            $colorOk,
+            $colorOk ? '6 official themes + Blue_Theme fallback verified' : 'Color theme resolution failed'
+        );
+
+        // 10. Dual-Engine Sidebar Submenu Icon & Color Parity (`sidebar.php` + `AppSidebar.vue`)
+        $sidebarHtmlTpl = (string) file_get_contents($baseDir . 'Views/layout/sidebar.php');
+        $sidebarVueTpl  = (string) file_get_contents(ROOTPATH . 'frontend/src/components/layout/AppSidebar.vue');
+        $hasIconBinding = str_contains($sidebarHtmlTpl, '$mapToPrimeIcon($item[\'icon\']')
+            && str_contains($sidebarHtmlTpl, '$getSubItemBtnClass($itemColor')
+            && ! str_contains($sidebarHtmlTpl, 'w-2 h-2 rounded-full')
+            && str_contains($sidebarVueTpl, 'mapToPrimeIcon(item.icon')
+            && str_contains($sidebarVueTpl, 'getSubItemBtnClass(')
+            && ! str_contains($sidebarVueTpl, 'w-2 h-2 rounded-full');
+
+        $sidebarRendered = view('Modules\ThemeMng\Views\layout\sidebar', array_merge($layoutBuilt, [
+            'dynamicMenuGroups' => [
+                [
+                    'title'      => 'Test Group',
+                    'icon'       => 'pi pi-cog',
+                    'color'      => 'brand',
+                    'route_path' => '',
+                    'items'      => [
+                        [
+                            'name'  => 'Menu Lang Test',
+                            'path'  => '/menumng',
+                            'icon'  => 'pi pi-globe',
+                            'color' => 'sky',
+                        ],
+                    ],
+                ],
+            ],
+        ]), ['saveData' => false]);
+
+        $submenuIconsOk = $hasIconBinding
+            && str_contains($sidebarRendered, 'pi-globe')
+            && str_contains($sidebarRendered, 'bg-lightinfo')
+            && str_contains($sidebarRendered, 'text-info')
+            && str_contains($sidebarRendered, 'Menu Lang Test');
+
+        $this->assertCheck(
+            '10. Sidebar submenu items render assigned PrimeIcons & colors in both HTML & Vue 3 shells',
+            $submenuIconsOk,
+            $submenuIconsOk ? 'Dynamic submenu icons & colors (pi-globe, sky/info) verified in sidebar.php & AppSidebar.vue' : 'Submenu icon/color binding or render check failed'
+        );
+
+        // 11. Hybrid HTML Fallback Restore & Menu Active Path Parity
+        $hadEngine2  = session()->has('frontend_engine');
+        $prevEngine2 = session()->get('frontend_engine');
+        try {
+            session()->set('frontend_engine', 'vue');
+            \Modules\ThemeMng\Libraries\LayoutViewData::activateHybridFallback();
+            $midEngine = session()->get('frontend_engine');
+            \Modules\ThemeMng\Libraries\LayoutViewData::restoreHybridFallback();
+            $afterEngine = session()->get('frontend_engine');
+        } finally {
+            if ($hadEngine2) {
+                session()->set('frontend_engine', $prevEngine2);
+            } else {
+                session()->remove('frontend_engine');
+            }
+        }
+
+        $resolveGroupMethod = new \ReflectionMethod(
+            \Modules\ThemeMng\Libraries\LayoutViewData::class,
+            'resolveActiveMenuGroupIndex'
+        );
+        $sampleGroups = [
+            [
+                'route_path' => '',
+                'items'      => [
+                    ['path' => '/bibliobook'],
+                ],
+            ],
+        ];
+        $matchedGroupIdx   = $resolveGroupMethod->invoke(null, $sampleGroups, 'bibliobook/trash');
+        $unmatchedGroupIdx = $resolveGroupMethod->invoke(null, $sampleGroups, 'profile');
+
+        $menuParityOk = \Modules\ThemeMng\Libraries\LayoutViewData::isMenuPathActive('dashboard', '/') === true
+            && \Modules\ThemeMng\Libraries\LayoutViewData::isMenuPathActive('bibliobook/trash', '/bibliobook') === true
+            && $matchedGroupIdx === 0
+            && $unmatchedGroupIdx === -1
+            && ($midEngine ?? '') === 'html'
+            && ($afterEngine ?? '') === 'vue';
+
+        $this->assertCheck(
+            '11. Hybrid fallback engine lifecycle & sidebar route active-state parity verified',
+            $menuParityOk,
+            $menuParityOk
+                ? 'activate/restoreHybridFallback, / <-> dashboard, /trash & activeGroupIdx=-1 verified'
+                : 'Mismatch: mid=' . ($midEngine ?? '') . ' after=' . ($afterEngine ?? '') . ' matched=' . (string) $matchedGroupIdx . ' unmatched=' . (string) $unmatchedGroupIdx
+        );
+
+        // 12. Redirect normalization (/logout bypass protection, guest auth return) & landing segment logo context
+        $origReqPrev    = service('request');
+        $origLocalePrev = service('language')->getLocale();
+        $redirectOk     = false;
+        $landingSegOk   = false;
+        try {
+            $homeController = new \Modules\ThemeMng\Controllers\Home();
+            $mockReq        = \Config\Services::incomingrequest(null, false);
+            $homeController->initController($mockReq, service('response'), service('logger'));
+
+            $resolvePrevMethod = new \ReflectionMethod(\Modules\ThemeMng\Controllers\Home::class, 'resolveSafePreviousUrl');
+            $fallbackTarget    = (function_exists('auth') && auth()->loggedIn()) ? site_url('/dashboard') : site_url('/');
+
+            $blockedUrls = [
+                site_url('logout'),
+                site_url('index.php/index.php/logout'),
+                rtrim(site_url('/'), '/') . '/./logout',
+                site_url('%6c%6f%67%6f%75%74'),
+            ];
+            $allBlocked = true;
+            foreach ($blockedUrls as $badRef) {
+                $mockReq->setHeader('Referer', $badRef);
+                if ($resolvePrevMethod->invoke($homeController) !== $fallbackTarget) {
+                    $allBlocked = false;
+                }
+            }
+
+            $guestAuthOk = true;
+            if (! (function_exists('auth') && auth()->loggedIn())) {
+                $mockReq->setHeader('Referer', site_url('register'));
+                $guestAuthOk = $resolvePrevMethod->invoke($homeController) === site_url('register');
+            }
+            $redirectOk = $allBlocked && $guestAuthOk;
+
+            $segReq = \Config\Services::incomingrequest(null, false);
+            $segReq->getUri()->setPath('landing/default');
+            \Config\Services::injectMock('request', $segReq);
+            $segCtx       = \Modules\ThemeMng\Libraries\PublicLayoutContextLibrary::resolvePublicContext();
+            $landingSegOk = ($segCtx['previewTheme'] ?? '') === 'default';
+        } catch (\Throwable $e) {
+            $redirectOk   = false;
+            $landingSegOk = false;
+        } finally {
+            \Config\Services::injectMock('request', $origReqPrev);
+            \Config\Services::resetSingle('security');
+            service('language')->setLocale($origLocalePrev);
+            \Modules\ThemeMng\Libraries\PublicLayoutContextLibrary::clearCache();
+        }
+
+        $this->assertCheck(
+            '12. Redirect path normalization, guest auth return preservation & /landing/{theme} segment context verified',
+            $redirectOk && $landingSegOk,
+            ($redirectOk && $landingSegOk)
+                ? '/logout bypass vectors blocked, guest /register preserved & /landing/default resolved'
+                : 'redirectOk=' . ($redirectOk ? '1' : '0') . ' landingSegOk=' . ($landingSegOk ? '1' : '0')
+        );
+
+        CLI::write('------------------------------------------------------------------', 'cyan');
+        if ($this->failed === 0) {
+            CLI::write(" RESULT: {$this->passed}/{$this->passed} ALL CHECKS PASSED", 'green');
+
+            return EXIT_SUCCESS;
+        }
+
+        CLI::write(" RESULT: {$this->passed} passed, {$this->failed} failed", 'red');
+
+        return EXIT_ERROR;
+    }
+
+    /**
+     * Records and prints one self-test check result.
+     *
+     * @param string $label     Check description
+     * @param bool   $condition Whether the check passed
+     * @param string $detail    Optional detail message
+     *
+     * @return void
+     */
+    private function assertCheck(string $label, bool $condition, string $detail = ''): void
+    {
+        if ($condition) {
+            $this->passed++;
+            CLI::write(" [PASS] {$label}" . ($detail !== '' ? " — {$detail}" : ''), 'green');
+        } else {
+            $this->failed++;
+            CLI::write(" [FAIL] {$label}" . ($detail !== '' ? " — {$detail}" : ''), 'red');
+        }
+    }
+}

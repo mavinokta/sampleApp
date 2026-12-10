@@ -1,0 +1,83 @@
+#--------------------------------------------------------------------
+# ci4shield — Environment Configuration Template (Zero-Secret Sample)
+#--------------------------------------------------------------------
+# Copy this file to `.env` before running:
+#   php spark key:generate
+#   php spark app:check --production --strict
+#
+# IMPORTANT: Never commit `.env` or populate real secrets in this file.
+#--------------------------------------------------------------------
+
+#--------------------------------------------------------------------
+# ENVIRONMENT
+#--------------------------------------------------------------------
+# Use 'development' locally and 'production' on live servers.
+CI_ENVIRONMENT = development
+
+#--------------------------------------------------------------------
+# APP & MULTI-HOST
+#--------------------------------------------------------------------
+# Set HTTPS URL in production (trailing slash recommended by CI4).
+app.baseURL = 'http://localhost:8080/'
+app.indexPage = ''
+
+# Enable in production behind HTTPS to force secure redirects and HSTS.
+app.forceGlobalSecureRequests = false
+
+# Allowed hostnames for local/multi-subdomain setups (plus Settings -> Host Profiles).
+# app.allowedHostnames.0 = 'example.com'
+# app.allowedHostnames.1 = 'farma.example.com'
+
+#--------------------------------------------------------------------
+# DATABASE
+#--------------------------------------------------------------------
+# In production, avoid 'root' and grant privileges only to this schema.
+database.default.hostname = localhost
+database.default.database = ci4shield
+database.default.username = ci4shield_user
+database.default.password = ''
+database.default.DBDriver = MySQLi
+database.default.DBPrefix =
+database.default.port = 3306
+
+#--------------------------------------------------------------------
+# ENCRYPTION
+#--------------------------------------------------------------------
+# Generate with: php spark key:generate
+encryption.key = ''
+
+#--------------------------------------------------------------------
+# SESSION & COOKIE SECURITY
+#--------------------------------------------------------------------
+# In production over HTTPS, set cookie.secure = true.
+cookie.prefix = ''
+cookie.domain = ''
+cookie.path = '/'
+cookie.secure = false
+cookie.httponly = true
+cookie.samesite = 'Lax'
+
+#--------------------------------------------------------------------
+# EMAIL / SMTP (Optional — Required for Email 2FA, Password Reset & Verification)
+#--------------------------------------------------------------------
+email.fromEmail = ''
+email.fromName = 'ci4shield'
+email.protocol = smtp
+email.SMTPHost = ''
+email.SMTPUser = ''
+email.SMTPPass = ''
+email.SMTPPort = 587
+email.SMTPCrypto = tls
+
+#--------------------------------------------------------------------
+# GOOGLE OAUTH 2.0 (Optional — Profile Google Link / Login)
+#--------------------------------------------------------------------
+GOOGLE_CLIENT_ID = ''
+GOOGLE_CLIENT_SECRET = ''
+GOOGLE_REDIRECT_URI = ''
+
+#--------------------------------------------------------------------
+# LOGGING
+#--------------------------------------------------------------------
+# 4 = Error + Critical + Alert + Emergency (recommended for production)
+logger.threshold = 4

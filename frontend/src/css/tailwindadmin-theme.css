@@ -1,0 +1,334 @@
+/**
+ * Official TailwindAdmin (https://tailwind-admin.com) Blue_Theme Layer.
+ *
+ * Pure upstream design tokens, base styles, and component @utility definitions.
+ * Safe to replace wholesale when upgrading to a newer TailwindAdmin release;
+ * shared UI components live in ./theme-components.css and runtime overrides live in ./app-overrides.css.
+ */
+
+:root,
+html[data-color-theme="Blue_Theme"] {
+  --primary: #5D87FF;
+  --secondary: #49BEFF;
+}
+
+html[data-color-theme="Aqua_Theme"] {
+  --primary: #0074BA;
+  --secondary: #47D7BC;
+}
+
+html[data-color-theme="Purple_Theme"] {
+  --primary: #763EBD;
+  --secondary: #95CFD5;
+}
+
+html[data-color-theme="Green_Theme"] {
+  --primary: #0A7EA4;
+  --secondary: #CCDA4E;
+}
+
+html[data-color-theme="Cyan_Theme"] {
+  --primary: #01C0C8;
+  --secondary: #FB9678;
+}
+
+html[data-color-theme="Orange_Theme"] {
+  --primary: #FA896B;
+  --secondary: #0074BA;
+}
+
+:root,
+html[data-color-theme] {
+  --theme-font: 'DM Sans', 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* Shadows & Radii */
+  --theme-shadow-md: rgba(145, 158, 171, 0.2) 0px 0px 2px 0px, rgba(145, 158, 171, 0.12) 0px 12px 24px -4px;
+  --theme-shadow-sm: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+  --theme-shadow-dark-md: rgba(145, 158, 171, 0.3) 0px 0px 2px 0px, rgba(145, 158, 171, 0.02) 0px 12px 24px -4px;
+  --theme-radius-sm: 4px;
+  --theme-radius-md: 7px;
+
+  /* Typography Scale */
+  --theme-text-fs_21: 21px;
+  --theme-text-fs_28: 28px;
+  --theme-text-fs_13: 13px;
+  --theme-text-fs_10: 10px;
+
+  /* Derived Primary & Secondary Tokens (Auto-computed per active data-color-theme) */
+  --primary-emphasis: color-mix(in oklab, var(--primary) 82%, black);
+  --lightprimary: color-mix(in oklab, var(--primary) 13%, transparent);
+  --darkprimary: color-mix(in oklab, var(--primary) 22%, transparent);
+
+  --secondary-emphasis: color-mix(in oklab, var(--secondary) 82%, black);
+  --lightsecondary: color-mix(in oklab, var(--secondary) 13%, transparent);
+  --darksecondary: color-mix(in oklab, var(--secondary) 22%, transparent);
+
+  --info: oklch(68.98% 0.165 257.10);
+  --lightinfo: oklch(96.13% 0.017 256.28);
+  --darkinfo: oklch(34.05% 0.082 264.13);
+
+  --success: oklch(64.50% 0.155 162.50);
+  --success-emphasis: oklch(56.00% 0.140 162.50);
+  --lightsuccess: oklch(95.50% 0.032 165.00);
+  --darksuccess: oklch(33.68% 0.044 224.24);
+
+  --warning: oklch(76.50% 0.165 74.03);
+  --warning-emphasis: oklch(67.00% 0.150 74.27);
+  --lightwarning: oklch(97.29% 0.023 82.12);
+  --darkwarning: oklch(36.49% 0.037 61.35);
+
+  --error: oklch(63.68% 0.207 25.33);
+  --error-emphasis: oklch(55.50% 0.185 25.33);
+  --lighterror: oklch(95.74% 0.019 38.15);
+  --darkerror: oklch(34.83% 0.042 350.24);
+
+  /* Surface & Text Neutrals */
+  --white: #ffffff;
+  --dark: oklch(26.43% 0.0345 262.71);
+  --border: oklch(92.03% 0.015 260.73);
+  --bordergray: oklch(88.50% 0.018 260.73);
+  --darkborder: oklch(36.67% 0.041 262.29);
+  --link: oklch(32.70% 0.035 260.11);
+  --bodytext: oklch(52.16% 0.047 260.80);
+  --darklink: oklch(72.00% 0.035 258.74);
+  --lightgray: oklch(97.80% 0.004 247.88);
+  --darkgray: oklch(40.00% 0.045 259.98);
+}
+
+@theme {
+  /* Fonts */
+  --font-*: initial;
+  --font-sans: var(--theme-font);
+  --font-outfit: var(--theme-font);
+  --font-dmsans: var(--theme-font);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+  /* Breakpoints */
+  --breakpoint-*: initial;
+  --breakpoint-2xsm: 375px;
+  --breakpoint-xsm: 425px;
+  --breakpoint-3xl: 2000px;
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+  --breakpoint-2xl: 1536px;
+
+  /* Official TailwindAdmin Shadows, Radii & Type */
+  --shadow-md: var(--theme-shadow-md);
+  --shadow-sm: var(--theme-shadow-sm);
+  --shadow-dark-md: var(--theme-shadow-dark-md);
+  --radius-sm: var(--theme-radius-sm);
+  --radius-md: var(--theme-radius-md);
+
+  --text-fs_21: var(--theme-text-fs_21);
+  --text-fs_28: var(--theme-text-fs_28);
+  --text-fs_13: var(--theme-text-fs_13);
+  --text-fs_10: var(--theme-text-fs_10);
+
+  /* Official TailwindAdmin Palette Tokens */
+  --color-current: currentColor;
+  --color-transparent: transparent;
+  --color-white: var(--white);
+  --color-black: #101828;
+
+  --color-primary: var(--primary);
+  --color-primaryemphasis: var(--primary-emphasis);
+  --color-lightprimary: var(--lightprimary);
+  --color-darkprimary: var(--darkprimary);
+
+  --color-secondary: var(--secondary);
+  --color-secondaryemphasis: var(--secondary-emphasis);
+  --color-lightsecondary: var(--lightsecondary);
+  --color-darksecondary: var(--darksecondary);
+
+  --color-info: var(--info);
+  --color-lightinfo: var(--lightinfo);
+  --color-darkinfo: var(--darkinfo);
+
+  --color-success: var(--success);
+  --color-successemphasis: var(--success-emphasis);
+  --color-lightsuccess: var(--lightsuccess);
+  --color-darksuccess: var(--darksuccess);
+
+  --color-warning: var(--warning);
+  --color-warningemphasis: var(--warning-emphasis);
+  --color-lightwarning: var(--lightwarning);
+  --color-darkwarning: var(--darkwarning);
+
+  --color-error: var(--error);
+  --color-erroremphasis: var(--error-emphasis);
+  --color-lighterror: var(--lighterror);
+  --color-darkerror: var(--darkerror);
+
+  --color-dark: var(--dark);
+  --color-border: var(--border);
+  --color-bordergray: var(--bordergray);
+  --color-darkborder: var(--darkborder);
+  --color-link: var(--link);
+  --color-bodytext: var(--bodytext);
+  --color-darklink: var(--darklink);
+  --color-lightgray: var(--lightgray);
+  --color-darkgray: var(--darkgray);
+}
+
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--border);
+  }
+  .dark *,
+  .dark ::after,
+  .dark ::before,
+  .dark ::backdrop,
+  .dark ::file-selector-button {
+    border-color: var(--darkborder);
+  }
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+  body {
+    @apply relative font-normal font-sans z-1 bg-lightgray text-bodytext dark:bg-dark dark:text-darklink;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    @apply text-dark dark:text-white font-semibold;
+  }
+}
+
+/* Official TailwindAdmin Component & Layout Utilities (Shared by HTML + Vue 3 Engines) */
+@utility card {
+  @apply rounded-md border border-border bg-white shadow-md relative w-full break-words dark:border-darkborder dark:bg-dark dark:shadow-dark-md;
+}
+
+@utility card-body {
+  @apply p-5 sm:p-6;
+}
+
+@utility card-title {
+  @apply text-lg font-semibold text-dark dark:text-white;
+}
+
+@utility card-subtitle {
+  @apply text-sm text-bodytext dark:text-darklink font-normal;
+}
+
+@utility border-ld {
+  @apply border-border dark:border-darkborder;
+}
+
+@utility text-ld {
+  @apply text-dark dark:text-white;
+}
+
+@utility light-dark-hoverbg {
+  @apply hover:bg-lightgray dark:hover:bg-darkgray/30;
+}
+
+@utility bg-hover {
+  @apply hover:bg-lightprimary dark:hover:bg-darkprimary;
+}
+
+@utility form-label {
+  @apply mb-1.5 block text-xs font-semibold text-link dark:text-darklink;
+}
+
+@utility form-control {
+  @apply rounded-md border border-bordergray dark:border-darkborder bg-white dark:bg-dark text-link dark:text-white placeholder:text-bodytext/60 dark:placeholder:text-darklink/60 w-full text-sm py-2 px-3 focus:border-primary focus:outline-hidden focus:ring-2 focus:ring-primary/20 transition-colors;
+}
+
+@utility form-select {
+  @apply rounded-md border border-bordergray dark:border-darkborder bg-white dark:bg-dark text-link dark:text-white w-full text-sm py-2 px-3 focus:border-primary focus:outline-hidden focus:ring-2 focus:ring-primary/20 transition-colors cursor-pointer;
+}
+
+@utility form-check-input {
+  @apply h-4 w-4 rounded border border-bordergray dark:border-darkborder text-primary focus:ring-2 focus:ring-primary/20 cursor-pointer;
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-md bg-primary hover:bg-primaryemphasis text-white text-sm py-2 px-4 text-center font-medium shadow-sm transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed;
+}
+
+@utility btn-secondary {
+  @apply inline-flex items-center justify-center gap-2 rounded-md bg-secondary hover:bg-secondaryemphasis text-white text-sm py-2 px-4 text-center font-medium shadow-sm transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed;
+}
+
+@utility btn-md {
+  @apply inline-flex items-center justify-center gap-2 rounded-md text-white text-sm py-2 px-4 font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed;
+}
+
+@utility btn-outline {
+  @apply inline-flex items-center justify-center gap-2 rounded-md bg-transparent border border-bordergray dark:border-darkborder text-link dark:text-darklink text-sm py-2 px-3.5 text-center hover:bg-lightgray dark:hover:bg-darkgray/30 font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed;
+}
+
+@utility btn-outline-primary {
+  @apply inline-flex items-center justify-center gap-2 rounded-md border border-primary text-primary text-sm py-2 px-3.5 text-center bg-transparent hover:bg-primary hover:text-white font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed;
+}
+
+@utility btn-error {
+  @apply inline-flex items-center justify-center gap-2 rounded-md bg-error hover:bg-erroremphasis text-white text-sm py-2 px-4 font-medium shadow-sm transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed;
+}
+
+@utility btn-light-primary {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-lightprimary text-primary hover:bg-primary hover:text-white dark:bg-darkprimary dark:hover:bg-primary dark:hover:text-white text-xs font-medium px-3 py-1.5 transition-colors cursor-pointer;
+}
+
+@utility btn-light-secondary {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-lightsecondary text-secondary hover:bg-secondary hover:text-white dark:bg-darksecondary dark:hover:bg-secondary dark:hover:text-white text-xs font-medium px-3 py-1.5 transition-colors cursor-pointer;
+}
+
+@utility btn-light-success {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-lightsuccess text-successemphasis dark:text-success hover:bg-success hover:text-white dark:bg-darksuccess dark:hover:bg-success dark:hover:text-white text-xs font-medium px-3 py-1.5 transition-colors cursor-pointer;
+}
+
+@utility btn-light-warning {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-lightwarning text-warningemphasis dark:text-warning hover:bg-warning hover:text-white dark:bg-darkwarning dark:hover:bg-warning dark:hover:text-white text-xs font-medium px-3 py-1.5 transition-colors cursor-pointer;
+}
+
+@utility btn-light-error {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-lighterror text-error hover:bg-error hover:text-white dark:bg-darkerror dark:hover:bg-error dark:hover:text-white text-xs font-medium px-3 py-1.5 transition-colors cursor-pointer;
+}
+
+@utility btn-light-info {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-lightinfo text-info hover:bg-info hover:text-white dark:bg-darkinfo dark:hover:bg-info dark:hover:text-white text-xs font-medium px-3 py-1.5 transition-colors cursor-pointer;
+}
+
+@utility badge-md {
+  @apply inline-flex items-center gap-1.5 rounded-md text-xs px-2.5 py-1 font-semibold bg-lightprimary text-primary dark:bg-darkprimary;
+}
+
+@utility sidebar-link {
+  @apply text-link w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium hover:bg-lightprimary hover:text-primary transition-colors;
+}
+
+@utility dark-sidebar-link {
+  @apply dark:text-darklink dark:hover:bg-darkprimary dark:hover:text-primary;
+}
+
+/* Official Color Theme Preview Swatches */
+@utility theme-swatch-blue {
+  @apply bg-[#5D87FF];
+}
+
+@utility theme-swatch-aqua {
+  @apply bg-[#0074BA];
+}
+
+@utility theme-swatch-purple {
+  @apply bg-[#763EBD];
+}
+
+@utility theme-swatch-green {
+  @apply bg-[#0A7EA4];
+}
+
+@utility theme-swatch-cyan {
+  @apply bg-[#01C0C8];
+}
+
+@utility theme-swatch-orange {
+  @apply bg-[#FA896B];
+}

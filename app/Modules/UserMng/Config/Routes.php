@@ -1,0 +1,60 @@
+<?php
+
+declare(strict_types=1);
+
+use CodeIgniter\Router\RouteCollection;
+
+/**
+ * UserMng Module Routes (`app/Modules/UserMng/Config/Routes.php`).
+ *
+ * Biblio Gold Standard Security Parity:
+ * - All state-changing operations use POST inside `['filter' => ['session', 'csrf']]`.
+ * - `GET /usermng/csrf` refreshes CSRF tokens for 0ms SPA / Alpine fetch calls.
+ *
+ * @var RouteCollection $routes
+ */
+
+// Public password reset / magic-link routes
+$routes->get('forgot-password', '\CodeIgniter\Shield\Controllers\MagicLinkController::loginView');
+$routes->post('forgot-password', '\CodeIgniter\Shield\Controllers\MagicLinkController::loginAction', ['filter' => ['csrf', 'throttle:10,60,forgot_pwd']]);
+$routes->get('sifremi-unuttum', '\CodeIgniter\Shield\Controllers\MagicLinkController::loginView');
+$routes->post('sifremi-unuttum', '\CodeIgniter\Shield\Controllers\MagicLinkController::loginAction', ['filter' => ['csrf', 'throttle:10,60,forgot_pwd']]);
+
+$routes->group('usermng', ['namespace' => 'Modules\UserMng\Controllers', 'filter' => ['session', 'csrf', 'custom_permission:usermng.access']], static function (RouteCollection $routes): void {
+    // CSRF & SPA Revalidation API endpoints
+    $routes->get('csrf', 'UserMngListController::csrf', ['filter' => 'throttle:30,60,usermng_csrf']);
+    $routes->get('api/list', 'UserMngListController::apiList');
+    $routes->get('api/detail/(:num)', 'UserMngProfileController::apiDetail/$1', ['filter' => 'custom_permission:usermng.view,usermng.action']);
+    $routes->get('states/(:segment)', 'UserMngProfileController::getStatesByCountry/$1');
+
+    // List controller routes
+    $routes->get('', 'UserMngListController::index');
+    $routes->post('', 'UserMngListController::index');
+    $routes->get('export', 'UserMngListController::export', ['filter' => 'throttle:20,60,usermng_export']);
+    $routes->get('reset', 'UserMngListController::reset');
+    $routes->get('index/(:num)', 'UserMngListController::index/$1');
+    $routes->post('delete/(:num)', 'UserMngListController::delete/$1', ['filter' => 'custom_permission:usermng.action']);
+    $routes->post('active/(:num)', 'UserMngListController::active/$1', ['filter' => 'custom_permission:usermng.action']);
+
+    // Add controller routes
+    $routes->get('add', 'UserMngAddController::index', ['filter' => 'custom_permission:usermng.action']);
+    $routes->post('add/save', 'UserMngAddController::save', ['filter' => 'custom_permission:usermng.action']);
+
+    // Profile controller routes
+    $routes->get('edit/(:num)', 'UserMngProfileController::index/$1', ['filter' => 'custom_permission:usermng.view,usermng.action']);
+    $routes->post('updateprofile/(:num)', 'UserMngProfileController::updateProfile/$1', ['filter' => 'custom_permission:usermng.action']);
+    $routes->post('updateProfileImage/(:num)', 'UserMngProfileController::updateProfileImage/$1', ['filter' => 'custom_permission:usermng.action']);
+    $routes->post('updatenotes/(:num)', 'UserMngProfileController::updateNotes/$1', ['filter' => 'custom_permission:usermng.action']);
+
+    // Dynamic Module Profile Tabs controller route
+    $routes->post('module-tab/(:num)/(:segment)', 'UserMngProfileController::saveModuleTab/$1/$2', ['filter' => 'custom_permission:usermng.action']);
+
+    // Status controller route
+    $routes->get('show/(:num)', 'UserMngStatusController::show/$1', ['filter' => 'custom_permission:usermng.view,usermng.action']);
+
+    // Security controller routes
+    $routes->post('changepassword/(:num)', 'UserMngSecurityController::changePassword/$1', ['filter' => 'custom_permission:usermng.action']);
+
+    // Single-segment pagination placeholder route (always registered last in the group)
+    $routes->get('(:num)', 'UserMngListController::index/$1');
+});

@@ -1,0 +1,246 @@
+import axios from 'axios'
+import {
+  readCsrfTokenFromDom,
+  writeCsrfTokenToDom,
+  registerWindowCsrfKey,
+  refreshCsrfToken,
+  isBusinessOrPermission403,
+  updateRequestBodyCsrfToken
+} from './globalCsrf'
+
+/**
+ * Core Shell HTTP Client Factory (`frontend/src/utils/httpClient.js`)
+ *
+ * Builds module-agnostic Axios instances pre-configured for CodeIgniter 4:
+ * - Attaches `X-Requested-With: XMLHttpRequest` and `Accept: application/json`
+ * - Injects `X-CSRF-TOKEN` on state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`)
+ * - Synchronizes rotated `x-csrf-token` headers / body tokens back to `<meta name="X-CSRF-TOKEN">`
+ * - Optionally refreshes expired CSRF tokens via `csrfUrl` and retries once on HTTP 403
+ */
+
+const DEFAULT_HEADER_NAME = 'X-CSRF-TOKEN'
+const SAFE_METHODS = new Set(['get', 'head', 'options'])
+
+/**
+ * Synchronizes rotated CSRF hashes from HTTP response headers into the DOM meta tag
+ * and an optional window cache key.
+ *
+ * @param {Record<string, any>|undefined|null} headers Response headers dictionary
+ * @param {string} [windowCsrfKey=''] Optional `window[key]` CSRF state object name
+ * @returns {void}
+ */
+export function syncCsrfMetaHeader(headers, windowCsrfKey = '') {
+  if (!headers) {
+    return
+  }
+  const rotated = headers['x-csrf-token'] || headers['X-CSRF-TOKEN']
+  if (!rotated) {
+    return
+  }
+  writeCsrfTokenToDom(String(rotated))
+  if (windowCsrfKey && typeof window !== 'undefined') {
+    window[windowCsrfKey] = {
+      ...(window[windowCsrfKey] || {}),
+      headerName: DEFAULT_HEADER_NAME,
+      hash: String(rotated)
+    }
+  }
+}
+
+/**
+ * Creates a CSRF-aware Axios instance for Vue 3 module API calls.
+ *
+ * @param {{ csrfUrl?: string, windowCsrfKey?: string }} [options={}] Client options
+ * @returns {import('axios').AxiosInstance}
+ */
+export function createHttpClient({ csrfUrl = '', windowCsrfKey = '' } = {}) {
+  if (windowCsrfKey) {
+    registerWindowCsrfKey(windowCsrfKey)
+  }
+
+  const client = axios.create({
+    headers: {
+      'X-Requested-With': 'XMLHttpRequest',
+      Accept: 'application/json'
+    }
+  })
+
+  client.interceptors.request.use((config) => {
+    const method = String(config.method || 'get').toLowerCase()
+    config.headers = config.headers || {}
+    config.headers['X-Requested-With'] = 'XMLHttpRequest'
+
+    if (!SAFE_METHODS.has(method)) {
+      const winCsrf = (windowCsrfKey && typeof window !== 'undefined') ? window[windowCsrfKey] : null
+      const headerName = winCsrf?.headerName || winCsrf?.header || DEFAULT_HEADER_NAME
+      const hash = readCsrfTokenFromDom() || winCsrf?.hash || ''
+      if (hash) {
+        config.headers[headerName] = String(hash)
+      }
+    }
+    return config
+  })
+
+  /**
+   * Resolves the final browser pathname for an Axios response, returning null if unavailable.
+   *
+   * @param {import('axios').AxiosResponse|undefined|null} response
+   * @returns {string|null}
+   */
+  const resolveResponsePathname = (response) => {
+    const rawUrl = String(response?.request?.responseURL || response?.headers?.['x-redirect-url'] || '').trim()
+    if (!rawUrl) {
+      return null
+    }
+    try {
+      const origin = typeof window !== 'undefined' && window.location ? window.location.origin : 'http://localhost'
+      return new URL(rawUrl, origin).pathname
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * Detects whether an XHR response was transparently redirected by Shield SessionAuth
+   * to an HTML login or pending-action page instead of returning API JSON.
+   *
+   * @param {import('axios').AxiosResponse|undefined|null} response
+   * @returns {boolean}
+   */
+  const isAuthRedirectHtmlResponse = (response) => {
+    if (!response) {
+      return false
+    }
+    const contentType = String(response?.headers?.['content-type'] || '').toLowerCase()
+    const isHtml = contentType.includes('text/html') || (typeof response?.data === 'string' && response.data.includes('<html'))
+    if (!isHtml) {
+      return false
+    }
+    const pathname = resolveResponsePathname(response)
+    if (!pathname) {
+      return false
+    }
+    return pathname === '/login' || pathname.startsWith('/login/') || pathname.startsWith('/auth/a/')
+  }
+
+  /**
+   * Redirects the browser window to the resolved authentication page when an API call
+   * fails due to an expired session or pending Shield action.
+   *
+   * @param {import('axios').AxiosResponse|undefined|null} response
+   * @returns {void}
+   */
+  const redirectBrowserForAuth = (response) => {
+    if (typeof window === 'undefined' || !window.location) {
+      return
+    }
+    const bodyRedirect = typeof response?.data?.redirect === 'string' ? response.data.redirect.trim() : ''
+    const responseUrl = String(response?.request?.responseURL || '').trim()
+    const targetUrl = bodyRedirect || responseUrl || '/login'
+    if (window.location.href !== targetUrl) {
+      window.location.assign(targetUrl)
+    }
+  }
+
+  client.interceptors.response.use(
+    (response) => {
+      syncCsrfMetaHeader(response?.headers, windowCsrfKey)
+      if (isAuthRedirectHtmlResponse(response)) {
+        redirectBrowserForAuth(response)
+        return Promise.reject(new Error('Authentication required'))
+      }
+      const bodyToken = response?.data?.csrfToken || response?.data?.csrfHash || response?.data?.csrf_hash
+      if (bodyToken) {
+        writeCsrfMetaHeaderOnly(bodyToken, windowCsrfKey)
+      }
+      return response
+    },
+    async (error) => {
+      syncCsrfMetaHeader(error?.response?.headers, windowCsrfKey)
+      if (error?.response?.status === 401 || isAuthRedirectHtmlResponse(error?.response)) {
+        redirectBrowserForAuth(error?.response)
+        return Promise.reject(error)
+      }
+      const original = error?.config
+      const method = String(original?.method || 'get').toLowerCase()
+      if (
+        error?.response?.status === 403 &&
+        original &&
+        !original._csrfRetried &&
+        !isBusinessOrPermission403(error?.response?.data) &&
+        !SAFE_METHODS.has(method)
+      ) {
+        original._csrfRetried = true
+        try {
+          const previousToken = readCsrfTokenFromDom()
+          let freshHash = ''
+          let headerName = DEFAULT_HEADER_NAME
+          let tokenName = ''
+          if (csrfUrl) {
+            const res = await axios.get(csrfUrl, {
+              headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' }
+            })
+            const candidateHash = res?.data?.hash || res?.data?.csrfHash || ''
+            tokenName = res?.data?.tokenName || ''
+            if (candidateHash && (String(candidateHash) !== previousToken || previousToken === '')) {
+              freshHash = String(candidateHash)
+              headerName = res.data.headerName || DEFAULT_HEADER_NAME
+              writeCsrfTokenToDom(freshHash)
+              if (windowCsrfKey && typeof window !== 'undefined') {
+                window[windowCsrfKey] = {
+                  tokenName: tokenName || 'csrf_test_name',
+                  headerName,
+                  hash: freshHash
+                }
+              }
+            }
+          } else {
+            freshHash = await refreshCsrfToken()
+          }
+          if (freshHash) {
+            original.headers = original.headers || {}
+            original.headers[headerName] = String(freshHash)
+            updateRequestBodyCsrfToken(original.data, freshHash, tokenName)
+            return client(original)
+          }
+        } catch {
+          // Ignore refresh failure and surface original 403
+        }
+      }
+      return Promise.reject(error)
+    }
+  )
+
+  return client
+}
+
+/**
+ * Updates DOM meta and optional window CSRF hash from a JSON response body token.
+ *
+ * @param {string} hash Refreshed CSRF hash
+ * @param {string} [windowCsrfKey=''] Optional `window[key]` CSRF state object name
+ * @returns {void}
+ */
+function writeCsrfMetaHeaderOnly(hash, windowCsrfKey = '') {
+  writeCsrfTokenToDom(String(hash))
+  if (windowCsrfKey && typeof window !== 'undefined') {
+    window[windowCsrfKey] = {
+      ...(window[windowCsrfKey] || {}),
+      headerName: DEFAULT_HEADER_NAME,
+      hash: String(hash)
+    }
+  }
+}
+
+/**
+ * Returns true when an Axios error resulted from a cancelled / superseded request.
+ *
+ * @param {unknown} err Caught error value
+ * @returns {boolean}
+ */
+export const isRequestCancel = (err) => axios.isCancel(err) || Boolean(err && err.name === 'CanceledError')
+
+/** @type {import('axios').AxiosInstance} */
+const httpClient = createHttpClient()
+
+export default httpClient

@@ -1,0 +1,323 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\ModuleMng\Libraries;
+
+use CodeIgniter\Shield\Entities\User;
+use Config\Database;
+use Modules\UserMng\Models\UserModel;
+
+/**
+ * ModulePermissionMetaLibrary — Permission Metadata & Direct-User Assignment Helpers.
+ *
+ * Extracted from `ModuleRbacStatusLibrary` to keep RBAC discovery/status helpers well below
+ * the workspace line-count ceiling while preserving identical public static behavior.
+ */
+final class ModulePermissionMetaLibrary
+{
+    /**
+     * Returns merged permission category labels and icons (Core + Enabled Modules).
+     *
+     * @return array<string, array{label: string, icon: string}>
+     */
+    public static function getPermissionCategoryMeta(): array
+    {
+        $categories = [
+            'usermng' => ['label' => lang('ModuleMng.manager.cat_usermng'), 'icon' => 'pi pi-users'],
+            'admin'   => ['label' => lang('ModuleMng.manager.cat_admin'),   'icon' => 'pi pi-shield'],
+            'users'   => ['label' => lang('ModuleMng.manager.cat_users'),   'icon' => 'pi pi-user-edit'],
+            'beta'    => ['label' => lang('ModuleMng.manager.cat_beta'),    'icon' => 'pi pi-bolt'],
+            'profile' => ['label' => lang('ModuleMng.manager.cat_profile'), 'icon' => 'pi pi-user'],
+            'menu'    => ['label' => lang('ModuleMng.manager.cat_menu'),    'icon' => 'pi pi-bars'],
+            'import'  => ['label' => lang('ModuleMng.manager.cat_import'),  'icon' => 'pi pi-upload'],
+        ];
+
+        foreach (ModuleManager::getInstalledModules() as $mod) {
+            $modCats = $mod['auth']['categories'] ?? [];
+            if (is_array($modCats)) {
+                foreach ($modCats as $catKey => $catMeta) {
+                    if (is_array($catMeta)) {
+                        $categories[(string) $catKey] = [
+                            'label' => (string) ($catMeta['label'] ?? $catKey),
+                            'icon'  => (string) ($catMeta['icon'] ?? 'pi pi-cog'),
+                        ];
+                    }
+                }
+            }
+        }
+
+        return $categories;
+    }
+
+    /**
+     * Resolves localized title and description for a permission key (`{category}.{action}`).
+     *
+     * @param string $permName      Permission key
+     * @param string $registrarDesc Optional description from `Config/Registrar.php::AuthGroups()`
+     *
+     * @return array{name: string, title: string, description: string}
+     */
+    public static function resolvePermissionMeta(string $permName, string $registrarDesc = ''): array
+    {
+        $parts    = explode('.', $permName, 2);
+        $category = $parts[0] ?? $permName;
+        $action   = $parts[1] ?? '';
+
+        $titleKey        = "UserMng.permission_names.{$permName}.title";
+        $descKey         = "UserMng.permission_names.{$permName}.description";
+        $translatedTitle = lang($titleKey);
+        $translatedDesc  = lang($descKey);
+
+        if ($translatedTitle !== $titleKey) {
+            $title = $translatedTitle;
+        } else {
+            $categories = self::getPermissionCategoryMeta();
+            $catLabel   = (string) ($categories[$category]['label'] ?? ucfirst($category));
+            if (in_array($action, ['access', 'action', 'view'], true)) {
+                $suffixKey = "ModuleMng.manager.perm_suffix_{$action}";
+                $suffix    = lang($suffixKey);
+                $title     = $catLabel . ' — ' . ($suffix !== $suffixKey ? $suffix : ucfirst($action));
+            } else {
+                $title = $permName;
+            }
+        }
+
+        $description = ($registrarDesc !== '')
+            ? $registrarDesc
+            : (($translatedDesc !== $descKey) ? $translatedDesc : $permName);
+
+        return [
+            'name'        => $permName,
+            'title'       => $title,
+            'description' => $description,
+        ];
+    }
+
+    /**
+     * Returns paginated users directly assigned (`shield_auth_permissions_users`) to a specific RBAC permission.
+     *
+     * @param string $permission Target permission key
+     * @param string $search     Search filter (applied when at least 3 chars)
+     * @param int    $page       1-based page index
+     * @param int    $perPage    Items per page (clamped 1..10)
+     *
+     * @return array{permission: string, overallTotal: int, total: int, page: int, perPage: int, totalPages: int, users: list<array<string, mixed>>}
+     */
+    public static function getPermissionDirectUsersPaginated(
+        string $permission,
+        string $search = '',
+        int $page = 1,
+        int $perPage = 10
+    ): array {
+        $permission  = trim($permission);
+        $search      = trim($search);
+        $perPage     = min(max($perPage, 1), 10);
+        $page        = max(1, $page);
+        $emptyResult = [
+            'permission' => $permission, 'overallTotal' => 0, 'total' => 0,
+            'page' => 1, 'perPage' => $perPage, 'totalPages' => 1, 'users' => [],
+        ];
+
+        if ($permission === '') {
+            return $emptyResult;
+        }
+
+        try {
+            $db             = Database::connect();
+            $shieldTables   = config('Auth')->tables;
+            $permsUsersTbl  = $shieldTables['permissions_users'] ?? 'shield_auth_permissions_users';
+            $groupsUsersTbl = $shieldTables['groups_users'] ?? 'shield_auth_groups_users';
+            $usersTbl       = $shieldTables['users'] ?? 'shield_users';
+
+            if (! $db->tableExists($permsUsersTbl) || ! $db->tableExists($usersTbl)) {
+                return $emptyResult;
+            }
+
+            $hasProfiles = $db->tableExists('profiles');
+            $hasGroups   = $db->tableExists($groupsUsersTbl);
+
+            // 1. Overall total users assigned this permission directly
+            $overallTotal = (int) $db->table($permsUsersTbl . ' pu')
+                ->join($usersTbl . ' u', 'u.id = pu.user_id', 'inner')
+                ->where('pu.permission', $permission)
+                ->where('u.deleted_at IS NULL')
+                ->countAllResults();
+
+            if ($overallTotal === 0) {
+                return $emptyResult;
+            }
+
+            // 2. Filtered query (apply search only if at least 3 characters)
+            $applySearch = mb_strlen($search, 'UTF-8') >= 3;
+
+            $countBuilder = $db->table($permsUsersTbl . ' pu')
+                ->join($usersTbl . ' u', 'u.id = pu.user_id', 'inner')
+                ->where('pu.permission', $permission)
+                ->where('u.deleted_at IS NULL');
+
+            if ($hasProfiles) {
+                $countBuilder->join('profiles p', 'p.user_id = pu.user_id', 'left');
+            }
+
+            if ($applySearch) {
+                $countBuilder->groupStart()->like('u.username', $search);
+                if ($hasProfiles) {
+                    $countBuilder->orLike('p.full_name', $search)
+                        ->orLike('p.first_name', $search)
+                        ->orLike('p.last_name', $search);
+                }
+                $countBuilder->groupEnd();
+            }
+
+            $total      = (int) $countBuilder->countAllResults();
+            $totalPages = max(1, (int) ceil($total / $perPage));
+            if ($page > $totalPages) {
+                $page = $totalPages;
+            }
+            $offset = ($page - 1) * $perPage;
+
+            $dataBuilder = $db->table($permsUsersTbl . ' pu')
+                ->select('pu.user_id, u.username')
+                ->join($usersTbl . ' u', 'u.id = pu.user_id', 'inner')
+                ->where('pu.permission', $permission)
+                ->where('u.deleted_at IS NULL');
+
+            if ($hasProfiles) {
+                $dataBuilder->select('p.full_name, p.first_name, p.last_name')
+                    ->join('profiles p', 'p.user_id = pu.user_id', 'left');
+            }
+
+            if ($applySearch) {
+                $dataBuilder->groupStart()->like('u.username', $search);
+                if ($hasProfiles) {
+                    $dataBuilder->orLike('p.full_name', $search)
+                        ->orLike('p.first_name', $search)
+                        ->orLike('p.last_name', $search);
+                }
+                $dataBuilder->groupEnd();
+            }
+
+            $rows = $dataBuilder->orderBy('u.username', 'ASC')->limit($perPage, $offset)->get()->getResultArray();
+
+            $userIds = [];
+            foreach ($rows as $r) {
+                $uid = (int) ($r['user_id'] ?? 0);
+                if ($uid > 0) {
+                    $userIds[] = $uid;
+                }
+            }
+
+            $groupsByUser = [];
+            if ($hasGroups && ! empty($userIds)) {
+                $gRows = $db->table($groupsUsersTbl)
+                    ->select('user_id, group')
+                    ->whereIn('user_id', array_values(array_unique($userIds)))
+                    ->get()
+                    ->getResultArray();
+                foreach ($gRows as $gRow) {
+                    $gUid  = (int) ($gRow['user_id'] ?? 0);
+                    $gName = (string) ($gRow['group'] ?? '');
+                    if ($gUid > 0 && $gName !== '') {
+                        $groupsByUser[$gUid][] = $gName;
+                    }
+                }
+            }
+
+            $actor           = (function_exists('auth') && auth()->loggedIn()) ? auth()->user() : null;
+            $actorIsSuper    = $actor instanceof User && $actor->inGroup('superadmin');
+            $actorCanUserMng = $actorIsSuper || ($actor instanceof User && $actor->can('usermng.access'));
+            $actorCanRevoke  = $actorIsSuper || ($actor instanceof User && $actor->can('modulemng.action') && $actor->can($permission));
+
+            $users = [];
+            foreach ($rows as $r) {
+                $uid = (int) ($r['user_id'] ?? 0);
+                if ($uid <= 0) {
+                    continue;
+                }
+                $uName    = (string) ($r['username'] ?? ('user#' . $uid));
+                $fullName = trim((string) ($r['full_name'] ?? ''))
+                    ?: trim(((string) ($r['first_name'] ?? '')) . ' ' . ((string) ($r['last_name'] ?? '')))
+                    ?: $uName;
+                $userGroups      = array_values(array_unique($groupsByUser[$uid] ?? []));
+                $targetIsSuper   = in_array('superadmin', $userGroups, true);
+                $canManageTarget = ! $targetIsSuper || $actorIsSuper;
+
+                $users[] = [
+                    'userId'    => $uid,
+                    'username'  => $uName,
+                    'fullName'  => $fullName,
+                    'groups'    => $userGroups,
+                    'canRevoke' => $actorCanRevoke && $canManageTarget,
+                    'editUrl'   => ($actorCanUserMng && $canManageTarget) ? ('/usermng/edit/' . $uid . '?tab=permissions') : '',
+                ];
+            }
+
+            return [
+                'permission'   => $permission,
+                'overallTotal' => $overallTotal,
+                'total'        => $total,
+                'page'         => $page,
+                'perPage'      => $perPage,
+                'totalPages'   => $totalPages,
+                'users'        => $users,
+            ];
+        } catch (\Throwable $e) {
+            return $emptyResult;
+        }
+    }
+
+    /**
+     * Revokes a directly assigned permission (`shield_auth_permissions_users`) from a user via Shield API.
+     *
+     * @param string $permission Permission key to revoke
+     * @param int    $userId     Target Shield user ID
+     *
+     * @return array{success: bool, message: string, remainingCount?: int}
+     */
+    public static function revokeDirectPermissionFromUser(string $permission, int $userId): array
+    {
+        $permission = trim($permission);
+        if ($permission === '' || $userId <= 0) {
+            return ['success' => false, 'message' => lang('ModuleMng.invalid_perm_or_user')];
+        }
+
+        $actor = (function_exists('auth') && auth()->loggedIn()) ? auth()->user() : null;
+        if (! ($actor instanceof User) || (! $actor->inGroup('superadmin') && (! $actor->can('modulemng.action') || ! $actor->can($permission)))) {
+            return ['success' => false, 'message' => lang('RoleMng.no_permission')];
+        }
+
+        try {
+            $targetUser = model(UserModel::class)->findById($userId);
+            if ($targetUser === null) {
+                return ['success' => false, 'message' => lang('ModuleMng.invalid_perm_or_user')];
+            }
+            if ($targetUser->inGroup('superadmin') && ! $actor->inGroup('superadmin')) {
+                return ['success' => false, 'message' => lang('RoleMng.no_permission')];
+            }
+
+            $targetUser->removePermission($permission);
+
+            $db            = Database::connect();
+            $shieldTables  = config('Auth')->tables;
+            $permsUsersTbl = $shieldTables['permissions_users'] ?? 'shield_auth_permissions_users';
+            $usersTbl      = $shieldTables['users'] ?? 'shield_users';
+            $remaining     = 0;
+            if ($db->tableExists($permsUsersTbl) && $db->tableExists($usersTbl)) {
+                $remaining = (int) $db->table($permsUsersTbl . ' pu')
+                    ->join($usersTbl . ' u', 'u.id = pu.user_id', 'inner')
+                    ->where('pu.permission', $permission)
+                    ->where('u.deleted_at IS NULL')
+                    ->countAllResults();
+            }
+
+            ModuleManager::clearCache();
+
+            return ['success' => true, 'message' => lang('ModuleMng.perm_revoked_msg'), 'remainingCount' => $remaining];
+        } catch (\Throwable $e) {
+            log_message('error', '[ModulePermissionMetaLibrary] revokeDirectPermissionFromUser failed: {msg}', ['msg' => $e->getMessage()]);
+
+            return ['success' => false, 'message' => rtrim((string) lang('ModuleMng.perm_revoke_err', ['']), ': ')];
+        }
+    }
+}

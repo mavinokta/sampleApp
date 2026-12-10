@@ -1,0 +1,207 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\SettingsMng\Filters;
+
+use CodeIgniter\Filters\FilterInterface;
+use CodeIgniter\HTTP\IncomingRequest;
+use CodeIgniter\HTTP\RequestInterface;
+use CodeIgniter\HTTP\ResponseInterface;
+use Modules\SettingsMng\Libraries\HostProfileLibrary;
+use Modules\SettingsMng\Libraries\IpStrikeBoxLibrary;
+use Modules\SettingsMng\Libraries\SecurityPolicyLibrary;
+
+/**
+ * IpGuardFilter — Global Auto-Ban Gate, GET Flood Ceiling & Security Response Tracker.
+ *
+ * Executes at the start (`before`) and end (`after`) of web requests via
+ * `SettingsMng\Config\Registrar::Filters()` to:
+ * 1. Short-circuit temporarily banned IPs (`IpStrikeBoxLibrary::isBlocked`) with HTTP 429 + `Retry-After`.
+ * 2. Record Honeypot strikes on public authentication POST endpoints before CodeIgniter's `Honeypot` aborts.
+ * 3. Enforce a global per-IP dynamic PHP `GET` rate limit (`GET_RATE_CAPACITY` per minute).
+ * 4. Record `403` and `404` strikes in `after()` and shutdown hooks when exception rendering bypasses `after()`.
+ */
+final class IpGuardFilter implements FilterInterface
+{
+    /**
+     * Maximum dynamic PHP `GET` requests permitted per IP per minute.
+     *
+     * @var int
+     */
+    public const GET_RATE_CAPACITY = 180;
+
+    /**
+     * Route prefixes protected by CI4 Honeypot bot traps on POST requests.
+     *
+     * @var list<string>
+     */
+    private const HONEYPOT_POST_PATHS = [
+        'login',
+        'register',
+        'forgot-password',
+        'sifremi-unuttum',
+    ];
+
+    /**
+     * Tracks whether the shutdown fallback listener was already registered in this request.
+     *
+     * @var bool
+     */
+    private static bool $shutdownRegistered = false;
+
+    /**
+     * Enforces active IP bans, Honeypot strike capture, and global GET throttling before routing.
+     *
+     * @param RequestInterface  $request   Current HTTP request
+     * @param list<string>|null $arguments Optional filter arguments
+     *
+     * @return ResponseInterface|void
+     */
+    public function before(RequestInterface $request, $arguments = null)
+    {
+        $isSelfTest = is_cli() && ($arguments[0] ?? '') === 'selftest_ip_guard';
+        if (is_cli() && ! $isSelfTest) {
+            return;
+        }
+
+        $ip   = (string) ($request->getIPAddress() ?: '127.0.0.1');
+        $path = HostProfileLibrary::normalizeRoutePath($request->getUri()->getPath());
+
+        $ban = IpStrikeBoxLibrary::isBlocked($ip);
+        if ($ban !== null) {
+            $isSuperAdminRecovery = IpStrikeBoxLibrary::isCurrentActorExemptSuperadmin()
+                && (str_starts_with($path, 'auditmng') || str_starts_with($path, 'settings') || str_starts_with($path, 'login') || str_starts_with($path, 'logout'));
+
+            if (! $isSuperAdminRecovery) {
+                return $this->buildTooManyRequestsResponse($request, (int) ($ban['retry_after'] ?? 60), true);
+            }
+        }
+
+        if ($request instanceof IncomingRequest && strtolower($request->getMethod()) === 'post' && $this->isHoneypotPath($path)) {
+            try {
+                if (service('honeypot')->hasContent($request)) {
+                    IpStrikeBoxLibrary::recordStrike($ip, 'honeypot', '/' . $path, $isSelfTest);
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+
+        if (strtoupper($request->getMethod()) === 'GET') {
+            try {
+                $policy    = SecurityPolicyLibrary::getPolicy();
+                $getLimit  = (int) ($policy['globalGetLimitPerMinute'] ?? self::GET_RATE_CAPACITY);
+                $throttler = service('throttler');
+                if ($throttler->check('throttle_get_global_' . md5($ip), $getLimit, MINUTE) === false) {
+                    $retryAfter = max(1, (int) $throttler->getTokentime());
+
+                    return $this->buildTooManyRequestsResponse($request, $retryAfter, false);
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+
+        if (! is_cli() && ! self::$shutdownRegistered) {
+            self::$shutdownRegistered = true;
+            register_shutdown_function(static function () use ($ip, $path): void {
+                if (IpStrikeBoxLibrary::hasRecordedStrikeForRequest()) {
+                    return;
+                }
+
+                try {
+                    $statusCode = service('response')->getStatusCode();
+                    if ($statusCode === 403) {
+                        IpStrikeBoxLibrary::recordStrike($ip, 'http_403', '/' . $path);
+                    } elseif ($statusCode === 404) {
+                        IpStrikeBoxLibrary::recordStrike($ip, 'http_404', '/' . $path);
+                    }
+                } catch (\Throwable $e) {
+                }
+            });
+        }
+    }
+
+    /**
+     * Records IP strikes for non-exception 403 and 404 responses emitted by filters or controllers.
+     *
+     * @param RequestInterface  $request   Current HTTP request
+     * @param ResponseInterface $response  Outgoing HTTP response
+     * @param list<string>|null $arguments Optional filter arguments
+     *
+     * @return void
+     */
+    public function after(RequestInterface $request, ResponseInterface $response, $arguments = null): void
+    {
+        if (is_cli() || IpStrikeBoxLibrary::hasRecordedStrikeForRequest()) {
+            return;
+        }
+
+        $statusCode = $response->getStatusCode();
+        if ($statusCode !== 403 && $statusCode !== 404) {
+            return;
+        }
+
+        $ip     = (string) ($request->getIPAddress() ?: '127.0.0.1');
+        $norm   = HostProfileLibrary::normalizeRoutePath($request->getUri()->getPath());
+        $path   = '/' . $norm;
+        $reason = $statusCode === 403 ? 'http_403' : 'http_404';
+
+        IpStrikeBoxLibrary::recordStrike($ip, $reason, $path);
+    }
+
+    /**
+     * Checks whether the normalized URI path is covered by authentication Honeypot trapping.
+     *
+     * @param string $path Normalized route path without leading slash
+     *
+     * @return bool
+     */
+    private function isHoneypotPath(string $path): bool
+    {
+        if (in_array($path, self::HONEYPOT_POST_PATHS, true)) {
+            return true;
+        }
+
+        return str_starts_with($path, 'login/') || str_starts_with($path, 'auth/a/');
+    }
+
+    /**
+     * Builds a standardized HTTP 429 JSON or localized plain/HTML response with `Retry-After`.
+     *
+     * @param RequestInterface $request    Current HTTP request
+     * @param int              $retryAfter Remaining cooldown duration in seconds
+     * @param bool             $isAutoBan  True when caused by IP Strike Box, false for GET flood limit
+     *
+     * @return ResponseInterface
+     */
+    private function buildTooManyRequestsResponse(RequestInterface $request, int $retryAfter, bool $isAutoBan): ResponseInterface
+    {
+        $minutes = max(1, (int) ceil($retryAfter / 60));
+        $message = $isAutoBan
+            ? lang('Settings.throttle.ip_temporarily_blocked', [$minutes])
+            : lang('Settings.throttle.too_many_requests');
+
+        $response = service('response')
+            ->setStatusCode(429)
+            ->setHeader('Retry-After', (string) $retryAfter);
+
+        $normPath  = HostProfileLibrary::normalizeRoutePath($request->getUri()->getPath());
+        $wantsJson = ($request instanceof IncomingRequest) && (
+            $request->isAJAX()
+            || str_contains(strtolower($request->getHeaderLine('Accept')), 'application/json')
+            || str_starts_with($normPath, 'api/')
+            || str_contains('/' . $normPath . '/', '/api/')
+        );
+
+        if ($wantsJson) {
+            return $response->setJSON([
+                'status'     => 'error',
+                'success'    => false,
+                'message'    => $message,
+                'retryAfter' => $retryAfter,
+            ]);
+        }
+
+        return $response->setBody($message);
+    }
+}

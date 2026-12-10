@@ -1,0 +1,60 @@
+/**
+ * ci4shield Project CSS Extensions & Application Overrides (Layer 3).
+ *
+ * Isolates runtime tokens, selection rules, PrimeVue integration, and custom
+ * scrollbar behavior so ./tailwindadmin-theme.css and ./theme-components.css
+ * stay cleanly separated.
+ */
+
+:root {
+  --p-font-family: var(--theme-font);
+}
+
+[x-cloak] {
+  display: none !important;
+}
+
+@theme {
+  --z-index-1: 1;
+  --z-index-9: 9;
+  --z-index-99: 99;
+  --z-index-999: 999;
+  --z-index-9999: 9999;
+}
+
+/* Universal Brand Primary Mouse Drag Text Selection */
+::selection {
+  background-color: var(--primary) !important;
+  color: #ffffff !important;
+}
+::-moz-selection {
+  background-color: var(--primary) !important;
+  color: #ffffff !important;
+}
+
+body, main, a, li, h1, h2, h3, h4, h5, h6, table, td, th, span, div, p, label, input, select, textarea {
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
+}
+
+@utility custom-scrollbar {
+  &::-webkit-scrollbar {
+    @apply size-1.5;
+  }
+  &::-webkit-scrollbar-track {
+    @apply rounded-full;
+  }
+  &::-webkit-scrollbar-thumb {
+    @apply bg-bordergray rounded-full dark:bg-darkborder;
+  }
+}
+
+/* Suppress PrimeVue License Warning Banner */
+#p-license-host {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}

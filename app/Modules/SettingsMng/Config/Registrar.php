@@ -1,0 +1,135 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\SettingsMng\Config;
+
+use Modules\SettingsMng\Filters\CspFilter;
+use Modules\SettingsMng\Filters\HostScopeFilter;
+use Modules\SettingsMng\Filters\IpGuardFilter;
+use Modules\SettingsMng\Filters\MaintenanceFilter;
+use Modules\SettingsMng\Filters\ThrottleFilter;
+use Modules\SettingsMng\Libraries\HostRegistrarCacheLibrary;
+
+/**
+ * CodeIgniter 4 Official Config Registrar for the SettingsMng Module.
+ *
+ * Automatically registers `Config\App::$allowedHostnames`, `Config\AuthGroups` (`settings.*`),
+ * and security/maintenance/host-scope filters into `Config\Filters`.
+ */
+final class Registrar
+{
+    /**
+     * Registers dynamic allowed hostnames (`.env` `app.allowedHostnames.*` and saved
+     * Host Profiles cache) into `Config\App::$allowedHostnames`.
+     *
+     * @return array{allowedHostnames?: list<string>}
+     */
+    public static function App(): array
+    {
+        $hosts = HostRegistrarCacheLibrary::collectRegistrarAllowedHostnames();
+
+        return $hosts === [] ? [] : ['allowedHostnames' => $hosts];
+    }
+    /**
+     * Registers SettingsMng permissions and default role matrix into `Config\AuthGroups`.
+     *
+     * @return array{permissions: array<string, string>, matrix: array<string, list<string>>}
+     */
+    public static function AuthGroups(): array
+    {
+        return [
+            'permissions' => [
+                'settings.access' => lang('Settings.registrar.settings_access'),
+                'settings.view'   => lang('Settings.registrar.settings_view'),
+                'settings.action' => lang('Settings.registrar.settings_action'),
+            ],
+            'matrix' => [
+                'superadmin' => ['settings.*'],
+                'admin'      => ['settings.*'],
+            ],
+        ];
+    }
+
+    /**
+     * Registers SettingsMng filters (`maintenance`, `throttle`, `invalidchars`, `secureheaders`) into `Config\Filters`.
+     *
+     * Automatically applies:
+     * - `invalidchars` (UTF-8 & control character validation) before every request,
+     * - `secureheaders` (OWASP HTTP security headers) after every request,
+     * - `throttle` (Token-bucket rate limiting) to all HTTP `POST` requests.
+     *
+     * @return array{aliases: array<string, class-string>, globals: array{before: list<string>, after: list<string>}, methods: array<string, list<string>>, filters: array<string, array{before: list<string>}>}
+     */
+    public static function Filters(): array
+    {
+        return [
+            'aliases' => [
+                'ip_guard'    => IpGuardFilter::class,
+                'csp_guard'   => CspFilter::class,
+                'maintenance' => MaintenanceFilter::class,
+                'throttle'    => ThrottleFilter::class,
+                'host_scope'  => HostScopeFilter::class,
+            ],
+            'globals' => [
+                'before' => [
+                    'ip_guard',
+                    'csp_guard',
+                    'invalidchars',
+                    'host_scope',
+                    'maintenance',
+                ],
+                'after' => [
+                    'secureheaders',
+                    'csp_guard',
+                    'ip_guard',
+                ],
+            ],
+            'methods' => [
+                'POST' => ['throttle'],
+            ],
+        ];
+    }
+
+    /**
+     * Customizes CodeIgniter's built-in Honeypot bot trap without inline `style` attributes.
+     *
+     * @return array{hidden: bool, label: string, name: string, template: string, container: string}
+     */
+    public static function Honeypot(): array
+    {
+        return [
+            'hidden'    => true,
+            'label'     => 'Website',
+            'name'      => 'hp_website_url',
+            'template'  => '<label for="hp_website_url">{label}</label><input type="text" id="hp_website_url" name="{name}" value="" tabindex="-1" autocomplete="off">',
+            'container' => '<div class="hidden" aria-hidden="true">{template}</div>',
+        ];
+    }
+
+    /**
+     * Narrows default Session lifetime from 72 hours to 2 hours and enables
+     * immediate old-session cleanup on ID regeneration without altering locked `app/Config/Session.php`.
+     *
+     * @return array{expiration: int, regenerateDestroy: bool}
+     */
+    public static function Session(): array
+    {
+        return [
+            'expiration'        => 7200,
+            'regenerateDestroy' => true,
+        ];
+    }
+
+    /**
+     * Narrows Shield's inactive Personal Access Token (PAT) lifetime from 1 year to 30 days.
+     *
+     * @return array{unusedTokenLifetime: int}
+     */
+    public static function AuthToken(): array
+    {
+        return [
+            'unusedTokenLifetime' => 30 * DAY,
+        ];
+    }
+}
