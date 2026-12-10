@@ -73,7 +73,7 @@ npm --prefix frontend install
 npm --prefix frontend run build
 ```
 
-*(Derlenmiş çıktı `public/dist/` klasörüne üretilir; depo boyutunu temiz tutmak için `git` içinde tutulmaz.)*
+> **Test ve Yayın Öncesi Zorunlu Adım:** Derlenmiş paketler (`public/dist/`) depo boyutunu temiz tutmak için `git` içinde tutulmaz. `npm --prefix frontend run build` çalıştırılmadan Vue 3 ön yüzü ve Tailwind CSS v4 stilleri çalışmaz ve `php spark app:check` eksik Vite çıktısı hatası verir. `frontend/` veya `app/Modules/*/Frontend/` altında yapılan her değişiklikten sonra ve canlıya çıkmadan önce bu komutu yeniden çalıştırın.
 
 ### Adım 5 — Ortam Kontrolü ve Veritabanı / Yönetici Kurulumu
 

@@ -73,7 +73,7 @@ npm --prefix frontend install
 npm --prefix frontend run build
 ```
 
-*(Die kompilierten Dateien werden in `public/dist/` erzeugt und sind nicht im `git`-Repository enthalten, um das Repository schlank zu halten.)*
+> **Pflicht vor dem Testen & Veröffentlichen:** Die kompilierten Assets (`public/dist/`) sind absichtlich nicht im `git`-Repository enthalten. Ohne vorheriges `npm --prefix frontend run build` funktionieren die Vue-3-Oberfläche und die Tailwind-CSS-v4-Styles nicht und `php spark app:check` meldet fehlende Vite-Assets. Führen Sie `npm --prefix frontend run build` nach jeder Änderung unter `frontend/` oder `app/Modules/*/Frontend/` sowie vor jedem Produktiv-Deployment erneut aus.
 
 ### Schritt 5 — Umgebungsprüfung und Datenbank- / Admin-Einrichtung
 

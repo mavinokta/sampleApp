@@ -73,7 +73,7 @@ npm --prefix frontend install
 npm --prefix frontend run build
 ```
 
-*(Compiled assets are generated into `public/dist/` and are excluded from `git` to keep the repository clean.)*
+> **Required Before Testing & Deployment:** Compiled assets (`public/dist/`) are intentionally excluded from `git`. Without running `npm --prefix frontend run build` first, the Vue 3 UI and Tailwind CSS v4 styles will not load and `php spark app:check` will report missing Vite assets. Re-run `npm --prefix frontend run build` after any change under `frontend/` or `app/Modules/*/Frontend/` and before deploying to production.
 
 ### Step 5 — Preflight Check and Database / Admin Setup
 
