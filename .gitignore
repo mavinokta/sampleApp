@@ -158,6 +158,7 @@ node_modules/
 /docs/
 /.agents/
 *.md
+!/README.md
 
 #-------------------------
 # Local Non-Project Data & Scratch Files
