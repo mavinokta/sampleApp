@@ -1,0 +1,143 @@
+[English](README.md) | **Deutsch** | [Türkçe](README.tr.md)
+
+# sampleApp — Modulare CodeIgniter 4 + Shield Plattform
+
+**sampleApp** ist ein modulares Webanwendungs-Grundgerüst auf Basis von **CodeIgniter 4.7.6+**, **CodeIgniter Shield** und **CodeIgniter Settings** mit einer Dual-Engine-Oberfläche (**HTML + Alpine.js** und **Vue 3 MPA / Tailwind CSS v4**).
+
+### Enthaltene Module
+- **8 Kernmodule:** `LegalMng`, `MenuMng`, `ModuleMng`, `Profile`, `RoleMng`, `SettingsMng`, `ThemeMng`, `UserMng`
+- **2 Referenzmodule:** `Sample` (Einstiegsbeispiel) und `Biblio` (vollständiges CRUD-Beispiel)
+
+---
+
+## Systemanforderungen
+
+- **PHP:** `8.3+`
+  - Erforderliche PHP-Erweiterungen: `intl`, `mbstring`, `mysqli`, `gd` *(mit WebP-Unterstützung)*, `curl`, `openssl`, `fileinfo`
+- **Composer:** `2+`
+- **Datenbank:** MySQL `8.0+` oder MariaDB `10.6+`
+- **Node.js & npm:** Node.js `20+` *(für den Build des Vue 3 + Tailwind CSS v4 Frontends)*
+
+---
+
+## Schritt-für-Schritt-Neuinstallation (auf einem neuen Rechner)
+
+### Schritt 1 — Repository klonen
+
+```bash
+git clone https://github.com/mavinokta/sampleApp.git
+cd sampleApp
+```
+
+### Schritt 2 — PHP-Abhängigkeiten installieren
+
+```bash
+composer install
+```
+
+> **Wichtiger Hinweis:** **Führen Sie `php spark shield:setup` NICHT aus.** Die Shield-Konfiguration (`Auth.php`, `AuthGroups.php`, `Routes.php`) ist im Projekt bereits vollständig eingerichtet; ein erneutes Ausführen von `shield:setup` überschreibt die bestehende Konfiguration.
+
+### Schritt 3 — `.env`-Datei und Datenbankkonfiguration
+
+1. Kopieren Sie die Vorlagendatei für die Umgebungsvariablen:
+   - **Windows (CMD / PowerShell):** `copy env .env`
+   - **Linux / macOS:** `cp env .env`
+2. Erstellen Sie in MySQL / MariaDB eine leere Datenbank mit dem Zeichensatz `utf8mb4_unicode_ci`.
+3. Öffnen Sie `.env` und passen Sie Umgebung, Basis-URL sowie Datenbankverbindung an:
+
+```ini
+CI_ENVIRONMENT = development
+
+app.baseURL = 'http://localhost:8080/'
+
+database.default.hostname = localhost
+database.default.database = sampleapp
+database.default.username = root
+database.default.password =
+database.default.DBDriver = MySQLi
+database.default.port = 3306
+```
+
+*(Falls Sie einen virtuellen Host unter Laragon, Apache oder Nginx verwenden, passen Sie `app.baseURL` entsprechend Ihrer Domain an.)*
+
+4. Erzeugen Sie den Verschlüsselungsschlüssel der Anwendung:
+
+```bash
+php spark key:generate
+```
+
+### Schritt 4 — Frontend (Vue 3 + Tailwind CSS v4) kompilieren
+
+```bash
+npm --prefix frontend install
+npm --prefix frontend run build
+```
+
+*(Die kompilierten Dateien werden in `public/dist/` erzeugt und sind nicht im `git`-Repository enthalten, um das Repository schlank zu halten.)*
+
+### Schritt 5 — Umgebungsprüfung und Datenbank- / Admin-Einrichtung
+
+1. Führen Sie die Vorabprüfung der Umgebung aus (prüft PHP-Erweiterungen, `.env`, Datenbankverbindung, Schreibrechte und den Vite-Build):
+
+```bash
+php spark app:check
+```
+
+2. Richten Sie die Datenbanktabellen, Kernmodule, Menüs und das erste `superadmin`-Konto ein:
+
+```bash
+php spark app:install
+```
+
+*(Führt die Migrationen für Shield, Settings und die 8 Kernmodule aus und fragt anschließend interaktiv die Zugangsdaten für den ersten `superadmin` ab.)*
+
+Für eine nicht-interaktive Installation können Sie die Parameter direkt übergeben:
+
+```bash
+php spark app:install --email=admin@example.com --username=admin --password=StarkesPass123!
+```
+
+### Schritt 6 — Referenzmodule (`Sample` und `Biblio`) aktivieren
+
+Listen Sie den aktuellen Modulstatus auf und installieren Sie die Referenzmodule:
+
+```bash
+php spark module:status
+php spark module:status install sample
+php spark module:status install biblio
+```
+
+*(Alternativ können die Module nach der Anmeldung als Administrator mit einem Klick über `/modulemng` installiert werden.)*
+
+### Schritt 7 — Anwendung starten und verifizieren
+
+1. Setzen Sie das `DocumentRoot`-Verzeichnis Ihres Webservers auf `public/` (Laragon, Apache oder Nginx) oder starten Sie für einen schnellen lokalen Test den integrierten Entwicklungsserver:
+
+```bash
+php spark serve
+```
+
+2. Öffnen Sie `http://localhost:8080/login` (oder Ihre konfigurierte `app.baseURL`) im Browser und melden Sie sich mit Ihrem angelegten `superadmin`-Konto an.
+3. Führen Sie die abschließenden Selbsttests aus:
+
+```bash
+php spark app:check
+php spark module:selftest-all
+```
+
+*(Bei Bedarf können auch einzelne Modultests wie `php spark biblio:selftest` oder `php spark sample:selftest` ausgeführt werden.)*
+
+---
+
+## Kurze Hinweise (Linux-Berechtigungen & optionale Einstellungen)
+
+- **Schreibrechte unter Linux / macOS:** Stellen Sie sicher, dass der Webserver Schreibrechte auf folgende Verzeichnisse hat:
+  ```bash
+  chmod -R 775 writable public/uploads
+  ```
+- **E-Mail-Einstellungen (SMTP):** Tragen Sie für E-Mail-Bestätigungen oder Benachrichtigungen die `email.*`-Werte in `.env` ein.
+- **Google OAuth:** Falls Social Login genutzt werden soll, hinterlegen Sie die `GOOGLE_*`-Client-Daten in `.env`.
+- **Produktionsprüfung:** Überprüfen Sie vor dem Produktiveinsatz die Sicherheits- und Produktionsregeln mit:
+  ```bash
+  php spark app:check --production
+  ```
