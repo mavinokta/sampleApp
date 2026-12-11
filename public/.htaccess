@@ -5,6 +5,8 @@ RewriteEngine On
 # Block direct web access to Vite manifest metadata and source maps
 RewriteRule (^|/)dist/\.vite(/|$) - [R=404,L]
 RewriteRule \.map$ - [R=404,L]
+# Block script and active markup execution under uploads/ on both Apache and OpenLiteSpeed
+RewriteRule (^|/)uploads/.*\.(php\d?|phtml|phar|pl|py|cgi|sh|asp|aspx|jsp|svg|js|html?)$ - [F,L,NC]
 # RewriteBase /
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
