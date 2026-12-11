@@ -10,6 +10,7 @@ use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\Test\TestResponse;
 use Config\Services;
 use Modules\SettingsMng\Controllers\SettingsController;
+use Modules\SettingsMng\Filters\CspFilter;
 use Modules\SettingsMng\Filters\IpGuardFilter;
 use Modules\SettingsMng\Filters\MaintenanceFilter;
 use Modules\SettingsMng\Filters\ThrottleFilter;
@@ -440,6 +441,23 @@ final class SettingsMngSelfTest extends BaseCommand
             Services::resetSingle('uri');
         }
         $this->check('MaintenanceFilter (/index.php/ loop safety + 503 + pure Shield) & IpGuardFilter (/index.php/login honeypot)', $maintOk && $ipOk);
+
+        $hstsOk         = false;
+        $prevForceHttps = $appCfg->forceGlobalSecureRequests;
+        try {
+            $appCfg->forceGlobalSecureRequests = true;
+            $cspFilter                         = new CspFilter();
+            $httpsReq                          = new \CodeIgniter\HTTP\IncomingRequest($appCfg, new \CodeIgniter\HTTP\URI('https://example.com/login'), null, new \CodeIgniter\HTTP\UserAgent());
+            $httpsReq->setGlobal('server', ['HTTPS' => 'on']);
+            $httpReq                           = new \CodeIgniter\HTTP\IncomingRequest($appCfg, new \CodeIgniter\HTTP\URI('http://example.com/login'), null, new \CodeIgniter\HTTP\UserAgent());
+            $httpReq->setGlobal('server', ['HTTPS' => '']);
+            $httpsRes = $cspFilter->after($httpsReq, new \CodeIgniter\HTTP\Response($appCfg));
+            $httpRes  = $cspFilter->after($httpReq, new \CodeIgniter\HTTP\Response($appCfg));
+            $hstsOk   = $httpsRes->getHeaderLine('Strict-Transport-Security') === 'max-age=31536000' && ! $httpRes->hasHeader('Strict-Transport-Security');
+        } finally {
+            $appCfg->forceGlobalSecureRequests = $prevForceHttps;
+        }
+        $this->check('CspFilter emits Strict-Transport-Security only on active HTTPS when forceGlobalSecureRequests=true', $hstsOk);
 
         $routesSrc    = (string) file_get_contents(APPPATH . 'Modules/SettingsMng/Config/Routes.php');
         $ctrlSrc      = (string) file_get_contents(APPPATH . 'Modules/SettingsMng/Controllers/SettingsController.php');

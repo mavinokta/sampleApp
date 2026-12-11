@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace Modules\SettingsMng\Filters;
 
 use CodeIgniter\Filters\FilterInterface;
+use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
+use Config\App;
 use Modules\SettingsMng\Libraries\CspPolicyLibrary;
 
 /**
- * CspFilter — Global Content-Security-Policy Header Injector & `/csp-report` Collector.
+ * CspFilter — Global Security Header (`CSP` & `HSTS`) Injector and `/csp-report` Collector.
  *
  * Emits `Content-Security-Policy` or `Content-Security-Policy-Report-Only` based on
- * `CspPolicyLibrary::resolveMode()` and ingests rate-limited browser violation reports.
+ * `CspPolicyLibrary::resolveMode()`, attaches `Strict-Transport-Security` over active HTTPS
+ * when `Config\App::$forceGlobalSecureRequests` is enabled, and ingests rate-limited reports.
  */
 final class CspFilter implements FilterInterface
 {
@@ -47,7 +50,7 @@ final class CspFilter implements FilterInterface
     }
 
     /**
-     * Attaches the configured `Content-Security-Policy` (or `-Report-Only`) header to responses.
+     * Attaches configured `Content-Security-Policy` (or `-Report-Only`) and conditional HTTPS `HSTS` headers.
      *
      * @param RequestInterface         $request   Incoming HTTP request
      * @param ResponseInterface        $response  Outgoing HTTP response
@@ -64,6 +67,16 @@ final class CspFilter implements FilterInterface
             && ! $response->hasHeader('Content-Security-Policy-Report-Only')
         ) {
             $response->setHeader($headerName, CspPolicyLibrary::buildPolicyValue());
+        }
+
+        $appConfig = config(App::class);
+        if (
+            $appConfig->forceGlobalSecureRequests === true
+            && $request instanceof IncomingRequest
+            && $request->isSecure()
+            && ! $response->hasHeader('Strict-Transport-Security')
+        ) {
+            $response->setHeader('Strict-Transport-Security', 'max-age=31536000');
         }
 
         return $response;
