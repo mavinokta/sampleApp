@@ -143,8 +143,8 @@ final class ModuleAddTabsLibrary
     }
 
     /**
-     * Resolve the active Landing Page & Brand configuration based on current HTTP_HOST
-     * or the admin-selected `Site.defaultLandingTheme`.
+     * Resolve the active Landing Page & Brand configuration with precedence:
+     * Host Profile -> explicit `Site.defaultLandingTheme` / `?theme=` -> `domainKeywords` fallback.
      *
      * @param string|null $host
      * @param string|null $configuredTheme
@@ -199,7 +199,12 @@ final class ModuleAddTabsLibrary
             }
         }
 
-        // 1. Check if current domain matches any installed module's domainKeywords
+        // 1. Respect explicit admin-configured landing theme (`Site.defaultLandingTheme` or preview `?theme=`)
+        if ($configuredTheme !== null && $configuredTheme !== '' && isset($options[$configuredTheme])) {
+            return $options[$configuredTheme];
+        }
+
+        // 2. Fallback: match current domain against installed modules' domainKeywords when no explicit theme is set
         if ($host !== '') {
             foreach ($options as $opt) {
                 foreach ($opt['domainKeywords'] as $kw) {
@@ -208,11 +213,6 @@ final class ModuleAddTabsLibrary
                     }
                 }
             }
-        }
-
-        // 2. Otherwise use configured theme if it exists in available options
-        if (isset($options[$configuredTheme])) {
-            return $options[$configuredTheme];
         }
 
         // 2b. If an explicit preview theme was requested (?theme=...), allow previewing disabled/uninstalled modules ONLY for authenticated admins

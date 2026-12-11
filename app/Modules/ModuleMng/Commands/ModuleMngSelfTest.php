@@ -598,7 +598,8 @@ final class ModuleMngSelfTest extends BaseCommand
                 'moduleTitle'       => 'Module Manager',
                 'expectedUpdatedAt' => '1999-01-01 00:00:00',
             ]);
-            $conflictOk = ! empty($conflictRes['conflict']);
+            $conflictOk        = ! empty($conflictRes['conflict']);
+            $landingOverrideOk = (ModuleManager::resolveActiveLanding('www.medlax.com.tr', 'login_only')['key'] ?? '') === 'login_only';
 
             $superUser = null;
             if (function_exists('auth')) {
@@ -610,7 +611,7 @@ final class ModuleMngSelfTest extends BaseCommand
                 }
             }
 
-            $ctrlOk = $maskedCapsOk && $coreMenuLock && $conflictOk;
+            $ctrlOk = $maskedCapsOk && $coreMenuLock && $conflictOk && $landingOverrideOk;
             $detail = '';
             if ($superUser !== null && $ctrlOk) {
                 $session->set($authSessionKey, ['id' => (int) $superUser->id]);
