@@ -155,8 +155,11 @@ final class PublicLayoutContextLibrary
                 $authBaseFoot   = $baseFooter . '. ' . $rightsReserved;
                 $authSiteFooter = (string) (setting('Site.siteFooter') ?: $authBaseFoot);
             }
-            if ($isCoreLanding) {
-                $siteEmail = (string) (setting('Site.siteEmail') ?: $fallbackEmail);
+            $configuredSiteEmail = trim((string) (setting('Site.siteEmail') ?? ''));
+            if ($configuredSiteEmail !== '') {
+                $siteEmail = $configuredSiteEmail;
+            } elseif ($isCoreLanding) {
+                $siteEmail = $fallbackEmail;
             }
             $sitePhone      = (string) (setting('Site.sitePhone') ?? '');
             $defTheme       = (string) (setting('Site.defaultTheme') ?? 'light');

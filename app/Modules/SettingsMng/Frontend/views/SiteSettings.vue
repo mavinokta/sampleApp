@@ -498,6 +498,7 @@ onBeforeUnmount(() => {
             <div class="space-y-1.5">
               <label class="form-label mb-0">{{ t('Settings.lbl_site_email') }}</label>
               <input type="email" v-model="form.siteEmail" :disabled="!canAction" maxlength="150" class="form-control text-xs disabled:opacity-70" :placeholder="t('Settings.ph_site_email')" />
+              <p class="text-xs text-muted">{{ t('Settings.hint_site_email') }}</p>
             </div>
             <div class="space-y-1.5 md:col-span-2">
               <label class="form-label mb-0">{{ t('Settings.lbl_site_slogan') }}</label>

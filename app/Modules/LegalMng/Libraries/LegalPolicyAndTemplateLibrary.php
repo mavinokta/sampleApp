@@ -396,15 +396,24 @@ final class LegalPolicyAndTemplateLibrary
      */
     public static function replacePlaceholders(string $text, string $siteTitle = ''): string
     {
-        $resolvedTitle = trim($siteTitle) !== '' ? trim($siteTitle) : 'Platform';
-        $imprint       = self::getCompanyImprint(true);
+        $resolvedTitle     = trim($siteTitle) !== '' ? trim($siteTitle) : 'Platform';
+        $imprint           = self::getCompanyImprint(true);
+        $fallbackSiteEmail = '';
+        if (function_exists('setting')) {
+            try {
+                $fallbackSiteEmail = trim((string) (setting('Site.siteEmail') ?? ''));
+            } catch (\Throwable $e) {
+                $fallbackSiteEmail = '';
+            }
+        }
+        $resolvedEmail = $imprint['companyEmail'] !== '' ? $imprint['companyEmail'] : $fallbackSiteEmail;
 
         return strtr($text, [
             '{{site_title}}'      => $resolvedTitle,
             '{{year}}'            => date('Y'),
             '{{company_name}}'    => $imprint['companyName'] !== '' ? $imprint['companyName'] : $resolvedTitle,
             '{{company_address}}' => $imprint['companyAddress'] !== '' ? $imprint['companyAddress'] : '—',
-            '{{company_email}}'   => $imprint['companyEmail'] !== '' ? $imprint['companyEmail'] : '—',
+            '{{company_email}}'   => $resolvedEmail !== '' ? $resolvedEmail : '—',
             '{{company_phone}}'   => $imprint['companyPhone'] !== '' ? $imprint['companyPhone'] : '—',
             '{{company_tax_no}}'  => $imprint['companyTaxNo'] !== '' ? $imprint['companyTaxNo'] : '—',
             '{{company_kep}}'     => $imprint['companyKep'] !== '' ? $imprint['companyKep'] : '—',

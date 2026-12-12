@@ -206,6 +206,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
       <div class="space-y-1.5">
        <label class="form-label mb-0"><?= esc(lang('Settings.lbl_site_email')) ?></label>
        <input type="email" name="siteEmail" :disabled="!canAction" value="<?= esc((string) old('siteEmail', (string) ($settings['siteEmail'] ?? '')), 'attr') ?>" maxlength="150" class="form-control text-xs disabled:opacity-70" placeholder="<?= esc(lang('Settings.ph_site_email'), 'attr') ?>">
+       <p class="text-xs text-muted"><?= esc(lang('Settings.hint_site_email')) ?></p>
       </div>
       <div class="space-y-1.5 md:col-span-2">
        <label class="form-label mb-0"><?= esc(lang('Settings.lbl_site_slogan')) ?></label>

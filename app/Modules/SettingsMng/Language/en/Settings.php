@@ -32,6 +32,7 @@ return [
     'general_subtitle'  => 'Platform title, slogan, and corporate contact details visible to users.',
     'lbl_site_title'    => 'Site Title / Platform Name',
     'lbl_site_email'    => 'System Support Email',
+    'hint_site_email'   => 'Used automatically by the emergency support form, legal imprint pages, and support mailbox bridge.',
     'lbl_site_slogan'   => 'Site Slogan / Tagline',
     'lbl_site_phone'    => 'Corporate Support Phone',
     'lbl_site_address'  => 'Headquarters Address',

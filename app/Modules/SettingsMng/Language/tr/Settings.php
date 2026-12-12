@@ -32,6 +32,7 @@ return [
     'general_subtitle'  => 'Platform başlığı, sloganı ve kullanıcıların göreceği kurumsal iletişim verileri.',
     'lbl_site_title'    => 'Site Başlığı / Platform Adı',
     'lbl_site_email'    => 'Sistem Destek E-Postası',
+    'hint_site_email'   => 'Acil destek formu, yasal künye (Hakkımızda/KVKK) ve destek posta kutusu köprüsü bu adresi otomatik kullanır.',
     'lbl_site_slogan'   => 'Site Sloganı / Tanıtım Başlığı',
     'lbl_site_phone'    => 'Kurumsal Destek Telefonu / Santral',
     'lbl_site_address'  => 'Merkez Adres',
