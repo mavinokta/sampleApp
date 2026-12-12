@@ -115,6 +115,11 @@ async function mountParsedHtml(rawHtml, allowBodyTag = false) {
     s.remove()
   })
 
+  if (!allowBodyTag) {
+    // AdminLayout already renders the global page footer, so strip the fallback HTML main footer
+    mainEl.querySelectorAll(':scope > footer').forEach((f) => f.remove())
+  }
+
   if (scriptsEl) {
     scriptsEl.querySelectorAll('script').forEach((s) => {
       if (s.textContent) {
