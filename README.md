@@ -135,7 +135,11 @@ php spark module:selftest-all
   ```bash
   chmod -R 775 writable public/uploads
   ```
-- **Email (SMTP) Settings:** Fill in the `email.*` settings in `.env` for email verification or notifications.
+- **Email (SMTP) & Support Address:** Fill in the `email.*` settings in `.env` for email verification or notifications (on Postfix / CyberPanel servers that only advertise `AUTH PLAIN`, also set `email.SMTPAuthMethod = plain`). Configure **System Support Email (`Site.siteEmail`)** under `/settings` so legal imprint pages and public notices automatically share the same address.
+- **Apex + `www` Hostnames (`HostScopeFilter`):** If `app.baseURL` points to `https://www.example.com/`, add `app.allowedHostnames.0 = 'example.com'` in `.env` so bare-domain requests are accepted without a host block.
+- **Deploying Frontend Assets (`public/dist/`):** Include the hidden `.vite/` directory when uploading production builds (for example `tar -czf public/dist.tar.gz -C public dist` and extract on the server) so `public/dist/.vite/manifest.json` is never skipped.
+- **OpenLiteSpeed / CyberPanel PHP CLI:** On panel servers where default `/usr/bin/php` lacks `mbstring`/`intl`, run Spark commands using the panel PHP 8.3 binary (e.g. `/usr/local/lsws/lsphp83/bin/php spark ...`).
+- **Scheduled Tasks (`codeigniter4/tasks`):** If modules register scheduled tasks, add `* * * * * cd /path/to/sampleApp && php spark tasks:run >> /dev/null 2>&1` to your server crontab.
 - **Google OAuth:** If social login is enabled, configure the `GOOGLE_*` client credentials in `.env`.
 - **Production Audit:** Before deploying to production, verify production readiness rules with:
   ```bash

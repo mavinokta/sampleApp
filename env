@@ -68,6 +68,8 @@ email.SMTPUser = ''
 email.SMTPPass = ''
 email.SMTPPort = 587
 email.SMTPCrypto = tls
+# Uncomment on Postfix / CyberPanel servers that only advertise AUTH PLAIN:
+# email.SMTPAuthMethod = plain
 
 #--------------------------------------------------------------------
 # GOOGLE OAUTH 2.0 (Optional — Profile Google Link / Login)

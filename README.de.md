@@ -135,7 +135,11 @@ php spark module:selftest-all
   ```bash
   chmod -R 775 writable public/uploads
   ```
-- **E-Mail-Einstellungen (SMTP):** Tragen Sie für E-Mail-Bestätigungen oder Benachrichtigungen die `email.*`-Werte in `.env` ein.
+- **E-Mail (SMTP) & Support-Adresse:** Tragen Sie die `email.*`-Werte in `.env` ein (bei Postfix-/CyberPanel-Servern, die nur `AUTH PLAIN` unterstützen, zusätzlich `email.SMTPAuthMethod = plain` setzen). Die unter `/settings` hinterlegte **System-Support-E-Mail (`Site.siteEmail`)** wird automatisch von Impressum-/Rechtsseiten und öffentlichen Hinweisen verwendet.
+- **Apex- & `www`-Domains (`HostScopeFilter`):** Wenn `app.baseURL` auf `https://www.example.com/` zeigt, ergänzen Sie `app.allowedHostnames.0 = 'example.com'` in `.env`, damit Aufrufe ohne `www.` akzeptiert werden.
+- **Bereitstellung von `public/dist/`:** Verpacken Sie `public/dist/` per `tar` (z. B. `tar -czf public/dist.tar.gz -C public dist`), damit der versteckte Ordner `.vite/` mit `manifest.json` beim Upload nicht ausgelassen wird.
+- **OpenLiteSpeed / CyberPanel PHP-CLI:** Falls dem Standard-`/usr/bin/php` Erweiterungen wie `mbstring`/`intl` fehlen, führen Sie Spark-Befehle mit dem Panel-PHP-Binary aus (z. B. `/usr/local/lsws/lsphp83/bin/php spark ...`).
+- **Geplante Aufgaben (`codeigniter4/tasks`):** Falls Module geplante Aufgaben nutzen, tragen Sie `* * * * * cd /path/to/sampleApp && php spark tasks:run >> /dev/null 2>&1` in die Server-Crontab ein.
 - **Google OAuth:** Falls Social Login genutzt werden soll, hinterlegen Sie die `GOOGLE_*`-Client-Daten in `.env`.
 - **Produktionsprüfung:** Überprüfen Sie vor dem Produktiveinsatz die Sicherheits- und Produktionsregeln mit:
   ```bash

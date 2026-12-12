@@ -135,7 +135,11 @@ php spark module:selftest-all
   ```bash
   chmod -R 775 writable public/uploads
   ```
-- **E-posta (SMTP) Ayarları:** E-posta doğrulama veya bildirimler için `.env` içindeki `email.*` ayarlarını doldurun.
+- **E-posta (SMTP) & Destek Adresi:** E-posta doğrulama veya bildirimler için `.env` içindeki `email.*` ayarlarını doldurun (yalnız `AUTH PLAIN` destekleyen Postfix / CyberPanel sunucularında `email.SMTPAuthMethod = plain` satırını da ekleyin). `/settings` altındaki **Sistem Destek E-Postası (`Site.siteEmail`)** alanını doldurduğunuzda yasal künye ve herkese açık bilgilendirme alanları aynı adresi otomatik kullanır.
+- **Çıplak Alan Adı (`www` Olmadan) & `HostScopeFilter`:** `app.baseURL` değeriniz `https://www.example.com/` ise çıplak alan adı isteklerinin reddedilmemesi için `.env` içine `app.allowedHostnames.0 = 'example.com'` ekleyin.
+- **Frontend Çıktısını (`public/dist/`) Sunucuya Taşıma:** Gizli `.vite/` klasörünün atlanmaması için canlıya yüklerken `tar` arşivi kullanın (`tar -czf public/dist.tar.gz -C public dist` ile paketleyip sunucuda açın) ve `public/dist/.vite/manifest.json` dosyasının güncel olduğundan emin olun.
+- **OpenLiteSpeed / CyberPanel PHP CLI:** Varsayılan `/usr/bin/php` içinde `mbstring`/`intl` eksikse Spark komutlarını panelin PHP 8.3 yoluyla çalıştırın (örn. `/usr/local/lsws/lsphp83/bin/php spark ...`).
+- **Zamanlanmış Görevler (`codeigniter4/tasks`):** Zamanlanmış görev kullanan modüller için sunucu `crontab` listesine `* * * * * cd /path/to/sampleApp && php spark tasks:run >> /dev/null 2>&1` satırını ekleyin.
 - **Google OAuth:** Sosyal giriş kullanılacaksa `.env` içine `GOOGLE_*` istemci bilgilerini tanımlayın.
 - **Canlı Ortam Denetimi:** Yayına almadan önce production kurallarını doğrulamak için çalıştırın:
   ```bash
