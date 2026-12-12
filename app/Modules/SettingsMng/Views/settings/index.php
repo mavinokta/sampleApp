@@ -51,6 +51,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
    'allowLanguageSwitch' => ! empty($settings['allowLanguageSwitch']),
    'allowThemeSwitch'    => ! empty($settings['allowThemeSwitch']),
    'allowRegistration'   => ! empty($settings['allowRegistration']),
+   'allowGoogleLogin'    => ! empty($settings['allowGoogleLogin']),
    'force2FA'            => ! empty($settings['force2FA']),
    'maintenanceMode'     => ! empty($settings['maintenanceMode']),
    'settingsHash'        => (string) ($settingsHash ?? ''),
@@ -183,6 +184,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
    <input type="hidden" name="allowLanguageSwitch" :value="allowLanguageSwitch ? 1 : 0">
    <input type="hidden" name="allowThemeSwitch" :value="allowThemeSwitch ? 1 : 0">
    <input type="hidden" name="allowRegistration" :value="allowRegistration ? 1 : 0">
+   <input type="hidden" name="allowGoogleLogin" :value="allowGoogleLogin ? 1 : 0">
    <input type="hidden" name="force2FA" :value="force2FA ? 1 : 0">
    <input type="hidden" name="maintenanceMode" :value="maintenanceMode ? 1 : 0">
    <input type="hidden" name="supportedEngines[]" :value="defaultEngine">
@@ -445,6 +447,17 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
        <div class="inline-flex items-center gap-2.5" :class="canAction ? 'cursor-pointer' : 'opacity-70 cursor-default'" @click="canAction && (allowRegistration = !allowRegistration, markDirty())">
         <button type="button" :disabled="!canAction" aria-label="<?= esc(lang('Settings.reg_title'), 'attr') ?>" :class="allowRegistration ? 'bg-primary' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track"><span :class="allowRegistration ? 'ml-5' : 'ml-0'" class="toggle-thumb"></span></button>
         <span class="text-xs font-semibold w-12 text-left transition-colors" :class="allowRegistration ? 'text-primary' : 'text-muted'" x-text="allowRegistration ? '<?= esc(lang('Settings.yes'), 'js') ?>' : '<?= esc(lang('Settings.no'), 'js') ?>'"></span>
+       </div>
+      </div>
+
+      <div class="pt-4 first:pt-0 flex items-center justify-between gap-4">
+       <div class="space-y-0.5" :class="canAction ? 'cursor-pointer' : 'cursor-default'" @click="canAction && (allowGoogleLogin = !allowGoogleLogin, markDirty())">
+        <span class="text-xs font-bold text-ld block"><?= esc(lang('Settings.google_login_title')) ?></span>
+        <p class="text-xs text-muted"><?= esc(lang('Settings.google_login_desc')) ?></p>
+       </div>
+       <div class="inline-flex items-center gap-2.5" :class="canAction ? 'cursor-pointer' : 'opacity-70 cursor-default'" @click="canAction && (allowGoogleLogin = !allowGoogleLogin, markDirty())">
+        <button type="button" :disabled="!canAction" aria-label="<?= esc(lang('Settings.google_login_title'), 'attr') ?>" :class="allowGoogleLogin ? 'bg-primary' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track"><span :class="allowGoogleLogin ? 'ml-5' : 'ml-0'" class="toggle-thumb"></span></button>
+        <span class="text-xs font-semibold w-12 text-left transition-colors" :class="allowGoogleLogin ? 'text-primary' : 'text-muted'" x-text="allowGoogleLogin ? '<?= esc(lang('Settings.yes'), 'js') ?>' : '<?= esc(lang('Settings.no'), 'js') ?>'"></span>
        </div>
       </div>
       <div class="pt-4 flex items-center justify-between gap-4">

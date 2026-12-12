@@ -20,6 +20,8 @@ $sessionConfig        = (array) (setting('Auth.sessionConfig') ?? []);
 $allowMagicLinkLogins = (bool) ($allowMagicLinkLogins ?? (setting('Auth.allowMagicLinkLogins') ?? false));
 $allowRemembering     = (bool) ($allowRemembering ?? ($sessionConfig['allowRemembering'] ?? false));
 $allowReg             = (bool) ($allowReg ?? (setting('Site.allowRegistration') ?? setting('Auth.allowRegistration') ?? true));
+$allowGoogleLogin     = (bool) (setting('Site.allowGoogleLogin') ?? setting('Auth.allowGoogleLogin') ?? true);
+$showGoogleLogin      = $allowGoogleLogin && (new \Modules\Profile\Libraries\GoogleOAuthLibrary())->isConfigured();
 $forgotHref           = (string) ($forgotHref ?? url_to('magic-link'));
 $registerHref         = (string) ($registerHref ?? url_to('register'));
 ?>
@@ -156,6 +158,18 @@ $registerHref         = (string) ($registerHref ?? url_to('register'));
                 <span><?= esc(lang('Auth.login')) ?></span>
             </button>
         </form>
+
+        <?php if ($showGoogleLogin) : ?>
+            <div class="my-5 flex items-center gap-3">
+                <div class="h-px flex-1 bg-bordergray dark:bg-darkborder"></div>
+                <span class="text-xs font-medium text-muted uppercase tracking-wider"><?= esc(lang('UserMng.google_auth.or_divider')) ?></span>
+                <div class="h-px flex-1 bg-bordergray dark:bg-darkborder"></div>
+            </div>
+            <a href="<?= esc(site_url('auth/google'), 'attr') ?>" class="btn-outline w-full py-3 px-4 font-semibold text-sm">
+                <i class="pi pi-google text-sm"></i>
+                <span><?= esc(lang('UserMng.google_auth.continue_with_google')) ?></span>
+            </a>
+        <?php endif ?>
 
         <!-- Register Link -->
         <?php if (! empty($allowReg)) : ?>

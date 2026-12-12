@@ -72,8 +72,10 @@ return [
     // Tab 3: Membership & Security
     'sec_title'         => 'Üyelik, Erişim & Güvenlik Politikaları',
     'sec_subtitle'      => 'Sisteme kayıt olma izinleri, iki adımlı güvenlik ve bakım modu kontrolü.',
-    'reg_title'         => 'Yeni Kullanıcı Kayıtları',
-    'reg_desc'          => 'Açık olduğunda dışarıdan yeni kullanıcılar kayıt ekranını kullanarak hesap oluşturabilir.',
+    'reg_title'           => 'Yeni Kullanıcı Kayıtları',
+    'reg_desc'            => 'Açık olduğunda dışarıdan yeni kullanıcılar kayıt ekranını kullanarak hesap oluşturabilir.',
+    'google_login_title'  => 'Google ile Giriş & Kayıt (OAuth 2.0)',
+    'google_login_desc'   => 'Açık olduğunda ve sunucuda Google OAuth istemci anahtarları tanımlıysa giriş/kayıt ekranlarında "Google ile Devam Et" butonu gösterilir.',
     'twofa_title'       => 'İki Faktörlü E-Posta Doğrulaması (2FA)',
     'twofa_desc'        => 'Tüm kullanıcılar için girişlerde tek kullanımlık e-posta onay kodunu zorunlu kılar.',
     'maint_title'       => 'Platform Bakım Modu',

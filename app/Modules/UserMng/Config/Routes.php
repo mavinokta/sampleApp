@@ -20,6 +20,12 @@ $routes->post('forgot-password', '\CodeIgniter\Shield\Controllers\MagicLinkContr
 $routes->get('sifremi-unuttum', '\CodeIgniter\Shield\Controllers\MagicLinkController::loginView');
 $routes->post('sifremi-unuttum', '\CodeIgniter\Shield\Controllers\MagicLinkController::loginAction', ['filter' => ['csrf', 'throttle:10,60,forgot_pwd']]);
 
+// Public Google OAuth 2.0 sign-in and consent-verified registration routes
+$routes->get('auth/google', '\Modules\UserMng\Controllers\GoogleLoginController::redirectToGoogle', ['filter' => 'throttle:20,60,google_auth_init']);
+$routes->get('auth/google/callback', '\Modules\UserMng\Controllers\GoogleLoginController::callback', ['filter' => 'throttle:20,60,google_auth_cb']);
+$routes->get('auth/google/complete', '\Modules\UserMng\Controllers\GoogleLoginController::completeView');
+$routes->post('auth/google/complete', '\Modules\UserMng\Controllers\GoogleLoginController::completeSubmit', ['filter' => ['csrf', 'legal_consent', 'throttle:10,60,google_auth_complete']]);
+
 $routes->group('usermng', ['namespace' => 'Modules\UserMng\Controllers', 'filter' => ['session', 'csrf', 'custom_permission:usermng.access']], static function (RouteCollection $routes): void {
     // CSRF & SPA Revalidation API endpoints
     $routes->get('csrf', 'UserMngListController::csrf', ['filter' => 'throttle:30,60,usermng_csrf']);

@@ -72,8 +72,10 @@ return [
     // Tab 3: Membership & Security
     'sec_title'         => 'Membership, Access & Security Policies',
     'sec_subtitle'      => 'User registration permissions, two-factor authentication, and maintenance mode control.',
-    'reg_title'         => 'New User Registrations',
-    'reg_desc'          => 'When enabled, visitors can register a new account via the registration screen.',
+    'reg_title'           => 'New User Registrations',
+    'reg_desc'            => 'When enabled, visitors can register a new account via the registration screen.',
+    'google_login_title'  => 'Google Sign-In & Registration (OAuth 2.0)',
+    'google_login_desc'   => 'When enabled and Google OAuth credentials are configured on the server, shows the "Continue with Google" button on login and registration pages.',
     'twofa_title'       => 'Two-Factor Email Verification (2FA)',
     'twofa_desc'        => 'Enforces a one-time email verification code for all users upon login.',
     'maint_title'       => 'Platform Maintenance Mode',

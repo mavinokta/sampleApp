@@ -105,6 +105,7 @@ final class SettingsStateLibrary
             'supportedLanguages'  => array_values(array_unique($rawLangs)),
             'supportedEngines'    => array_values(array_unique($rawEngines)),
             'allowRegistration'   => (bool) (setting('Site.allowRegistration') ?? setting('Auth.allowRegistration') ?? true),
+            'allowGoogleLogin'    => (bool) (setting('Site.allowGoogleLogin') ?? setting('Auth.allowGoogleLogin') ?? true),
             'force2FA'            => (bool) (setting('Site.force2FA') ?? false),
             'maintenanceMode'     => (bool) (setting('Site.maintenanceMode') ?? false),
         ];
@@ -333,6 +334,7 @@ final class SettingsStateLibrary
 
         $boolFields = [
             'allowRegistration',
+            'allowGoogleLogin',
             'force2FA',
             'maintenanceMode',
             'allowEngineSwitch',
@@ -344,9 +346,11 @@ final class SettingsStateLibrary
             $settingsService->set('Site.' . $field, $val);
         }
 
-        $allowReg = self::toBoolFlag($data['allowRegistration'] ?? false);
-        $force2FA = self::toBoolFlag($data['force2FA'] ?? false);
+        $allowReg         = self::toBoolFlag($data['allowRegistration'] ?? false);
+        $allowGoogleLogin = self::toBoolFlag($data['allowGoogleLogin'] ?? false);
+        $force2FA         = self::toBoolFlag($data['force2FA'] ?? false);
         $settingsService->set('Auth.allowRegistration', $allowReg);
+        $settingsService->set('Auth.allowGoogleLogin', $allowGoogleLogin);
         $settingsService->forget('Auth.actions');
 
         try {

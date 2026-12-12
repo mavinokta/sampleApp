@@ -43,14 +43,27 @@ final class GoogleOAuthLibrary
     }
 
     /**
+     * Returns whether Google OAuth credentials are configured in the environment.
+     *
+     * @return bool
+     */
+    public function isConfigured(): bool
+    {
+        $creds = $this->getCredentials();
+
+        return $creds['clientId'] !== '' && $creds['clientSecret'] !== '';
+    }
+
+    /**
      * Creates a CSRF-protected OAuth state token and Google authorization redirect URL.
      *
-     * @param int    $userId    Authenticated Shield user ID
-     * @param string $originUrl Target return URL after OAuth completion
+     * @param int         $userId              Authenticated Shield user ID (0 for guest sign-in)
+     * @param string      $originUrl           Target return URL after OAuth completion
+     * @param string|null $overrideRedirectUri Optional callback URI (defaults to profile callback)
      *
      * @return array{success: bool, state?: string, authUrl?: string, errorKey?: string}
      */
-    public function createAuthorizationSession(int $userId, string $originUrl): array
+    public function createAuthorizationSession(int $userId, string $originUrl, ?string $overrideRedirectUri = null): array
     {
         $creds    = $this->getCredentials();
         $clientId = $creds['clientId'];
@@ -65,6 +78,9 @@ final class GoogleOAuthLibrary
             return ['success' => false, 'errorKey' => 'Profile.profile_page.google_link_error'];
         }
 
+        $redirectUri  = ($overrideRedirectUri !== null && trim($overrideRedirectUri) !== '')
+            ? trim($overrideRedirectUri)
+            : $this->getRedirectUri();
         $statePayload = json_encode([
             'user_id' => $userId,
             'origin'  => $originUrl,
@@ -77,7 +93,7 @@ final class GoogleOAuthLibrary
 
         $authUrl = 'https://accounts.google.com/o/oauth2/v2/auth?' . http_build_query([
             'client_id'     => $clientId,
-            'redirect_uri'  => $this->getRedirectUri(),
+            'redirect_uri'  => $redirectUri,
             'response_type' => 'code',
             'scope'         => 'openid profile email',
             'state'         => $state,
@@ -174,20 +190,24 @@ final class GoogleOAuthLibrary
     /**
      * Exchanges the OAuth authorization code for an access token and fetches the Google user profile.
      *
-     * @param string $code Google OAuth authorization code
+     * @param string      $code                Google OAuth authorization code
+     * @param string|null $overrideRedirectUri Optional callback URI (defaults to profile callback)
      *
-     * @return array{googleId: string, email: ?string, name: string, picture: ?string, accessToken: string}
+     * @return array{googleId: string, email: ?string, emailVerified: bool, name: string, picture: ?string, accessToken: string}
      */
-    public function exchangeCodeForUserInfo(string $code): array
+    public function exchangeCodeForUserInfo(string $code, ?string $overrideRedirectUri = null): array
     {
         $creds         = $this->getCredentials();
+        $redirectUri   = ($overrideRedirectUri !== null && trim($overrideRedirectUri) !== '')
+            ? trim($overrideRedirectUri)
+            : $this->getRedirectUri();
         $client        = Services::curlrequest();
         $tokenResponse = $client->post('https://oauth2.googleapis.com/token', [
             'form_params' => [
                 'code'          => $code,
                 'client_id'     => $creds['clientId'],
                 'client_secret' => $creds['clientSecret'],
-                'redirect_uri'  => $this->getRedirectUri(),
+                'redirect_uri'  => $redirectUri,
                 'grant_type'    => 'authorization_code',
             ],
             'http_errors'     => false,
@@ -229,11 +249,12 @@ final class GoogleOAuthLibrary
         }
 
         return [
-            'googleId'    => (string) $googleId,
-            'email'       => $googleEmail ? (string) $googleEmail : null,
-            'name'        => (string) $googleName,
-            'picture'     => $googlePicture ? (string) $googlePicture : null,
-            'accessToken' => (string) $accessToken,
+            'googleId'      => (string) $googleId,
+            'email'         => $googleEmail ? (string) $googleEmail : null,
+            'emailVerified' => ! empty($userInfo['email_verified']),
+            'name'          => (string) $googleName,
+            'picture'       => $googlePicture ? (string) $googlePicture : null,
+            'accessToken'   => (string) $accessToken,
         ];
     }
 }

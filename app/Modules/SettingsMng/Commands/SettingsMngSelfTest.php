@@ -444,18 +444,22 @@ final class SettingsMngSelfTest extends BaseCommand
 
         $hstsOk         = false;
         $prevForceHttps = $appCfg->forceGlobalSecureRequests;
+        $sg             = service('superglobals');
+        $prevHttps      = $sg->server('HTTPS');
         try {
             $appCfg->forceGlobalSecureRequests = true;
             $cspFilter                         = new CspFilter();
             $httpsReq                          = new \CodeIgniter\HTTP\IncomingRequest($appCfg, new \CodeIgniter\HTTP\URI('https://example.com/login'), null, new \CodeIgniter\HTTP\UserAgent());
-            $httpsReq->setGlobal('server', ['HTTPS' => 'on']);
-            $httpReq                           = new \CodeIgniter\HTTP\IncomingRequest($appCfg, new \CodeIgniter\HTTP\URI('http://example.com/login'), null, new \CodeIgniter\HTTP\UserAgent());
-            $httpReq->setGlobal('server', ['HTTPS' => '']);
+            $sg->setServer('HTTPS', 'on');
             $httpsRes = $cspFilter->after($httpsReq, new \CodeIgniter\HTTP\Response($appCfg));
-            $httpRes  = $cspFilter->after($httpReq, new \CodeIgniter\HTTP\Response($appCfg));
-            $hstsOk   = $httpsRes->getHeaderLine('Strict-Transport-Security') === 'max-age=31536000' && ! $httpRes->hasHeader('Strict-Transport-Security');
+
+            $httpReq = new \CodeIgniter\HTTP\IncomingRequest($appCfg, new \CodeIgniter\HTTP\URI('http://example.com/login'), null, new \CodeIgniter\HTTP\UserAgent());
+            $sg->unsetServer('HTTPS');
+            $httpRes = $cspFilter->after($httpReq, new \CodeIgniter\HTTP\Response($appCfg));
+            $hstsOk  = $httpsRes->getHeaderLine('Strict-Transport-Security') === 'max-age=31536000' && ! $httpRes->hasHeader('Strict-Transport-Security');
         } finally {
             $appCfg->forceGlobalSecureRequests = $prevForceHttps;
+            $prevHttps === null ? $sg->unsetServer('HTTPS') : $sg->setServer('HTTPS', $prevHttps);
         }
         $this->check('CspFilter emits Strict-Transport-Security only on active HTTPS when forceGlobalSecureRequests=true', $hstsOk);
 

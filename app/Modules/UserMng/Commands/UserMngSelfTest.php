@@ -8,8 +8,10 @@ use CodeIgniter\CLI\BaseCommand;
 use CodeIgniter\CLI\CLI;
 use CodeIgniter\Test\TestResponse;
 use Config\Services;
+use Modules\Profile\Libraries\GoogleOAuthLibrary;
 use Modules\Profile\Libraries\ProfileImageStorage;
 use Modules\UserMng\Entities\User as UserMngEntity;
+use Modules\UserMng\Controllers\GoogleLoginController;
 use Modules\UserMng\Controllers\UserMngAddController;
 use Modules\UserMng\Controllers\UserMngListController;
 use Modules\UserMng\Controllers\UserMngProfileController;
@@ -20,6 +22,7 @@ use Modules\UserMng\Libraries\UserAccountLifecycleLibrary;
 use Modules\UserMng\Libraries\UserAvatarUploadLibrary;
 use Modules\UserMng\Libraries\UserDetailPayloadLibrary;
 use Modules\UserMng\Models\UserModel;
+use Modules\UserMng\Validation\GoogleCompleteValidation;
 use Modules\UserMng\Validation\UserMngValidation;
 
 /**
@@ -88,6 +91,7 @@ final class UserMngSelfTest extends BaseCommand
     {
         // 1) Zero-Trait final UserModel & Controllers (AGENTS.md Gold Standard)
         $ctrlClasses = [
+            GoogleLoginController::class,
             UserMngListController::class,
             UserMngAddController::class,
             UserMngProfileController::class,
@@ -539,6 +543,20 @@ final class UserMngSelfTest extends BaseCommand
         $this->check(
             'Recursive TR/EN UserMng language leaf keys match in exact order',
             $flattenKeys($trLang) === $flattenKeys($enLang)
+        );
+
+        // 16) Public Google OAuth routes, validation rules, and GoogleOAuthLibrary redirect override
+        $routesCollection = service('routes')->loadRoutes();
+        $getRoutes        = $routesCollection->getRoutes('GET');
+        $postRoutes       = $routesCollection->getRoutes('POST');
+        $gRoutesOk        = isset($getRoutes['auth/google'], $getRoutes['auth/google/callback'], $getRoutes['auth/google/complete'], $postRoutes['auth/google/complete']);
+        $gRules           = GoogleCompleteValidation::rules();
+        $gLib             = new GoogleOAuthLibrary();
+        $gSession         = $gLib->createAuthorizationSession(0, site_url('/login'), site_url('auth/google/callback'));
+        $gAuthUrlOk       = ! $gLib->isConfigured() || (! empty($gSession['success']) && str_contains((string) ($gSession['authUrl'] ?? ''), urlencode(site_url('auth/google/callback'))));
+        $this->check(
+            'Public Google OAuth routes, username validation rules, and custom callback URI override verified',
+            $gRoutesOk && isset($gRules['username']) && $gAuthUrlOk
         );
 
         CLI::newLine();

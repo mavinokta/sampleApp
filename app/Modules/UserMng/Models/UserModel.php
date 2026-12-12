@@ -7,6 +7,7 @@ namespace Modules\UserMng\Models;
 use CodeIgniter\Database\BaseBuilder;
 use CodeIgniter\Events\Events;
 use CodeIgniter\Shield\Entities\User as ShieldUser;
+use CodeIgniter\Shield\Models\UserIdentityModel;
 use CodeIgniter\Shield\Models\UserModel as ShieldUserModel;
 use Config\Database;
 use Modules\Profile\Libraries\ProfileImageStorage;
@@ -700,5 +701,43 @@ final class UserModel extends ShieldUserModel
     public function canActorManageUser(ShieldUser $actor, ShieldUser $target): bool
     {
         return UserAccessPolicyLibrary::canActorManageUser($actor, $target);
+    }
+
+    /**
+     * Resolves an existing Shield user linked to the given Google OAuth `sub` identifier.
+     *
+     * @param string $googleId Google user subject ID (`sub`)
+     *
+     * @return ShieldUser|null
+     */
+    public function findUserByGoogleIdentity(string $googleId): ?ShieldUser
+    {
+        if ($googleId === '') {
+            return null;
+        }
+
+        $identityModel = model(UserIdentityModel::class);
+        $identity      = $identityModel
+            ->where('type', 'google')
+            ->where('secret', $googleId)
+            ->first();
+
+        if ($identity === null || empty($identity->user_id)) {
+            return null;
+        }
+
+        return $this->findById((int) $identity->user_id);
+    }
+
+    /**
+     * Checks whether a candidate username is currently unused in Shield's `users` table.
+     *
+     * @param string $username Normalized candidate username
+     *
+     * @return bool
+     */
+    public function isUsernameAvailable(string $username): bool
+    {
+        return $this->where('username', $username)->first() === null;
     }
 }

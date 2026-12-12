@@ -166,6 +166,13 @@ final class SettingsValidation
                     'in_list' => 'Settings.validation.invalid_choice',
                 ],
             ],
+            'allowGoogleLogin' => [
+                'label'  => lang('Settings.google_login_title'),
+                'rules'  => ['permit_empty', 'in_list[0,1,true,false,on]'],
+                'errors' => [
+                    'in_list' => 'Settings.validation.invalid_choice',
+                ],
+            ],
             'force2FA' => [
                 'label'  => lang('Settings.twofa_title'),
                 'rules'  => ['permit_empty', 'in_list[0,1,true,false,on]'],

@@ -37,6 +37,7 @@
             allowLanguageSwitch: true,
             allowThemeSwitch: true,
             allowRegistration: true,
+            allowGoogleLogin: true,
             force2FA: false,
             maintenanceMode: false,
             settingsHash: '',
@@ -174,6 +175,7 @@
                     this.allowLanguageSwitch = Boolean(p.allowLanguageSwitch);
                     this.allowThemeSwitch = Boolean(p.allowThemeSwitch);
                     this.allowRegistration = Boolean(p.allowRegistration);
+                    this.allowGoogleLogin = Boolean(p.allowGoogleLogin);
                     this.force2FA = Boolean(p.force2FA);
                     this.maintenanceMode = Boolean(p.maintenanceMode);
                     this.settingsHash = String(p.settingsHash || '');

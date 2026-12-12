@@ -95,6 +95,7 @@ export function serializeSettingsForm(form) {
     supportedLanguages: sortedLangs,
     supportedEngines: sortedEngines,
     allowRegistration: Boolean(form.allowRegistration),
+    allowGoogleLogin: Boolean(form.allowGoogleLogin),
     force2FA: Boolean(form.force2FA),
     maintenanceMode: Boolean(form.maintenanceMode)
   })

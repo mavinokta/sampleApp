@@ -80,6 +80,7 @@ const form = reactive({
   supportedLanguages: Array.isArray(initialSettings.supportedLanguages) ? [...initialSettings.supportedLanguages] : ['tr', 'en'],
   supportedEngines: Array.isArray(initialSettings.supportedEngines) ? [...initialSettings.supportedEngines] : ['html', 'vue'],
   allowRegistration: initialSettings.allowRegistration ?? true,
+  allowGoogleLogin: initialSettings.allowGoogleLogin ?? true,
   force2FA: initialSettings.force2FA ?? false,
   maintenanceMode: initialSettings.maintenanceMode ?? false
 })
@@ -551,6 +552,17 @@ onBeforeUnmount(() => {
               <div class="inline-flex items-center gap-2.5" :class="canAction ? 'cursor-pointer' : 'opacity-70 cursor-default'" @click="canAction && (form.allowRegistration = !form.allowRegistration)">
                 <button type="button" :disabled="!canAction" :aria-label="t('Settings.reg_title')" :class="form.allowRegistration ? 'bg-primary' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track"><span :class="form.allowRegistration ? 'ml-5' : 'ml-0'" class="toggle-thumb"></span></button>
                 <span class="text-xs font-semibold w-12 text-left transition-colors" :class="form.allowRegistration ? 'text-primary' : 'text-muted'">{{ form.allowRegistration ? t('Settings.yes') : t('Settings.no') }}</span>
+              </div>
+            </div>
+
+            <div class="pt-4 first:pt-0 flex items-center justify-between gap-4">
+              <div class="space-y-0.5" :class="canAction ? 'cursor-pointer' : 'cursor-default'" @click="canAction && (form.allowGoogleLogin = !form.allowGoogleLogin)">
+                <span class="text-xs font-bold text-ld block">{{ t('Settings.google_login_title') }}</span>
+                <p class="text-xs text-muted">{{ t('Settings.google_login_desc') }}</p>
+              </div>
+              <div class="inline-flex items-center gap-2.5" :class="canAction ? 'cursor-pointer' : 'opacity-70 cursor-default'" @click="canAction && (form.allowGoogleLogin = !form.allowGoogleLogin)">
+                <button type="button" :disabled="!canAction" :aria-label="t('Settings.google_login_title')" :class="form.allowGoogleLogin ? 'bg-primary' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track"><span :class="form.allowGoogleLogin ? 'ml-5' : 'ml-0'" class="toggle-thumb"></span></button>
+                <span class="text-xs font-semibold w-12 text-left transition-colors" :class="form.allowGoogleLogin ? 'text-primary' : 'text-muted'">{{ form.allowGoogleLogin ? t('Settings.yes') : t('Settings.no') }}</span>
               </div>
             </div>
             <div class="pt-4 flex items-center justify-between gap-4">
