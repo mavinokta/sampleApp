@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\SettingsMng\Filters;
 
+use CodeIgniter\Events\Events;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\Filters\FilterInterface;
 use CodeIgniter\HTTP\RequestInterface;
@@ -133,6 +134,17 @@ final class HostScopeFilter implements FilterInterface
             'path'   => $clean($path),
             'ip'     => $clean($ip),
         ]);
+
+        try {
+            Events::trigger('security.host_blocked', [
+                'ip'     => $clean($ip),
+                'reason' => $reason,
+                'host'   => $clean($rawHost),
+                'path'   => $clean($path),
+            ]);
+        } catch (\Throwable $e) {
+            // Never interrupt HostScope enforcement when an alert listener fails
+        }
     }
 
     /**

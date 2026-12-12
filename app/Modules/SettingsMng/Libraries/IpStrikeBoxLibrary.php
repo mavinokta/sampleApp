@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\SettingsMng\Libraries;
 
+use CodeIgniter\Events\Events;
+
 /**
  * IpStrikeBoxLibrary — Cache-Backed IP Strike Counter & Temporary Auto-Ban Registry.
  *
@@ -293,6 +295,14 @@ final class IpStrikeBoxLibrary
                     'ttl'     => $ttl,
                 ]);
             }
+
+            Events::trigger('security.ip_banned', [
+                'ip'      => $ip,
+                'reason'  => $reason,
+                'strikes' => $strikes,
+                'path'    => $cleanPath,
+                'ttl'     => $ttl,
+            ]);
         } catch (\Throwable $e) {
             log_message('error', '[IpStrikeBox] Failed storing IP ban record: {msg}', ['msg' => $e->getMessage()]);
         }
