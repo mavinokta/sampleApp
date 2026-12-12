@@ -139,9 +139,63 @@ php spark module:selftest-all
 - **Apex- & `www`-Domains (`HostScopeFilter`):** Wenn `app.baseURL` auf `https://www.example.com/` zeigt, ergänzen Sie `app.allowedHostnames.0 = 'example.com'` in `.env`, damit Aufrufe ohne `www.` akzeptiert werden.
 - **Bereitstellung von `public/dist/`:** Verpacken Sie `public/dist/` per `tar` (z. B. `tar -czf public/dist.tar.gz -C public dist`), damit der versteckte Ordner `.vite/` mit `manifest.json` beim Upload nicht ausgelassen wird.
 - **OpenLiteSpeed / CyberPanel PHP-CLI:** Falls dem Standard-`/usr/bin/php` Erweiterungen wie `mbstring`/`intl` fehlen, führen Sie Spark-Befehle mit dem Panel-PHP-Binary aus (z. B. `/usr/local/lsws/lsphp83/bin/php spark ...`).
-- **Geplante Aufgaben (`codeigniter4/tasks`):** Falls Module geplante Aufgaben nutzen, tragen Sie `* * * * * cd /path/to/sampleApp && php spark tasks:run >> /dev/null 2>&1` in die Server-Crontab ein.
-- **Google OAuth:** Falls Social Login genutzt werden soll, hinterlegen Sie die `GOOGLE_*`-Client-Daten in `.env`.
 - **Produktionsprüfung:** Überprüfen Sie vor dem Produktiveinsatz die Sicherheits- und Produktionsregeln mit:
   ```bash
   php spark app:check --production
   ```
+
+---
+
+## Optionale Integrationen & Geplante Aufgaben
+
+### 1. Google OAuth 2.0 (Anmeldung, Profil-Verknüpfung & DSGVO/KVKK-Registrierung)
+1. Richten Sie in der **[Google Cloud Console](https://console.cloud.google.com/)** → **Google Auth Platform** die Zielgruppe als **External** ein, fügen Sie Ihre Hauptdomain (`example.com`) unter **Branding → Authorized domains** hinzu und veröffentlichen Sie die App (**Audience → Publish app** → `In production`).
+2. Hinterlegen Sie unter **Clients → Create client (Web application)**:
+   - **Authorized JavaScript origins:** `https://www.example.com`
+   - **Authorized redirect URIs** *(beide eintragen)*:
+     - `https://www.example.com/auth/google/callback` *(für `/login`, `/register` und DSGVO-Abschluss)*
+     - `https://www.example.com/profile/google/callback` *(für die Verknüpfung unter `/profile`)*
+3. Tragen Sie die Zugangsdaten in `.env` ein (`GOOGLE_REDIRECT_URI` ist optional; Anmeldung/Registrierung nutzt automatisch `/auth/google/callback`):
+   ```ini
+   GOOGLE_CLIENT_ID = 'xxxxx.apps.googleusercontent.com'
+   GOOGLE_CLIENT_SECRET = 'GOCSPX-xxxxxxxx'
+   ```
+4. Aktivieren oder deaktivieren Sie **Google Sign-In & Registration (OAuth 2.0)** jederzeit unter `/settings` → **Mitgliedschaft, Zugriff & Sicherheit**.
+
+### 2. Telegram-Sicherheits- & Ereignisbenachrichtigungen *(wenn `AuditMng` installiert ist)*
+1. Erstellen Sie einen Bot über **@BotFather** (`/newbot`) in Telegram und speichern Sie das Token in `.env`:
+   ```ini
+   TELEGRAM_BOT_TOKEN = '123456:ABC-DEF...'
+   ```
+2. Bots dürfen keinen Chat von sich aus starten: Öffnen Sie Ihren Bot in Telegram und senden Sie einmal **`/start`**. Ihre numerische Chat-ID erhalten Sie z. B. über `@userinfobot`.
+3. Konfigurieren Sie Hauptschalter (**Telegram-Warnungen aktivieren**), Chat-ID, Cooldown, Fehlversuchs-Schwellenwert, Anmeldemeldungs-Modus und Ereignisfilter unter **`/auditmng` → Telegram-Warnungen** und prüfen Sie den Versand per **Testnachricht senden** (E-Mails und Benutzernamen werden DSGVO/KVKK-konform maskiert).
+
+### 3. Support-Postfach per IMAP abrufen & an Telegram weiterleiten *(AuditMng)*
+1. Hinterlegen Sie die **System-Support-E-Mail (`Site.siteEmail`)** unter `/settings` → **Allgemeine Informationen** (z. B. `support@example.com`).
+2. Tragen Sie die IMAP-Zugangsdaten in `.env` ein (wenn `SUPPORT_IMAP_USER` leer bleibt, wird automatisch `Site.siteEmail` genutzt):
+   ```ini
+   SUPPORT_IMAP_HOST = 'mail.example.com'
+   SUPPORT_IMAP_PORT = 993
+   SUPPORT_IMAP_PASS = 'SUPPORT_MAIL_PASSWORT'
+   SUPPORT_IMAP_FOLDER = 'INBOX'
+   ```
+3. Testen Sie den Postfachzugriff gefahrlos mit:
+   ```bash
+   php spark auditmng:check-support-mail --dry-run
+   ```
+4. Das Abrufintervall (`15 / 30 / 60 / 120` Minuten) lässt sich direkt unter **`/auditmng` → Telegram-Warnungen** umstellen.
+
+### 4. Geplante Aufgaben (`codeigniter4/tasks` & Server-Cron)
+Registrierte Hintergrundaufgaben (IMAP-Support-Bridge, Token-/Audit-Bereinigung, Heartbeat usw.) prüfen und aktivieren:
+```bash
+php spark tasks:list
+php spark tasks:enable
+```
+Tragen Sie genau **eine** Zeile über `crontab -e` ein (Cron prüft minütlich; jede Aufgabe läuft exakt nach ihrem eigenen Zeitplan):
+```cron
+# Standard-Linux / Ubuntu:
+* * * * * cd /path/to/sampleApp && php spark tasks:run >> /dev/null 2>&1
+
+# OpenLiteSpeed / CyberPanel (mit Panel-PHP-8.3-Binary):
+* * * * * cd /home/example.com/sampleApp && /usr/local/lsws/lsphp83/bin/php spark tasks:run >> /dev/null 2>&1
+```

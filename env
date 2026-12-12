@@ -72,11 +72,28 @@ email.SMTPCrypto = tls
 # email.SMTPAuthMethod = plain
 
 #--------------------------------------------------------------------
-# GOOGLE OAUTH 2.0 (Optional — Profile Google Link / Login)
+# GOOGLE OAUTH 2.0 (Optional — Sign-In, Profile Link & KVKK Signup)
 #--------------------------------------------------------------------
+# Add both redirect URIs in Google Cloud Console:
+#   https://your-domain.com/auth/google/callback
+#   https://your-domain.com/profile/google/callback
 GOOGLE_CLIENT_ID = ''
 GOOGLE_CLIENT_SECRET = ''
+# Optional fallback override for /profile/google/callback:
 GOOGLE_REDIRECT_URI = ''
+
+#--------------------------------------------------------------------
+# OPTIONAL MODULES: TELEGRAM ALERTS & SUPPORT IMAP MAIL BRIDGE
+#--------------------------------------------------------------------
+# Bot token from @BotFather (configured & toggled inside /auditmng -> Telegram Alerts):
+# TELEGRAM_BOT_TOKEN = ''
+
+# Support inbox polling for AuditMng -> SupportImapReaderLibrary (via php spark tasks:run):
+# SUPPORT_IMAP_HOST = 'mail.example.com'
+# SUPPORT_IMAP_PORT = 993
+# SUPPORT_IMAP_USER = ''        # Optional: defaults to Site.siteEmail from /settings
+# SUPPORT_IMAP_PASS = ''
+# SUPPORT_IMAP_FOLDER = 'INBOX'
 
 #--------------------------------------------------------------------
 # LOGGING
