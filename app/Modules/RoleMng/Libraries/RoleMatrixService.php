@@ -559,7 +559,10 @@ final class RoleMatrixService
         }
 
         $currentGroups = $target->getGroups();
-        if (count($currentGroups) <= 1 && in_array($group, $currentGroups, true) && $group === $defaultGroup) {
+        if (! in_array($group, $currentGroups, true)) {
+            return ['ok' => false, 'status' => 404, 'message' => lang('RoleMng.member_not_in_group')];
+        }
+        if (count($currentGroups) <= 1 && $group === $defaultGroup) {
             return ['ok' => false, 'status' => 422, 'message' => lang('RoleMng.cannot_remove_only_default_group')];
         }
 
@@ -587,6 +590,13 @@ final class RoleMatrixService
                 $target->addGroup($defaultGroup);
             }
             $target->removeGroup($group);
+
+            // Revoke Bearer PATs so downgraded scopes cannot persist for 90 days
+            try {
+                $target->revokeAllAccessTokens();
+            } catch (\Throwable $tokenErr) {
+                log_message('warning', '[RoleMng] Access token revocation skipped for user #' . (int) ($target->id ?? 0) . ': ' . $tokenErr->getMessage());
+            }
 
             return [
                 'ok'      => true,
@@ -629,10 +639,9 @@ final class RoleMatrixService
             return ['ok' => false, 'status' => 403, 'message' => lang('RoleMng.no_permission')];
         }
 
-        $validPerms = array_keys(config('AuthGroups')->permissions);
-        $oldDirect  = $target->getPermissions();
-        if (! in_array($permission, $validPerms, true) && ! in_array($permission, $oldDirect, true)) {
-            return ['ok' => false, 'status' => 404, 'message' => lang('RoleMng.perm_revoke_error')];
+        $oldDirect = $target->getPermissions();
+        if (! in_array($permission, $oldDirect, true)) {
+            return ['ok' => false, 'status' => 404, 'message' => lang('RoleMng.perm_not_assigned')];
         }
 
         $remainingDirect = array_values(array_diff($oldDirect, [$permission]));
@@ -649,6 +658,13 @@ final class RoleMatrixService
 
         try {
             $target->removePermission($permission);
+
+            // Revoke Bearer PATs so revoked direct permissions take effect immediately for desktop clients
+            try {
+                $target->revokeAllAccessTokens();
+            } catch (\Throwable $tokenErr) {
+                log_message('warning', '[RoleMng] Access token revocation skipped for user #' . (int) ($target->id ?? 0) . ': ' . $tokenErr->getMessage());
+            }
 
             return [
                 'ok'      => true,

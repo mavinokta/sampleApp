@@ -12,6 +12,7 @@ import {
   PRESET_COLORS,
   PREVIEW_LINKS,
   ADDTAB_CARDS,
+  buildAppUrl,
   buildVersionMetaRows,
   applyFactoryDefaultsToEditModal
 } from '../utils/modulemngApi'
@@ -34,13 +35,29 @@ const props = defineProps({
   },
   canAction: {
     type: Boolean,
-    default: true
+    default: false
   },
   canViewDetails: {
     type: Boolean,
-    default: true
+    default: false
   },
   isSuperadmin: {
+    type: Boolean,
+    default: false
+  },
+  baseUrl: {
+    type: String,
+    default: ''
+  },
+  canAccessMenuMng: {
+    type: Boolean,
+    default: false
+  },
+  canAccessRoleMng: {
+    type: Boolean,
+    default: false
+  },
+  canAccessUserMng: {
     type: Boolean,
     default: false
   }
@@ -104,11 +121,27 @@ function resolveAddTabTargetText(tCard, editModal) {
  * @returns {string} Target route path
  */
 function resolveAddTabHref(tCard, editModal) {
-  const firstTab = tCard.firstKey ? editModal.capabilities?.[tCard.firstKey] : ''
+  const firstTab = (tCard.tabHrefPfx && tCard.firstKey) ? editModal.capabilities?.[tCard.firstKey] : ''
   if (firstTab) {
     return tCard.tabHrefPfx + encodeURIComponent(firstTab)
   }
   return tCard.baseHref
+}
+
+/**
+ * Checks whether the current operator can navigate to a sibling target module from an AddTab card.
+ *
+ * @param {Record<string, any>} tCard AddTab card descriptor
+ * @returns {boolean} True when allowed
+ */
+function canNavigateAddTab(tCard) {
+  if (tCard.feature === 'usermng') {
+    return props.canAccessUserMng
+  }
+  if (tCard.feature === 'menu') {
+    return props.canAccessMenuMng
+  }
+  return true
 }
 </script>
 
@@ -151,6 +184,7 @@ function resolveAddTabHref(tCard, editModal) {
           <span
             v-else-if="!editModal.isCore"
             :class="editModal.enabled ? 'bg-lightsuccess dark:bg-darksuccess text-successemphasis dark:text-success border-success/30' : 'bg-lightgray dark:bg-darkgray text-muted border-ld'"
+            :title="t('ModuleMng.readonly_reason')"
             class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-md border text-xs font-bold"
           >
             <span :class="editModal.enabled ? 'bg-success' : 'bg-darklink'" class="w-2 h-2 rounded-full"></span>
@@ -180,9 +214,11 @@ function resolveAddTabHref(tCard, editModal) {
       </div>
 
       <div class="pt-4 border-t border-ld">
-        <nav class="sub-tab-bar">
+        <nav class="sub-tab-bar" role="tablist">
           <button
             type="button"
+            role="tab"
+            :aria-selected="editModal.subTab === 'info'"
             @click="emit('set-subtab', 'info')"
             :class="editModal.subTab === 'info' ? 'sub-tab-item-active' : ''"
             class="sub-tab-item"
@@ -192,6 +228,8 @@ function resolveAddTabHref(tCard, editModal) {
           </button>
           <button
             type="button"
+            role="tab"
+            :aria-selected="editModal.subTab === 'ui'"
             @click="emit('set-subtab', 'ui')"
             :class="editModal.subTab === 'ui' ? 'sub-tab-item-active' : ''"
             class="sub-tab-item"
@@ -205,6 +243,8 @@ function resolveAddTabHref(tCard, editModal) {
           <button
             v-if="canViewDetails"
             type="button"
+            role="tab"
+            :aria-selected="editModal.subTab === 'system'"
             @click="emit('set-subtab', 'system')"
             :class="editModal.subTab === 'system' ? 'sub-tab-item-active' : ''"
             class="sub-tab-item"
@@ -246,11 +286,11 @@ function resolveAddTabHref(tCard, editModal) {
           <div class="space-y-5">
             <div class="space-y-2">
               <label class="form-label mb-0">{{ t('ModuleMng.field_module_title') }} <span class="text-error">*</span></label>
-              <input type="text" v-model="editModal.title" :disabled="!canAction" class="form-control px-4 py-3 text-sm font-medium disabled:opacity-75">
+              <input type="text" v-model="editModal.title" minlength="2" maxlength="191" :disabled="!canAction" :title="!canAction ? t('ModuleMng.readonly_reason') : ''" class="form-control px-4 py-3 text-sm font-medium disabled:opacity-75">
             </div>
             <div class="space-y-2">
               <label class="form-label mb-0">{{ t('ModuleMng.field_module_desc') }}</label>
-              <textarea rows="3" v-model="editModal.description" :disabled="!canAction" class="form-control px-4 py-3 text-sm leading-relaxed disabled:opacity-75"></textarea>
+              <textarea rows="3" v-model="editModal.description" maxlength="1000" :disabled="!canAction" :title="!canAction ? t('ModuleMng.readonly_reason') : ''" class="form-control px-4 py-3 text-sm leading-relaxed disabled:opacity-75"></textarea>
             </div>
             <div class="space-y-3 pt-2 border-t border-ld">
               <div class="page-header gap-2">
@@ -259,7 +299,7 @@ function resolveAddTabHref(tCard, editModal) {
                   <span class="section-icon-box">
                     <i :class="(editModal.icon || 'pi pi-box') + ' text-sm'"></i>
                   </span>
-                  <input type="text" v-model="editModal.icon" :disabled="!canAction" placeholder="pi pi-box" class="form-control px-3.5 py-2.5 text-xs font-mono disabled:opacity-75">
+                  <input type="text" v-model="editModal.icon" maxlength="64" :disabled="!canAction" :title="!canAction ? t('ModuleMng.readonly_reason') : ''" placeholder="pi pi-box" class="form-control px-3.5 py-2.5 text-xs font-mono disabled:opacity-75">
                 </div>
               </div>
               <div class="grid grid-cols-4 sm:grid-cols-8 gap-2">
@@ -314,11 +354,11 @@ function resolveAddTabHref(tCard, editModal) {
           <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div class="space-y-2">
               <label class="form-label mb-0">{{ t('ModuleMng.field_site_title') }}</label>
-              <input type="text" v-model="editModal.siteTitle" :disabled="!canAction" :placeholder="t('ModuleMng.site_title_placeholder')" class="form-control px-4 py-3 text-sm font-medium disabled:opacity-75">
+              <input type="text" v-model="editModal.siteTitle" maxlength="191" :disabled="!canAction" :title="!canAction ? t('ModuleMng.readonly_reason') : ''" :placeholder="t('ModuleMng.site_title_placeholder')" class="form-control px-4 py-3 text-sm font-medium disabled:opacity-75">
             </div>
             <div class="space-y-2">
               <label class="form-label mb-0">{{ t('ModuleMng.field_site_slogan') }}</label>
-              <input type="text" v-model="editModal.siteSlogan" :disabled="!canAction" :placeholder="t('ModuleMng.site_slogan_placeholder')" class="form-control px-4 py-3 text-sm font-medium disabled:opacity-75">
+              <input type="text" v-model="editModal.siteSlogan" maxlength="255" :disabled="!canAction" :title="!canAction ? t('ModuleMng.readonly_reason') : ''" :placeholder="t('ModuleMng.site_slogan_placeholder')" class="form-control px-4 py-3 text-sm font-medium disabled:opacity-75">
             </div>
           </div>
         </div>
@@ -428,7 +468,7 @@ function resolveAddTabHref(tCard, editModal) {
               <a
                 v-for="pLink in PREVIEW_LINKS"
                 :key="pLink.path"
-                :href="pLink.path + encodeURIComponent(editModal.capabilities.landingKey || editModal.key)"
+                :href="buildAppUrl(pLink.path + encodeURIComponent(editModal.capabilities.landingKey || editModal.key), baseUrl)"
                 target="_blank"
                 rel="noopener noreferrer"
                 :class="pLink.cls"
@@ -448,8 +488,8 @@ function resolveAddTabHref(tCard, editModal) {
               <i class="pi pi-arrow-right text-xs"></i>
             </button>
             <a
-              v-else-if="tCard.baseHref && tCard.baseHref !== '@settings'"
-              :href="resolveAddTabHref(tCard, editModal)"
+              v-else-if="tCard.baseHref && tCard.baseHref !== '@settings' && canNavigateAddTab(tCard)"
+              :href="buildAppUrl(resolveAddTabHref(tCard, editModal), baseUrl)"
               @click.prevent="navigateTo(resolveAddTabHref(tCard, editModal))"
               class="font-semibold text-primary hover:underline inline-flex items-center gap-1 shrink-0"
             >
@@ -477,7 +517,7 @@ function resolveAddTabHref(tCard, editModal) {
           <a
             v-for="(pg, pIdx) in editModal.capabilities.userPages"
             :key="pIdx"
-            :href="pg.path"
+            :href="buildAppUrl(pg.path, baseUrl)"
             target="_blank"
             rel="noopener noreferrer"
             class="flex items-center justify-between gap-3 p-3.5 rounded-md border border-ld bg-lightgray/60 hover:bg-lightprimary dark:bg-darkgray/40 hover:border-primary/40 transition group"
@@ -507,6 +547,10 @@ function resolveAddTabHref(tCard, editModal) {
       :busyKey="busyKey"
       :canAction="canAction"
       :isSuperadmin="isSuperadmin"
+      :baseUrl="baseUrl"
+      :canAccessMenuMng="canAccessMenuMng"
+      :canAccessRoleMng="canAccessRoleMng"
+      :canAccessUserMng="canAccessUserMng"
       @sync-module="(k, s) => emit('sync-module', k, s)"
       @open-perm-users="(pm) => emit('open-perm-users', pm)"
       @close-perm-users="emit('close-perm-users')"

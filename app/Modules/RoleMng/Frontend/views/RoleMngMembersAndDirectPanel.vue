@@ -130,14 +130,14 @@ onBeforeUnmount(() => {
             <i class="pi pi-times"></i>
           </button>
         </div>
-        <nav class="sub-tab-bar">
-          <button type="button" @click="emit('update:directFilterMode', 'all')" :class="{ 'sub-tab-item-active': directFilterMode === 'all' }" class="sub-tab-item">
+        <nav class="sub-tab-bar" role="tablist">
+          <button type="button" role="tab" :aria-selected="directFilterMode === 'all'" @click="emit('update:directFilterMode', 'all')" :class="{ 'sub-tab-item-active': directFilterMode === 'all' }" class="sub-tab-item">
             {{ t('RoleMng.filter_all') }}
           </button>
-          <button type="button" @click="emit('update:directFilterMode', 'extra')" :class="{ 'sub-tab-item-active': directFilterMode === 'extra' }" class="sub-tab-item">
+          <button type="button" role="tab" :aria-selected="directFilterMode === 'extra'" @click="emit('update:directFilterMode', 'extra')" :class="{ 'sub-tab-item-active': directFilterMode === 'extra' }" class="sub-tab-item">
             {{ t('RoleMng.filter_extra_only') }}
           </button>
-          <button type="button" @click="emit('update:directFilterMode', 'redundant')" :class="{ 'sub-tab-item-active': directFilterMode === 'redundant' }" class="sub-tab-item">
+          <button type="button" role="tab" :aria-selected="directFilterMode === 'redundant'" @click="emit('update:directFilterMode', 'redundant')" :class="{ 'sub-tab-item-active': directFilterMode === 'redundant' }" class="sub-tab-item">
             {{ t('RoleMng.filter_redundant_only') }}
           </button>
         </nav>
@@ -258,7 +258,7 @@ onBeforeUnmount(() => {
 
   <!-- Group Members Modal -->
   <Teleport to="body">
-    <div v-if="membersModal.open" @click.self="emit('close-members-modal')" class="modal-backdrop">
+    <div v-if="membersModal.open" role="dialog" aria-modal="true" @click.self="emit('close-members-modal')" class="modal-backdrop">
       <div class="modal-card max-w-3xl w-full p-6 space-y-4">
         <div class="page-header border-b border-ld pb-3">
           <div class="flex items-center gap-3 min-w-0">
@@ -356,7 +356,7 @@ onBeforeUnmount(() => {
 
   <!-- Confirmation Modal -->
   <Teleport to="body">
-    <div v-if="confirmModal.open" @click.self="!confirmModal.busy && emit('close-confirm-modal')" class="modal-backdrop">
+    <div v-if="confirmModal.open" role="dialog" aria-modal="true" @click.self="!confirmModal.busy && emit('close-confirm-modal')" class="modal-backdrop">
       <div class="modal-card max-w-md w-full p-6 space-y-4">
         <div class="flex items-start gap-3">
           <div class="section-icon-box-error shrink-0"><i class="pi pi-exclamation-triangle text-base"></i></div>

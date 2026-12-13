@@ -192,13 +192,14 @@ final class LocationService
         $builder = $this->db->table('yxldatacountries')
             ->select('iso2 as id, name as text, translations');
 
-        $language = service('language')->getLocale() ?? 'en';
-        $langKey  = $this->languageMap[$language] ?? 'en';
+        $language    = service('language')->getLocale() ?? 'en';
+        $langKey     = $this->languageMap[$language] ?? 'en';
+        $safeLangKey = preg_match('/^[A-Za-z0-9_-]+$/', $langKey) === 1 ? $langKey : 'en';
 
         if ($search) {
             $builder->groupStart()
                 ->like('name', $search)
-                ->orLike("JSON_UNQUOTE(JSON_EXTRACT(translations, '$." . $langKey . "'))", $search)
+                ->orLike('JSON_UNQUOTE(JSON_EXTRACT(translations, \'$."' . $safeLangKey . '"\'))', $search)
                 ->groupEnd();
         } elseif (! $allCountries) {
             $builder->whereIn('iso2', $this->popularCountries);
@@ -302,6 +303,16 @@ final class LocationService
     public function getCityName(string $countryCode, string $cityCode): object
     {
         if (! $this->hasStateData()) {
+            foreach ($this->getStatesByCountry($countryCode) as $stateRow) {
+                if ((string) ($stateRow['id'] ?? '') === $cityCode) {
+                    return (object) [
+                        'id'    => $cityCode,
+                        'text'  => (string) ($stateRow['name'] ?? ''),
+                        'state' => '',
+                    ];
+                }
+            }
+
             return (object) [
                 'id'    => $cityCode,
                 'text'  => '',

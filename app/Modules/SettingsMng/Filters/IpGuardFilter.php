@@ -11,6 +11,7 @@ use CodeIgniter\HTTP\ResponseInterface;
 use Modules\SettingsMng\Libraries\HostProfileLibrary;
 use Modules\SettingsMng\Libraries\IpStrikeBoxLibrary;
 use Modules\SettingsMng\Libraries\SecurityPolicyLibrary;
+use Modules\SettingsMng\Libraries\SettingsStateLibrary;
 
 /**
  * IpGuardFilter — Global Auto-Ban Gate, GET Flood Ceiling & Security Response Tracker.
@@ -176,12 +177,15 @@ final class IpGuardFilter implements FilterInterface
      */
     private function buildTooManyRequestsResponse(RequestInterface $request, int $retryAfter, bool $isAutoBan): ResponseInterface
     {
+        SettingsStateLibrary::syncRuntimeLocale($request);
+
         $minutes = max(1, (int) ceil($retryAfter / 60));
         $message = $isAutoBan
             ? lang('Settings.throttle.ip_temporarily_blocked', [$minutes])
             : lang('Settings.throttle.too_many_requests');
 
         $response = service('response')
+            ->noCache()
             ->setStatusCode(429)
             ->setHeader('Retry-After', (string) $retryAfter);
 

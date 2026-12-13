@@ -64,7 +64,7 @@ const filteredItems = computed(() => {
       <p v-if="subtitle" class="page-subtitle">
         {{ subtitle }}
       </p>
-      <nav class="mt-1">
+      <nav class="mt-1" aria-label="Breadcrumb">
         <ol class="breadcrumb">
           <!-- Home Link -->
           <li>
@@ -85,7 +85,7 @@ const filteredItems = computed(() => {
               >
                 {{ item.title }}
               </a>
-              <span v-else class="text-ld font-medium">
+              <span v-else aria-current="page" class="text-ld font-medium">
                 {{ item.title }}
               </span>
             </li>
@@ -95,7 +95,7 @@ const filteredItems = computed(() => {
           <template v-if="filteredItems.length === 0">
             <li class="text-muted">/</li>
             <li>
-              <span class="text-ld font-medium">
+              <span aria-current="page" class="text-ld font-medium">
                 {{ pageTitle }}
               </span>
             </li>

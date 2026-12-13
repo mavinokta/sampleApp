@@ -17,7 +17,7 @@
  * @var \CodeIgniter\View\View $this
  * @var string|null            $frontendEngine
  */
-$frontendEngine = (string) (session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'));
+$frontendEngine = \Modules\ThemeMng\Libraries\LayoutViewData::resolveActiveEngine($frontendEngine ?? null);
 $layoutVars     = \Modules\ThemeMng\Libraries\LayoutViewData::build(null, $frontendEngine);
 $this->setData($layoutVars);
 $activeLang     = (string) ($layoutVars['activeLang'] ?? 'tr');

@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Modules\RoleMng\Controllers;
 
 use App\Controllers\BaseController;
+use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\ModuleMng\Libraries\ModuleManager;
-use Modules\ModuleMng\Models\SystemActivityLogModel;
 use Modules\RoleMng\Libraries\RoleAccessPolicyLibrary;
+use Modules\RoleMng\Libraries\RoleMatrixPayloadLibrary;
 use Modules\RoleMng\Libraries\RoleMatrixService;
 use Modules\RoleMng\Validation\RoleMngValidation;
 use Modules\UserMng\Models\UserModel;
@@ -26,9 +27,9 @@ use Psr\Log\LoggerInterface;
  *
  * CORE RESPONSIBILITIES:
  * 1. Lists static role groups and permission keys discovered from `Config\AuthGroups` and module manifests.
- * 2. Persists custom group-permission matrix mappings via official Shield `setting('AuthGroups.matrix')`.
- * 3. Assigns groups (`syncGroups`) and direct permissions (`syncPermissions`) to individual users.
- * 4. Records matrix and user permission updates in `activity_logs` via `SystemActivityLogModel`.
+ * 2. Persists custom group-permission matrix mappings via official Shield `setting('AuthGroups.matrix')` with 409 lock.
+ * 3. Assigns groups (`syncGroups`) and direct permissions (`syncPermissions`) to individual users and revokes demoted PATs.
+ * 4. Records matrix and user permission updates in `activity_logs` via `RoleMatrixPayloadLibrary`.
  * -----------------------------------------------------------------------------
  */
 final class UserMngPermissionController extends BaseController
@@ -60,6 +61,7 @@ final class UserMngPermissionController extends BaseController
      * @param RequestInterface  $request  Current HTTP request instance
      * @param ResponseInterface $response Current HTTP response instance
      * @param LoggerInterface   $logger   PSR-3 logger instance
+     *
      * @return void
      */
     public function initController(RequestInterface $request, ResponseInterface $response, LoggerInterface $logger): void
@@ -70,6 +72,48 @@ final class UserMngPermissionController extends BaseController
         $this->data['viewFolder']    = $this->viewFolder;
         $this->data['subViewFolder'] = $this->subViewFolder;
         $this->data['title']         = lang('RoleMng.title');
+    }
+
+    /**
+     * Redirects back to a validated same-origin application URL (`CTL-02` CWE-601 hardening).
+     *
+     * @param string $fallbackPath Fallback internal path segment when no safe return URL exists
+     *
+     * @return RedirectResponse
+     */
+    private function safeRedirectBack(string $fallbackPath = 'rolemng'): RedirectResponse
+    {
+        $rawPrevUrl  = (string) previous_url();
+        $rawPrevHost = (string) (parse_url($rawPrevUrl, PHP_URL_HOST) ?? '');
+        $safeTarget  = RoleAccessPolicyLibrary::resolveSafeReturnUrl(
+            $rawPrevHost !== '' ? $rawPrevUrl : '',
+            site_url($fallbackPath)
+        );
+
+        return redirect()->to($safeTarget);
+    }
+
+    /**
+     * Emits a unified `HTTP 403` JSON `FORBIDDEN` envelope or safe web redirect with flash error.
+     *
+     * @param string $message      Localized denial message
+     * @param string $fallbackPath Fallback path segment for non-AJAX redirects
+     * @param bool   $jsonOnly     Forces a JSON response even when `isAJAX()` is false
+     *
+     * @return ResponseInterface
+     */
+    private function respondForbidden(string $message, string $fallbackPath = 'rolemng', bool $jsonOnly = false): ResponseInterface
+    {
+        $this->response->noCache();
+        if ($jsonOnly || $this->request->isAJAX()) {
+            return $this->response->setStatusCode(403)->setJSON([
+                'success'    => false,
+                'error_code' => 'FORBIDDEN',
+                'message'    => $message,
+            ]);
+        }
+
+        return $this->safeRedirectBack($fallbackPath)->with('error', $message);
     }
 
     /**
@@ -84,7 +128,7 @@ final class UserMngPermissionController extends BaseController
         return $this->response->setJSON([
             'success'    => true,
             'tokenName'  => csrf_token(),
-            'headerName' => config('Security')->headerName ?? 'X-CSRF-TOKEN',
+            'headerName' => csrf_header(),
             'hash'       => csrf_hash(),
         ]);
     }
@@ -93,22 +137,25 @@ final class UserMngPermissionController extends BaseController
      * Redirects to the permissions tab on the user edit screen (`GET /rolemng/permissions/(:num)`).
      *
      * @param int|string $userId Target user ID
+     *
      * @return ResponseInterface|string
      */
     public function index(int|string $userId): ResponseInterface|string
     {
+        $this->response->noCache();
+
         $actor = auth()->user();
         if (! RoleAccessPolicyLibrary::canActorViewDetails($actor)) {
-            return redirect()->back()->with('error', lang('RoleMng.no_access'));
+            return $this->safeRedirectBack('rolemng')->with('error', lang('RoleMng.no_access'));
         }
 
         $user = $this->userModel->findById((int) $userId);
         if (! $user) {
-            return redirect()->to('usermng')->with('error', lang('RoleMng.user_not_found'));
+            return redirect()->to(site_url('usermng'))->with('error', lang('RoleMng.user_not_found'));
         }
 
         if (! RoleAccessPolicyLibrary::canActorOpenUserEdit($actor, $user->inGroup('superadmin'))) {
-            return redirect()->back()->with('error', lang('RoleMng.no_permission'));
+            return $this->safeRedirectBack('rolemng')->with('error', lang('RoleMng.no_permission'));
         }
 
         return redirect()->to(site_url('usermng/edit/' . (int) $userId . '?tab=permissions'))
@@ -119,23 +166,22 @@ final class UserMngPermissionController extends BaseController
      * Updates an individual user's groups and direct permissions (`POST /rolemng/updateuserpermissions/(:num)`).
      *
      * @param int|string $userId Target user ID
+     *
      * @return ResponseInterface
      */
     public function updateUserPermissions(int|string $userId): ResponseInterface
     {
+        $this->response->noCache();
+
         $actor = auth()->user();
         if (! $actor?->can('rolemng.action')) {
-            if (! $this->request->isAJAX()) {
-                return redirect()->back()->with('error', lang('RoleMng.access_denied'));
-            }
-
-            return $this->response->setStatusCode(403)->setJSON(['success' => false, 'message' => lang('RoleMng.access_denied')]);
+            return $this->respondForbidden(lang('RoleMng.access_denied'), 'usermng/edit/' . (int) $userId);
         }
 
         $user = $this->userModel->findById((int) $userId);
         if (! $user) {
             if (! $this->request->isAJAX()) {
-                return redirect()->back()->with('error', lang('RoleMng.user_not_found'));
+                return $this->safeRedirectBack('usermng')->with('error', lang('RoleMng.user_not_found'));
             }
 
             return $this->response->setStatusCode(404)->setJSON(['success' => false, 'message' => lang('RoleMng.user_not_found')]);
@@ -143,11 +189,18 @@ final class UserMngPermissionController extends BaseController
 
         $isSuperAdmin = $actor->inGroup('superadmin');
         if (! $this->userModel->canActorManageUser($actor, $user)) {
+            return $this->respondForbidden(lang('RoleMng.no_permission'), 'usermng/edit/' . (int) $userId);
+        }
+
+        $postedGroups   = $this->request->getPost('groups') ?? [];
+        $rawPostedPerms = $this->request->getPost('permissions') ?? [];
+        if (! RoleMngValidation::isWithinBulkLimit($postedGroups) || ! RoleMngValidation::isWithinBulkLimit($rawPostedPerms)) {
+            $limitMsg = lang('RoleMng.validation.bulk_limit_exceeded');
             if (! $this->request->isAJAX()) {
-                return redirect()->back()->with('error', lang('RoleMng.no_permission'));
+                return $this->safeRedirectBack('usermng/edit/' . (int) $userId)->with('error', $limitMsg);
             }
 
-            return $this->response->setStatusCode(403)->setJSON(['success' => false, 'message' => lang('RoleMng.no_permission')]);
+            return $this->response->setStatusCode(422)->setJSON(['success' => false, 'message' => $limitMsg]);
         }
 
         $authGroups    = config('AuthGroups');
@@ -159,15 +212,10 @@ final class UserMngPermissionController extends BaseController
             ));
         }
 
-        $postedGroups = $this->request->getPost('groups') ?? [];
         if (is_array($postedGroups)) {
             foreach ($postedGroups as $gKey) {
                 if (is_string($gKey) && $gKey !== '' && ! in_array($gKey, $allowedGroups, true)) {
-                    if (! $this->request->isAJAX()) {
-                        return redirect()->back()->with('error', lang('RoleMng.no_permission'));
-                    }
-
-                    return $this->response->setStatusCode(403)->setJSON(['success' => false, 'message' => lang('RoleMng.no_permission')]);
+                    return $this->respondForbidden(lang('RoleMng.no_permission'), 'usermng/edit/' . (int) $userId);
                 }
             }
         }
@@ -192,7 +240,7 @@ final class UserMngPermissionController extends BaseController
                 $groups = [$defaultGroup];
             }
 
-            $validPermissions = RoleMngValidation::sanitizeStringArray($this->request->getPost('permissions') ?? [], $validPermKeys);
+            $validPermissions = RoleMngValidation::sanitizeStringArray($rawPostedPerms, $validPermKeys);
             if (! $isSuperAdmin) {
                 $allowedForActor = array_values(array_filter(
                     $validPermissions,
@@ -206,7 +254,7 @@ final class UserMngPermissionController extends BaseController
                 $validPermissions = array_values(array_unique($allowedForActor));
             }
 
-            $expandedMatrix = $this->buildExpandedGroupMatrix(new RoleMatrixService(), $authGroups);
+            $expandedMatrix = RoleMatrixPayloadLibrary::buildExpandedGroupMatrix(new RoleMatrixService(), $authGroups);
             $selfErr        = RoleAccessPolicyLibrary::evaluateSelfDemotionGuard(
                 $actor,
                 $user,
@@ -216,7 +264,7 @@ final class UserMngPermissionController extends BaseController
             );
             if ($selfErr !== null) {
                 if (! $this->request->isAJAX()) {
-                    return redirect()->back()->with('error', $selfErr);
+                    return $this->safeRedirectBack('usermng/edit/' . (int) $userId)->with('error', $selfErr);
                 }
 
                 return $this->response->setStatusCode(422)->setJSON([
@@ -250,7 +298,16 @@ final class UserMngPermissionController extends BaseController
                 ];
             }
             if ($changes !== []) {
-                $this->logUserRoleActivity((int) $user->id, ['changes' => $changes]);
+                RoleMatrixPayloadLibrary::recordUserRoleActivity((int) $user->id, ['changes' => $changes]);
+            }
+
+            // Revoke Bearer PATs whenever any group or direct permission is removed
+            if (array_diff($oldGroups, $newGroups) !== [] || array_diff($oldPerms, $newPerms) !== []) {
+                try {
+                    $user->revokeAllAccessTokens();
+                } catch (\Throwable $tokenErr) {
+                    log_message('warning', '[RoleMng] Access token revocation skipped for user #' . (int) $user->id . ': ' . $tokenErr->getMessage());
+                }
             }
 
             RoleAccessPolicyLibrary::clearAuthorizationCaches();
@@ -264,6 +321,8 @@ final class UserMngPermissionController extends BaseController
             return $this->response->setJSON([
                 'success'           => true,
                 'message'           => lang('RoleMng.user_perms_updated'),
+                'savedGroups'       => $newGroups,
+                'savedPermissions'  => $newPerms,
                 'moduleProfileTabs' => ModuleManager::getProfileTabsForUser((int) $user->id, 'usermng'),
             ]);
         } catch (\Throwable $e) {
@@ -271,7 +330,7 @@ final class UserMngPermissionController extends BaseController
             $errMsg = rtrim(lang('RoleMng.user_perms_error'), ': ');
 
             if (! $this->request->isAJAX()) {
-                return redirect()->back()->with('error', $errMsg);
+                return $this->safeRedirectBack('usermng/edit/' . (int) $userId)->with('error', $errMsg);
             }
 
             return $this->response->setStatusCode(500)->setJSON([
@@ -282,102 +341,6 @@ final class UserMngPermissionController extends BaseController
     }
 
     /**
-     * Compiles expanded group permission arrays indexed by Shield group key.
-     *
-     * @param RoleMatrixService $matrixService    Role matrix service instance
-     * @param object            $authGroupsConfig Merged `Config\AuthGroups` instance
-     *
-     * @return array<string, list<string>>
-     */
-    private function buildExpandedGroupMatrix(RoleMatrixService $matrixService, object $authGroupsConfig): array
-    {
-        $allPermissionNames = array_keys((array) ($authGroupsConfig->permissions ?? []));
-        $effectiveMatrix    = $matrixService->getEffectiveMatrix();
-        $groupMatrix        = [];
-
-        foreach (array_keys((array) ($authGroupsConfig->groups ?? [])) as $gName) {
-            $gKey               = (string) $gName;
-            $rawPerms           = $effectiveMatrix[$gKey] ?? ($authGroupsConfig->matrix[$gKey] ?? []);
-            $groupMatrix[$gKey] = RoleAccessPolicyLibrary::expandPermissionPatterns((array) $rawPerms, $allPermissionNames);
-        }
-
-        return $groupMatrix;
-    }
-
-    /**
-     * Compiles groups, permissions, and current matrix mappings from `Config\AuthGroups` and `Config/Module.php`.
-     *
-     * @return array<string, mixed>
-     */
-    protected function buildGroupsMatrixPayload(): array
-    {
-        $matrixService    = new RoleMatrixService();
-        $authGroupsConfig = config('AuthGroups');
-        $actor            = auth()->user();
-        $canViewDetails   = RoleAccessPolicyLibrary::canActorViewDetails($actor);
-
-        // Fetch active user counts per group and distinct assigned active user count
-        $userCounts          = $matrixService->getUserCountsByGroup();
-        $uniqueAssignedUsers = $matrixService->getUniqueAssignedUserCount();
-
-        // Group static permissions by category
-        $allPermissionNames = array_keys($authGroupsConfig->permissions);
-        sort($allPermissionNames);
-
-        // Build static groups list enriched with hierarchy editability & mandatory locks
-        $groups = [];
-        foreach ($authGroupsConfig->groups as $gName => $gInfo) {
-            $gKey            = (string) $gName;
-            $titleKey        = "UserMng.groups.{$gKey}.title";
-            $descKey         = "UserMng.groups.{$gKey}.description";
-            $translatedTitle = lang($titleKey);
-            $translatedDesc  = lang($descKey);
-            $editPolicy      = RoleAccessPolicyLibrary::evaluateGroupMatrixEditPolicy($actor, $gKey, $this->userModel);
-
-            $groups[] = [
-                'name'               => $gKey,
-                'title'              => ($translatedTitle !== $titleKey) ? $translatedTitle : ($gInfo['title'] ?? ucfirst($gKey)),
-                'description'        => ($translatedDesc !== $descKey) ? $translatedDesc : ($gInfo['description'] ?? ''),
-                'user_count'         => $userCounts[$gKey] ?? 0,
-                'can_edit'           => $editPolicy['allowed'],
-                'readonly_reason'    => $editPolicy['reason'],
-                'locked_permissions' => RoleAccessPolicyLibrary::resolveMandatoryPermissionsForGroup($gKey, $allPermissionNames),
-            ];
-        }
-
-        $permissionGroups = [];
-        foreach ($allPermissionNames as $pName) {
-            $pDesc    = (string) ($authGroupsConfig->permissions[$pName] ?? '');
-            $category = explode('.', (string) $pName)[0];
-            if (! isset($permissionGroups[$category])) {
-                $permissionGroups[$category] = [];
-            }
-
-            $permissionGroups[$category][] = ModuleManager::resolvePermissionMeta((string) $pName, $pDesc);
-        }
-
-        $groupMatrix       = $this->buildExpandedGroupMatrix($matrixService, $authGroupsConfig);
-        $directPermissions = $canViewDetails
-            ? $matrixService->getDirectPermissionAssignments($groupMatrix, (array) $authGroupsConfig->permissions, $actor, $this->userModel)
-            : ['users' => [], 'summary' => ['user_count' => 0, 'assignment_count' => 0, 'redundant_count' => 0]];
-        $auditHistory      = $canViewDetails ? $this->getRoleActivityHistory(20) : [];
-
-        return [
-            'groups'              => $groups,
-            'permissionGroups'    => $permissionGroups,
-            'groupMatrix'         => $groupMatrix,
-            'categoryMeta'        => ModuleManager::getPermissionCategoryMeta(),
-            'directPermissions'   => $directPermissions,
-            'uniqueAssignedUsers' => $uniqueAssignedUsers,
-            'canManageRoles'      => (bool) ($actor?->can('rolemng.action')),
-            'canViewDetails'      => $canViewDetails,
-            'isSuperAdmin'        => (bool) ($actor?->inGroup('superadmin')),
-            'currentUserId'       => (int) (auth()->id() ?? 0),
-            'auditHistory'        => $auditHistory,
-        ];
-    }
-
-    /**
      * Renders the Group & Permission Matrix page (`GET /rolemng`).
      *
      * @return ResponseInterface|string
@@ -385,11 +348,11 @@ final class UserMngPermissionController extends BaseController
     public function groupsList(): ResponseInterface|string
     {
         if (! auth()->user()?->can('rolemng.access')) {
-            return redirect()->back()->with('error', lang('RoleMng.no_access'));
+            return $this->safeRedirectBack('/dashboard')->with('error', lang('RoleMng.no_access'));
         }
 
         $this->response->noCache();
-        $payload = $this->buildGroupsMatrixPayload();
+        $payload = RoleMatrixPayloadLibrary::buildGroupsMatrixPayload($this->userModel);
 
         return $this->render('Modules\RoleMng\Views\usermng\groups\index', array_merge($payload, [
             'viewFolder'    => 'usermng',
@@ -405,14 +368,11 @@ final class UserMngPermissionController extends BaseController
     public function apiGroups(): ResponseInterface
     {
         if (! auth()->user()?->can('rolemng.access')) {
-            return $this->response->noCache()->setStatusCode(403)->setJSON([
-                'success' => false,
-                'message' => lang('RoleMng.access_denied'),
-            ]);
+            return $this->respondForbidden(lang('RoleMng.access_denied'), 'rolemng', true);
         }
 
         $this->response->noCache();
-        $payload            = $this->buildGroupsMatrixPayload();
+        $payload            = RoleMatrixPayloadLibrary::buildGroupsMatrixPayload($this->userModel);
         $payload['success'] = true;
 
         return $this->response->setJSON($payload);
@@ -425,19 +385,18 @@ final class UserMngPermissionController extends BaseController
      */
     public function saveGroup(): ResponseInterface
     {
+        $this->response->noCache();
+
         $actor = auth()->user();
         if (! $actor?->can('rolemng.action')) {
-            if ($this->request->isAJAX()) {
-                return $this->response->setStatusCode(403)->setJSON(['success' => false, 'message' => lang('RoleMng.access_denied')]);
-            }
-
-            return redirect()->back()->with('error', lang('RoleMng.access_denied'));
+            return $this->respondForbidden(lang('RoleMng.access_denied'));
         }
 
-        $isSuperAdmin  = $actor->inGroup('superadmin');
-        $name          = RoleMngValidation::normalizeGroupKey((string) ($this->request->getPost('name') ?? ''));
-        $authGroups    = config('AuthGroups');
-        $allowedGroups = array_keys($authGroups->groups);
+        $isSuperAdmin   = $actor->inGroup('superadmin');
+        $name           = RoleMngValidation::normalizeGroupKey((string) ($this->request->getPost('name') ?? ''));
+        $rawPostedPerms = $this->request->getPost('permissions') ?? [];
+        $authGroups     = config('AuthGroups');
+        $allowedGroups  = array_keys($authGroups->groups);
 
         if (! $this->validateData(['name' => $name], RoleMngValidation::saveGroupRules($allowedGroups))) {
             $errMsg = $this->validator->getError('name') ?: lang('RoleMng.group_not_found');
@@ -445,27 +404,55 @@ final class UserMngPermissionController extends BaseController
                 return $this->response->setStatusCode(422)->setJSON(['success' => false, 'message' => $errMsg]);
             }
 
-            return redirect()->back()->with('error', $errMsg);
+            return $this->safeRedirectBack('rolemng')->with('error', $errMsg);
+        }
+
+        if (! RoleMngValidation::isWithinBulkLimit($rawPostedPerms)) {
+            $limitMsg = lang('RoleMng.validation.bulk_limit_exceeded');
+            if ($this->request->isAJAX()) {
+                return $this->response->setStatusCode(422)->setJSON(['success' => false, 'message' => $limitMsg]);
+            }
+
+            return $this->safeRedirectBack('rolemng')->with('error', $limitMsg);
         }
 
         $editPolicy = RoleAccessPolicyLibrary::evaluateGroupMatrixEditPolicy($actor, $name, $this->userModel);
         if (! $editPolicy['allowed']) {
             $deniedMsg = $editPolicy['reason'] !== '' ? $editPolicy['reason'] : lang('RoleMng.no_permission');
+
+            return $this->respondForbidden($deniedMsg);
+        }
+
+        $matrixService  = new RoleMatrixService();
+        $expandedMatrix = RoleMatrixPayloadLibrary::buildExpandedGroupMatrix($matrixService, $authGroups);
+        $oldPerms       = $expandedMatrix[$name] ?? [];
+
+        // Optimistic concurrency check (`CTL-06`) before mutating `AuthGroups.matrix`
+        $expectedHash = trim((string) ($this->request->getPost('expected_matrix_hash') ?? ''));
+        $currentHash  = RoleMatrixPayloadLibrary::computeGroupMatrixHash($name, $oldPerms);
+        if ($expectedHash !== '' && ! hash_equals($currentHash, $expectedHash)) {
             if ($this->request->isAJAX()) {
-                return $this->response->setStatusCode(403)->setJSON(['success' => false, 'message' => $deniedMsg]);
+                $fresh = RoleMatrixPayloadLibrary::buildGroupsMatrixPayload($this->userModel);
+
+                return $this->response->setStatusCode(409)->setJSON([
+                    'success'           => false,
+                    'conflict'          => true,
+                    'message'           => lang('RoleMng.matrix_conflict_error'),
+                    'groups'            => $fresh['groups'],
+                    'groupMatrix'       => $fresh['groupMatrix'],
+                    'groupMatrixHashes' => $fresh['groupMatrixHashes'],
+                    'directPermissions' => $fresh['directPermissions'],
+                    'auditHistory'      => $fresh['auditHistory'],
+                ]);
             }
 
-            return redirect()->back()->with('error', $deniedMsg);
+            return redirect()->to(site_url('rolemng'))->with('error', lang('RoleMng.matrix_conflict_error'));
         }
 
         $allowedPerms   = array_keys($authGroups->permissions);
-        $sanitizedPerms = RoleMngValidation::sanitizeStringArray($this->request->getPost('permissions') ?? [], $allowedPerms);
+        $sanitizedPerms = RoleMngValidation::sanitizeStringArray($rawPostedPerms, $allowedPerms);
         $mandatoryPerms = RoleAccessPolicyLibrary::resolveMandatoryPermissionsForGroup($name, $allowedPerms);
         $sanitizedPerms = array_values(array_unique(array_merge($sanitizedPerms, $mandatoryPerms)));
-
-        $matrixService  = new RoleMatrixService();
-        $expandedMatrix = $this->buildExpandedGroupMatrix($matrixService, $authGroups);
-        $oldPerms       = $expandedMatrix[$name] ?? [];
 
         if (! $isSuperAdmin) {
             $filteredPerms = array_values(array_filter(
@@ -489,7 +476,7 @@ final class UserMngPermissionController extends BaseController
                 return $this->response->setStatusCode(422)->setJSON(['success' => false, 'message' => $lockoutMsg]);
             }
 
-            return redirect()->back()->with('error', $lockoutMsg);
+            return $this->safeRedirectBack('rolemng')->with('error', $lockoutMsg);
         }
 
         $savedPerms = $matrixService->replaceGroupPermissions($name, $sanitizedPerms);
@@ -498,14 +485,14 @@ final class UserMngPermissionController extends BaseController
                 return $this->response->setStatusCode(500)->setJSON(['success' => false, 'message' => lang('RoleMng.group_save_error')]);
             }
 
-            return redirect()->back()->with('error', lang('RoleMng.group_save_error'));
+            return $this->safeRedirectBack('rolemng')->with('error', lang('RoleMng.group_save_error'));
         }
 
         RoleAccessPolicyLibrary::clearAuthorizationCaches();
 
         if ($oldPerms !== $savedPerms) {
             $permSuffix = ' ' . mb_strtolower((string) lang('RoleMng.permission_sfx'), 'UTF-8');
-            $this->logRoleActivity('update', 0, [
+            RoleMatrixPayloadLibrary::recordRoleActivity('update', 0, [
                 'changes' => [
                     "{$name}.permissions" => RoleAccessPolicyLibrary::buildPermissionDiffSummary($oldPerms, $savedPerms, $permSuffix),
                 ],
@@ -513,19 +500,21 @@ final class UserMngPermissionController extends BaseController
         }
 
         if ($this->request->isAJAX()) {
-            $payload = $this->buildGroupsMatrixPayload();
+            $payload = RoleMatrixPayloadLibrary::buildGroupsMatrixPayload($this->userModel);
 
             return $this->response->setJSON([
                 'success'           => true,
                 'message'           => lang('RoleMng.group_saved_success'),
                 'groups'            => $payload['groups'],
+                'groupMatrix'       => $payload['groupMatrix'],
+                'groupMatrixHashes' => $payload['groupMatrixHashes'],
                 'savedPermissions'  => $savedPerms,
                 'directPermissions' => $payload['directPermissions'],
                 'auditHistory'      => $payload['auditHistory'],
             ]);
         }
 
-        return redirect()->to('rolemng')->with('success', lang('RoleMng.group_saved_success'));
+        return redirect()->to(site_url('rolemng'))->with('success', lang('RoleMng.group_saved_success'));
     }
 
     /**
@@ -539,7 +528,7 @@ final class UserMngPermissionController extends BaseController
     {
         $actor = auth()->user();
         if (! RoleAccessPolicyLibrary::canActorViewDetails($actor)) {
-            return $this->response->noCache()->setStatusCode(403)->setJSON(['success' => false, 'message' => lang('RoleMng.access_denied')]);
+            return $this->respondForbidden(lang('RoleMng.access_denied'), 'rolemng', true);
         }
 
         $this->response->noCache();
@@ -553,7 +542,7 @@ final class UserMngPermissionController extends BaseController
         $titleKey        = "UserMng.groups.{$cleanGroup}.title";
         $translatedTitle = lang($titleKey);
         $matrixService   = new RoleMatrixService();
-        $expandedMatrix  = $this->buildExpandedGroupMatrix($matrixService, $authGroups);
+        $expandedMatrix  = RoleMatrixPayloadLibrary::buildExpandedGroupMatrix($matrixService, $authGroups);
         $members         = $matrixService->buildEnrichedGroupMembers(
             $cleanGroup,
             $actor,
@@ -576,9 +565,11 @@ final class UserMngPermissionController extends BaseController
      */
     public function removeGroupMember(): ResponseInterface
     {
+        $this->response->noCache();
+
         $actor = auth()->user();
         if (! $actor?->can('rolemng.action')) {
-            return $this->response->setStatusCode(403)->setJSON(['success' => false, 'message' => lang('RoleMng.no_permission')]);
+            return $this->respondForbidden(lang('RoleMng.no_permission'), 'rolemng', true);
         }
 
         $authGroups = config('AuthGroups');
@@ -599,16 +590,21 @@ final class UserMngPermissionController extends BaseController
         }
 
         $service        = new RoleMatrixService();
-        $expandedMatrix = $this->buildExpandedGroupMatrix($service, $authGroups);
+        $expandedMatrix = RoleMatrixPayloadLibrary::buildExpandedGroupMatrix($service, $authGroups);
         $defaultGroup   = (string) ($authGroups->defaultGroup ?? 'user');
         $result         = $service->removeUserFromGroup($actor, $user, $group, $defaultGroup, $this->userModel, $expandedMatrix);
         if (! $result['ok']) {
-            return $this->response->setStatusCode($result['status'])->setJSON(['success' => false, 'message' => $result['message']]);
+            $errBody = ['success' => false, 'message' => $result['message']];
+            if ($result['status'] === 403) {
+                $errBody['error_code'] = 'FORBIDDEN';
+            }
+
+            return $this->response->setStatusCode($result['status'])->setJSON($errBody);
         }
 
-        $this->logUserRoleActivity((int) $user->id, ['changes' => $result['changes'] ?? []]);
+        RoleMatrixPayloadLibrary::recordUserRoleActivity((int) $user->id, ['changes' => $result['changes'] ?? []]);
         RoleAccessPolicyLibrary::clearAuthorizationCaches();
-        $payload = $this->buildGroupsMatrixPayload();
+        $payload = RoleMatrixPayloadLibrary::buildGroupsMatrixPayload($this->userModel);
 
         return $this->response->setJSON([
             'success'             => true,
@@ -628,9 +624,11 @@ final class UserMngPermissionController extends BaseController
      */
     public function revokeDirectPermission(): ResponseInterface
     {
+        $this->response->noCache();
+
         $actor = auth()->user();
         if (! $actor?->can('rolemng.action')) {
-            return $this->response->setStatusCode(403)->setJSON(['success' => false, 'message' => lang('RoleMng.no_permission')]);
+            return $this->respondForbidden(lang('RoleMng.no_permission'), 'rolemng', true);
         }
 
         $userId     = (int) ($this->request->getPost('user_id') ?? 0);
@@ -650,15 +648,20 @@ final class UserMngPermissionController extends BaseController
         }
 
         $service        = new RoleMatrixService();
-        $expandedMatrix = $this->buildExpandedGroupMatrix($service, config('AuthGroups'));
+        $expandedMatrix = RoleMatrixPayloadLibrary::buildExpandedGroupMatrix($service, config('AuthGroups'));
         $result         = $service->revokeUserDirectPermission($actor, $user, $permission, $this->userModel, $expandedMatrix);
         if (! $result['ok']) {
-            return $this->response->setStatusCode($result['status'])->setJSON(['success' => false, 'message' => $result['message']]);
+            $errBody = ['success' => false, 'message' => $result['message']];
+            if ($result['status'] === 403) {
+                $errBody['error_code'] = 'FORBIDDEN';
+            }
+
+            return $this->response->setStatusCode($result['status'])->setJSON($errBody);
         }
 
-        $this->logUserRoleActivity((int) $user->id, ['changes' => $result['changes'] ?? []]);
+        RoleMatrixPayloadLibrary::recordUserRoleActivity((int) $user->id, ['changes' => $result['changes'] ?? []]);
         RoleAccessPolicyLibrary::clearAuthorizationCaches();
-        $payload = $this->buildGroupsMatrixPayload();
+        $payload = RoleMatrixPayloadLibrary::buildGroupsMatrixPayload($this->userModel);
 
         return $this->response->setJSON([
             'success'           => true,
@@ -666,53 +669,5 @@ final class UserMngPermissionController extends BaseController
             'directPermissions' => $payload['directPermissions'],
             'auditHistory'      => $payload['auditHistory'],
         ]);
-    }
-
-    /**
-     * Writes a role / permission management action to `activity_logs` via `SystemActivityLogModel`.
-     *
-     * @param string                    $action   Action type (`create`, `update`, `delete`)
-     * @param int                       $recordId Record ID (or 0)
-     * @param array<string, mixed>|null $details  `['changes' => [$field => ['old' => ..., 'new' => ...]]]`
-     *
-     * @return void
-     */
-    protected function logRoleActivity(string $action, int $recordId = 0, ?array $details = null): void
-    {
-        if (! class_exists(SystemActivityLogModel::class)) {
-            return;
-        }
-
-        SystemActivityLogModel::recordModuleActivity('rolemng', $action, $recordId, $details);
-    }
-
-    /**
-     * Logs a user-specific role / permission update under both the `shield_users` and `rolemng` modules.
-     *
-     * @param int                       $userId  Shield user ID
-     * @param array<string, mixed>|null $details Change details
-     *
-     * @return void
-     */
-    protected function logUserRoleActivity(int $userId, ?array $details = null): void
-    {
-        if (! class_exists(SystemActivityLogModel::class) || $userId <= 0) {
-            return;
-        }
-
-        SystemActivityLogModel::recordModuleActivity('shield_users', 'update', $userId, $details);
-        SystemActivityLogModel::recordModuleActivity('rolemng', 'update', $userId, $details);
-    }
-
-    /**
-     * Returns the audit trail of the role & permission matrix (`rolemng`), newest first.
-     *
-     * @param int $limit Maximum number of entries (1..100)
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function getRoleActivityHistory(int $limit = 20): array
-    {
-        return (new RoleMatrixService())->getRoleActivityHistory($limit);
     }
 }

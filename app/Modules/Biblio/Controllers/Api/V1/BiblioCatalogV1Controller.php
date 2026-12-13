@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Biblio\Controllers\Api\V1;
 
-use App\Controllers\BaseController;
+use CodeIgniter\Controller;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\Biblio\Libraries\BiblioBookService;
 use Modules\Biblio\Models\BiblioBookModel;
+use Modules\SettingsMng\Libraries\SettingsStateLibrary;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -17,7 +18,7 @@ use Psr\Log\LoggerInterface;
  * Exposes Shield Bearer Personal Access Token (`tokens`) + rate-limited (`throttle`)
  * read-only catalog endpoints for desktop/mobile clients (`/api/v1/biblio/*`).
  */
-final class BiblioCatalogV1Controller extends BaseController
+final class BiblioCatalogV1Controller extends Controller
 {
     /**
      * Book model instance.
@@ -27,7 +28,7 @@ final class BiblioCatalogV1Controller extends BaseController
     private BiblioBookModel $bookModel;
 
     /**
-     * Initializes models required by the REST API v1 catalog controller.
+     * Initializes models and runtime locale without starting a web session.
      *
      * @param RequestInterface  $request  Current HTTP request instance
      * @param ResponseInterface $response Current HTTP response instance
@@ -39,6 +40,7 @@ final class BiblioCatalogV1Controller extends BaseController
     {
         parent::initController($request, $response, $logger);
 
+        SettingsStateLibrary::syncRuntimeLocale($request);
         $this->bookModel = new BiblioBookModel();
     }
 

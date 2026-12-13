@@ -8,10 +8,16 @@
  * @var bool|null              $canAction
  * @var bool|null              $canViewDetails
  * @var bool|null              $isSuperadmin
+ * @var bool|null              $canAccessMenuMng
+ * @var bool|null              $canAccessRoleMng
+ * @var bool|null              $canAccessUserMng
  */
-$canAction      = ! empty($canAction);
-$canViewDetails = ! isset($canViewDetails) || ! empty($canViewDetails);
-$isSuperadmin   = ! empty($isSuperadmin);
+$canAction        = ! empty($canAction);
+$canViewDetails   = ! empty($canViewDetails);
+$isSuperadmin     = ! empty($isSuperadmin);
+$canAccessMenuMng = ! empty($canAccessMenuMng);
+$canAccessRoleMng = ! empty($canAccessRoleMng);
+$canAccessUserMng = ! empty($canAccessUserMng);
 ?>
 <?php if ($canViewDetails): ?>
  <!-- SUB-TAB 3: SYSTEM & DATA (SIDEBAR MENU, RBAC PERMISSIONS & SQL DATABASE TABLES) -->
@@ -40,7 +46,7 @@ $isSuperadmin   = ! empty($isSuperadmin);
           <div class="text-xs font-mono text-muted truncate" x-text="mItem.path"></div>
          </div>
         </div>
-        <a :href="mItem.path" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-primary hover:underline shrink-0"><?= esc(lang('ModuleMng.open_link')) ?></a>
+        <a :href="modulemngPathUrl(mItem.path)" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-primary hover:underline shrink-0"><?= esc(lang('ModuleMng.open_link')) ?></a>
        </div>
       </template>
      </div>
@@ -50,7 +56,11 @@ $isSuperadmin   = ! empty($isSuperadmin);
     </template>
    </div>
    <div class="pt-3 border-t border-ld flex items-center justify-between gap-2">
-    <a href="<?= esc(site_url('/menumng'), 'attr') ?>" class="text-xs font-semibold text-primary hover:underline"><?= esc(lang('ModuleMng.go_to_menumng')) ?> →</a>
+    <?php if ($canAccessMenuMng): ?>
+     <a href="<?= esc(site_url('/menumng'), 'attr') ?>" class="text-xs font-semibold text-primary hover:underline"><?= esc(lang('ModuleMng.go_to_menumng')) ?> →</a>
+    <?php else: ?>
+     <span class="text-xs text-muted"><?= esc(lang('ModuleMng.go_to_menumng')) ?></span>
+    <?php endif; ?>
     <?php if ($canAction): ?>
      <button type="button" @click="window.syncModuleSetup(editModal.key, 'menu', $el)" title="<?= esc(lang('ModuleMng.repair_menu_hint'), 'attr') ?>" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-secondary/30 bg-lightsecondary hover:opacity-90 text-secondary text-xs font-semibold transition cursor-pointer"><i class="pi pi-refresh text-xs"></i><span><?= esc(lang('ModuleMng.repair_menu_btn')) ?></span></button>
     <?php endif; ?>
@@ -106,7 +116,11 @@ $isSuperadmin   = ! empty($isSuperadmin);
           <button type="button" @click="openPermUsersModal(perm)" class="badge-success cursor-pointer hover:opacity-90 transition"><i class="pi pi-users text-xs"></i><span x-text="'<?= esc(lang('ModuleMng.direct_perm_prefix'), 'js') ?>: ' + (perm.directUserCount || perm.directUsers.length) + ' <?= esc(lang('ModuleMng.member_unit'), 'js') ?>'"></span><i class="pi pi-external-link text-xs"></i></button>
          </template>
          <template x-if="!((perm.directUserCount || (perm.directUsers && perm.directUsers.length) || 0) > 0)">
-          <a href="<?= esc(site_url('/usermng'), 'attr') ?>" class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold bg-white dark:bg-dark text-muted hover:text-primary border border-ld transition" title="<?= esc(lang('ModuleMng.assign_direct_perm_hint'), 'attr') ?>"><i class="pi pi-user text-xs"></i><span><?= esc(lang('ModuleMng.direct_perm_zero')) ?> →</span></a>
+          <?php if ($canAccessUserMng): ?>
+           <a href="<?= esc(site_url('/usermng'), 'attr') ?>" class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold bg-white dark:bg-dark text-muted hover:text-primary border border-ld transition" title="<?= esc(lang('ModuleMng.assign_direct_perm_hint'), 'attr') ?>"><i class="pi pi-user text-xs"></i><span><?= esc(lang('ModuleMng.direct_perm_zero')) ?> →</span></a>
+          <?php else: ?>
+           <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold bg-white dark:bg-dark text-muted border border-ld"><i class="pi pi-user text-xs"></i><span><?= esc(lang('ModuleMng.direct_perm_zero')) ?></span></span>
+          <?php endif; ?>
          </template>
         </div>
         <div class="text-xs text-muted" x-text="perm.description"></div>
@@ -119,7 +133,11 @@ $isSuperadmin   = ! empty($isSuperadmin);
     </template>
    </div>
    <div class="pt-3 border-t border-ld flex items-center justify-between gap-2">
-    <a href="<?= esc(site_url('/rolemng'), 'attr') ?>" class="text-xs font-semibold text-primary hover:underline"><?= esc(lang('ModuleMng.go_to_rolemng')) ?> →</a>
+    <?php if ($canAccessRoleMng): ?>
+     <a href="<?= esc(site_url('/rolemng'), 'attr') ?>" class="text-xs font-semibold text-primary hover:underline"><?= esc(lang('ModuleMng.go_to_rolemng')) ?> →</a>
+    <?php else: ?>
+     <span class="text-xs text-muted"><?= esc(lang('ModuleMng.go_to_rolemng')) ?></span>
+    <?php endif; ?>
     <?php if ($canAction && $isSuperadmin): ?>
      <button type="button" @click="window.syncModuleSetup(editModal.key, 'rbac', $el)" title="<?= esc(lang('ModuleMng.repair_matrix_hint'), 'attr') ?>" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-warning/30 bg-lightwarning dark:bg-darkwarning hover:opacity-90 text-warningemphasis dark:text-warning text-xs font-semibold transition cursor-pointer"><i class="pi pi-refresh text-xs"></i><span><?= esc(lang('ModuleMng.repair_matrix_btn')) ?></span></button>
     <?php endif; ?>

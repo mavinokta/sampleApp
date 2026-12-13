@@ -30,7 +30,7 @@
             defaultLanguage: 'tr',
             supportedEngines: ['html', 'vue'],
             supportedLanguages: ['tr', 'en'],
-            langFlagSvgMap: {},
+            langFlagUriMap: {},
             landingBadges: {},
             landingLabels: {},
             allowEngineSwitch: true,
@@ -41,10 +41,13 @@
             force2FA: false,
             maintenanceMode: false,
             settingsHash: '',
+            securityPolicyHash: '',
             hostProfilesHash: '',
             isSubmitting: false,
             allowUnload: false,
             isDirty: false,
+            secPolicyDirty: false,
+            tgDirty: false,
             isSavingLanding: false,
             isClearingCache: false,
             cacheToast: '',
@@ -202,7 +205,7 @@
                     this.defaultLanguage = p.defaultLanguage || 'tr';
                     this.supportedEngines = Array.isArray(p.supportedEngines) ? [...p.supportedEngines] : ['html', 'vue'];
                     this.supportedLanguages = Array.isArray(p.supportedLanguages) ? [...p.supportedLanguages] : ['tr', 'en'];
-                    this.langFlagSvgMap = (p.langFlagSvgMap && typeof p.langFlagSvgMap === 'object') ? p.langFlagSvgMap : {};
+                    this.langFlagUriMap = (p.langFlagUriMap && typeof p.langFlagUriMap === 'object') ? p.langFlagUriMap : {};
                     this.landingBadges = p.landingBadges || {};
                     this.landingLabels = p.landingLabels || {};
                     this.allowEngineSwitch = Boolean(p.allowEngineSwitch);
@@ -213,6 +216,7 @@
                     this.force2FA = Boolean(p.force2FA);
                     this.maintenanceMode = Boolean(p.maintenanceMode);
                     this.settingsHash = String(p.settingsHash || '');
+                    this.securityPolicyHash = String(p.securityPolicyHash || '');
                     this.hostProfilesHash = String(p.hostProfilesHash || '');
                     this.currentHost = p.currentHost || '';
                     this.optionalModules = Array.isArray(p.optionalModules) ? p.optionalModules : [];
@@ -267,7 +271,7 @@
                 });
 
                 window.addEventListener('beforeunload', (e) => {
-                    if (!this.canAction || this.allowUnload || !this.isDirty) {
+                    if (!this.canAction || this.allowUnload || !(this.isDirty || this.secPolicyDirty || this.tgDirty)) {
                         return;
                     }
                     e.preventDefault();
@@ -337,6 +341,7 @@
                 this.allowLanguageSwitch = Boolean(p.allowLanguageSwitch);
                 this.allowThemeSwitch = Boolean(p.allowThemeSwitch);
                 this.allowRegistration = Boolean(p.allowRegistration);
+                this.allowGoogleLogin = Boolean(p.allowGoogleLogin);
                 this.force2FA = Boolean(p.force2FA);
                 this.maintenanceMode = Boolean(p.maintenanceMode);
                 this.isDirty = false;
@@ -344,13 +349,13 @@
             },
 
             /**
-             * Returns the inline SVG flag markup for the currently selected default language.
+             * Returns the data URI flag icon for the currently selected default language.
              *
-             * @returns {string} Inline SVG markup or empty string
+             * @returns {string} SVG data URI or empty string
              */
-            activeDefaultLangFlagSvg() {
+            activeDefaultLangFlagUri() {
                 const code = String(this.defaultLanguage || 'tr').trim().toLowerCase();
-                return this.langFlagSvgMap[code] || '';
+                return this.langFlagUriMap[code] || '';
             },
 
             /**

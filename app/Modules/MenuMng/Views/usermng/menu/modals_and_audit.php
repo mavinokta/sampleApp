@@ -73,6 +73,9 @@
   <template x-teleport="body">
    <div
     x-show="iconModalOpen"
+    role="dialog"
+    aria-modal="true"
+    aria-label="<?= esc(lang('MenuMng.icon_modal_title'), 'attr') ?>"
     @click.self="iconModalOpen = false"
     @keydown.escape.window="if (iconModalOpen) { iconModalOpen = false; }"
     class="modal-backdrop"
@@ -92,10 +95,12 @@
      </div>
 
      <!-- Level-2 Category Navigation -->
-     <nav class="sub-tab-bar overflow-x-auto">
+     <nav role="tablist" class="sub-tab-bar overflow-x-auto">
       <template x-for="cat in iconCategories" :key="cat.key">
        <button
         type="button"
+        role="tab"
+        :aria-selected="selectedIconCategory === cat.key"
         @click="selectedIconCategory = cat.key"
         :class="selectedIconCategory === cat.key ? 'sub-tab-item-active' : ''"
         class="sub-tab-item shrink-0"
@@ -157,8 +162,11 @@
   <template x-teleport="body">
    <div
     x-show="unsavedModalOpen"
+    role="dialog"
+    aria-modal="true"
+    aria-label="<?= esc(lang('MenuMng.unsaved_changes_title'), 'attr') ?>"
     @click.self="cancelDiscardChanges()"
-    @keydown.escape.window="if (unsavedModalOpen) { cancelDiscardChanges(); }"
+    @keydown.escape.window="if (unsavedModalOpen && !deleteModalOpen) { cancelDiscardChanges(); }"
     class="modal-backdrop"
     x-cloak
    >
@@ -191,6 +199,9 @@
   <template x-teleport="body">
    <div
     x-show="deleteModalOpen"
+    role="dialog"
+    aria-modal="true"
+    aria-label="<?= esc(lang('MenuMng.delete_modal_title'), 'attr') ?>"
     @click.self="if (!isDeleting) { deleteModalOpen = false; }"
     @keydown.escape.window="if (deleteModalOpen && !isDeleting) { deleteModalOpen = false; }"
     class="modal-backdrop"
@@ -227,11 +238,11 @@
    <div class="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none">
     <template x-for="toast in toasts" :key="toast.id">
      <div
-      :class="toast.type === 'success' ? 'alert-success' : (toast.type === 'error' ? 'alert-error' : 'alert-info')"
+      :class="toastAlertClass(toast.type)"
       class="pointer-events-auto shadow-lg justify-between"
      >
       <div class="flex items-start gap-2.5 min-w-0">
-       <i :class="toast.type === 'success' ? 'pi pi-check-circle' : (toast.type === 'error' ? 'pi pi-exclamation-triangle' : 'pi pi-info-circle')" class="text-base shrink-0 mt-0.5"></i>
+       <i :class="toastIconClass(toast.type)" class="text-base shrink-0 mt-0.5"></i>
        <div class="min-w-0">
         <div class="font-bold text-xs" x-text="toast.title"></div>
         <div class="text-xs opacity-90 break-words" x-text="toast.message"></div>
@@ -328,11 +339,15 @@
         /** Builds an editor form object from an existing item record. @param {Record<string, any>} item @returns {Record<string, any>} */
         function buildEditForm(item) {
             const isH = Number(item.is_header || 0);
+            let headerType = 'direct';
+            if (isH === 1) {
+                headerType = item.route_path ? 'direct' : 'group';
+            }
             return {
                 id: item.id,
                 updated_at: item.updated_at || null,
                 is_header: isH,
-                header_type: isH ? (item.route_path ? 'direct' : 'group') : 'direct',
+                header_type: headerType,
                 parent_id: item.parent_id ? String(item.parent_id) : '',
                 title: item.title || '',
                 title_lang: item.title_lang && typeof item.title_lang === 'object' ? { ...item.title_lang } : {},
@@ -522,7 +537,8 @@
             if (!q) {
                 return true;
             }
-            return `${item.title || ''} ${item.route_path || ''} ${item.permission_name || ''}`.toLocaleLowerCase('tr').includes(q);
+            const localized = Object.values((item && item.title_lang) || {}).join(' ');
+            return `${item.title || ''} ${localized} ${item.route_path || ''} ${item.permission_name || ''}`.toLocaleLowerCase('tr').includes(q);
         }
 
         /** Builds `/menumng/save` or `/menumng/update` payload from editor state. @param {Record<string, any>} form @returns {Record<string, any>} */

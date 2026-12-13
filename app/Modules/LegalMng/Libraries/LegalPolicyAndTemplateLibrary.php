@@ -45,6 +45,8 @@ final class LegalPolicyAndTemplateLibrary
 
     /**
      * Masked sentinel value returned for restricted actors lacking `legalmng.view`.
+     *
+     * @var string
      */
     public const MASKED_VALUE = '***';
 
@@ -369,11 +371,16 @@ final class LegalPolicyAndTemplateLibrary
      */
     public static function saveCompanyImprint(array $input): array
     {
+        $existing = self::getCompanyImprint(true);
+
         try {
             $settings = service('settings');
             foreach (self::IMPRINT_KEYS as $key) {
                 if (array_key_exists($key, $input)) {
                     $clean = mb_substr(trim((string) $input[$key]), 0, 255);
+                    if ($clean === self::MASKED_VALUE) {
+                        $clean = (string) ($existing[$key] ?? '');
+                    }
                     $settings->set('LegalMng.' . $key, $clean);
                 }
             }

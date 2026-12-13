@@ -120,6 +120,7 @@ final class ModuleLifecycleLibrary
                 ->groupEnd()
                 ->get()
                 ->getRowArray();
+            $wasInstalled = ! empty($existing) && (int) ($existing['is_installed'] ?? 0) === 1;
 
             if ($existing) {
                 $db->table('systemmodules')
@@ -139,9 +140,22 @@ final class ModuleLifecycleLibrary
 
             ModuleManager::clearCache();
 
-            // 2. Always execute migrations on fresh install; reset Update migrations if staged update is configured
+            // 2. Execute migrations on fresh install; rollback systemmodules registration if fresh install fails
             $syncRes = ModuleSyncSetupLibrary::syncModuleSetup($moduleKey, 'all', true);
             if (empty($syncRes['success'])) {
+                if (! $wasInstalled) {
+                    if ($existing) {
+                        $db->table('systemmodules')->where('id', $existing['id'])->update([
+                            'is_installed' => (int) ($existing['is_installed'] ?? 0),
+                            'is_active'    => (int) ($existing['is_active'] ?? 0),
+                            'updated_at'   => date('Y-m-d H:i:s'),
+                        ]);
+                    } else {
+                        $db->table('systemmodules')->where('module_key', $moduleKey)->delete();
+                    }
+                    ModuleManager::clearCache();
+                }
+
                 return $syncRes;
             }
             if ($hasStagedUpdate && $db->tableExists('migrations')) {
@@ -422,6 +436,16 @@ final class ModuleLifecycleLibrary
 
         try {
             $db = \Config\Database::connect();
+            if ($purgeData) {
+                $purgeRes = self::rollbackModuleMigrations($db, $folder);
+                if (! $purgeRes['ok']) {
+                    return [
+                        'success' => false,
+                        'message' => lang('ModuleMng.manager.uninstall_purge_err', [$modTitle]),
+                    ];
+                }
+            }
+
             $db->transBegin();
 
             // 1. Remove sidebar menu items belonging to this module
@@ -442,19 +466,25 @@ final class ModuleLifecycleLibrary
                         ->delete();
                 }
                 foreach ((array) ($mod['routePrefixes'] ?? []) as $prefix) {
-                    $cleanPrefix = '/' . ltrim((string) $prefix, '/');
-                    if ($cleanPrefix !== '/') {
-                        $db->table('shield_menu_items')
-                            ->where('is_header', 0)
-                            ->like('route_path', $cleanPrefix, 'after')
-                            ->delete();
+                    $builder = $db->table('shield_menu_items')->where('is_header', 0);
+                    if (ModuleMetadataOpsLibrary::applyRoutePrefixFilter($builder, (string) $prefix)) {
+                        $builder->delete();
                     }
                 }
 
-                // Clean up any non-core menu group header that has 0 remaining child items
-                $coreHeaders = ['Ana Sayfa', 'Kullanıcı Yönetimi', 'Ayarlar', 'Sistem Yönetimi', 'Home', 'User Management', 'Settings', 'System Management'];
-                $headers     = $db->table('shield_menu_items')->where('is_header', 1)->get()->getResultArray();
+                // Clean up unused module group headers (never prune core headers or direct-link headers with a route_path)
+                $coreHeaders = array_values(array_filter(array_unique([
+                    'Ana Sayfa', 'Ana sayfa', 'Kullanıcı Yönetimi', 'Ayarlar', 'Sistem Yönetimi',
+                    'Home', 'User Management', 'Settings', 'System Management',
+                    (string) lang('MenuMng.seed.header_home'),
+                    (string) lang('MenuMng.seed.header_usermng'),
+                    (string) lang('MenuMng.seed.header_settings'),
+                ]), static fn (string $v): bool => $v !== '' && ! str_starts_with($v, 'MenuMng.')));
+                $headers = $db->table('shield_menu_items')->where('is_header', 1)->get()->getResultArray();
                 foreach ($headers as $h) {
+                    if (trim((string) ($h['route_path'] ?? '')) !== '') {
+                        continue;
+                    }
                     $hTitle = (string) ($h['title'] ?? '');
                     if (in_array($hTitle, $coreHeaders, true)) {
                         continue;
@@ -533,19 +563,10 @@ final class ModuleLifecycleLibrary
 
             ModuleManager::clearCache();
 
-            if ($purgeData) {
-                $purgeRes = self::rollbackModuleMigrations($db, $folder);
-                if (! $purgeRes['ok']) {
-                    return [
-                        'success' => false,
-                        'message' => lang('ModuleMng.manager.uninstall_purge_err', [$modTitle]),
-                    ];
-                }
-
-                return ['success' => true, 'message' => lang('ModuleMng.manager.uninstall_purge_msg', [$modTitle])];
-            }
-
-            return ['success' => true, 'message' => lang('ModuleMng.manager.uninstall_success_msg', [$modTitle])];
+            return [
+                'success' => true,
+                'message' => lang($purgeData ? 'ModuleMng.manager.uninstall_purge_msg' : 'ModuleMng.manager.uninstall_success_msg', [$modTitle]),
+            ];
         } catch (\Throwable $e) {
             return self::failWithRollback($db ?? null, 'uninstallModule', $moduleKey, $e, 'ModuleMng.manager.uninstall_err');
         }

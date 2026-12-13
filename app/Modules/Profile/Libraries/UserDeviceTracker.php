@@ -291,6 +291,75 @@ final class UserDeviceTracker
     }
 
     /**
+     * Checks whether the active CodeIgniter session configuration uses `FileHandler`.
+     *
+     * @return bool
+     */
+    private static function isFileSessionDriver(): bool
+    {
+        $driver = (string) (config('Session')->driver ?? \CodeIgniter\Session\Handlers\FileHandler::class);
+
+        return is_a($driver, \CodeIgniter\Session\Handlers\FileHandler::class, true);
+    }
+
+    /**
+     * Resolves the filesystem path of a session file for `FileHandler` including optional `matchIP` hash prefix.
+     *
+     * @param string $sid       PHP session ID
+     * @param string $ipAddress Stored client IP address for `Session::$matchIP` hashing
+     *
+     * @return string|null Absolute path when `FileHandler` is active and `$sid` is non-empty, null otherwise
+     */
+    private static function resolveSessionFilePath(string $sid, string $ipAddress = ''): ?string
+    {
+        if ($sid === '' || ! self::isFileSessionDriver()) {
+            return null;
+        }
+
+        $sessConfig   = config('Session');
+        $sessSavePath = rtrim((string) ($sessConfig->savePath ?: (WRITEPATH . 'session')), '/\\');
+        $cookieName   = (string) ($sessConfig->cookieName ?: 'ci_session');
+        $matchIp      = (bool) ($sessConfig->matchIP ?? false);
+        $ipPrefix     = ($matchIp && $ipAddress !== '') ? md5($ipAddress) : '';
+
+        return $sessSavePath . DIRECTORY_SEPARATOR . $cookieName . $ipPrefix . $sid;
+    }
+
+    /**
+     * Synchronizes the current device's stored `sessionId` after `session()->regenerate()`.
+     *
+     * @param int $userId Target Shield user ID
+     *
+     * @return void
+     */
+    public static function syncCurrentSessionId(int $userId): void
+    {
+        if ($userId <= 0) {
+            return;
+        }
+
+        try {
+            $sess  = session();
+            $devId = (string) ($sess->get('_ci4_device_id') ?? '');
+            $curSid = (string) session_id();
+            if ($devId === '' || $curSid === '') {
+                return;
+            }
+
+            $map = self::getRawDeviceMap($userId);
+            if (isset($map[$devId])) {
+                $map[$devId]['sessionId']    = $curSid;
+                $map[$devId]['lastActiveAt'] = date('Y-m-d H:i:s');
+                self::saveRawDeviceMap($userId, $map);
+            }
+            $sess->set('_ci4_device_last_sid', $curSid);
+            $sess->set('_ci4_device_synced_at', time());
+        } catch (\Throwable $e) {
+            // Keep existing device entry on transient session errors
+        }
+    }
+
+    /**
      * Returns the user's active devices and "Remember Me" sessions.
      *
      * @param int $userId Target Shield user ID
@@ -307,8 +376,7 @@ final class UserDeviceTracker
 
         $currentDeviceId = self::getOrCreateCurrentDeviceId();
         $map             = self::getRawDeviceMap($userId);
-        $sessSavePath    = rtrim((string) (config('Session')->savePath ?: (WRITEPATH . 'session')), '/\\');
-        $cookieName      = (string) (config('Session')->cookieName ?: 'ci_session');
+        $isFileDriver    = self::isFileSessionDriver();
         $expiration      = (int) (config('Session')->expiration ?: 259200);
         $minMtime        = time() - max($expiration, 86400);
 
@@ -318,13 +386,23 @@ final class UserDeviceTracker
         foreach ($map as $devId => $info) {
             $isCurrent = ($devId === $currentDeviceId);
             $sid       = (string) ($info['sessionId'] ?? '');
+            $devIp     = (string) ($info['ipAddress'] ?? '');
 
-            if (! $isCurrent && $sid !== '') {
-                $sessFile = $sessSavePath . DIRECTORY_SEPARATOR . $cookieName . $sid;
-                if (! is_file($sessFile) || @filemtime($sessFile) < $minMtime) {
-                    unset($map[$devId]);
-                    $dirty = true;
-                    continue;
+            if (! $isCurrent) {
+                if ($isFileDriver && $sid !== '') {
+                    $sessFile = self::resolveSessionFilePath($sid, $devIp);
+                    if ($sessFile === null || ! is_file($sessFile) || @filemtime($sessFile) < $minMtime) {
+                        unset($map[$devId]);
+                        $dirty = true;
+                        continue;
+                    }
+                } elseif (! $isFileDriver) {
+                    $lastTs = strtotime((string) ($info['lastActiveAt'] ?? ''));
+                    if ($lastTs !== false && $lastTs < $minMtime) {
+                        unset($map[$devId]);
+                        $dirty = true;
+                        continue;
+                    }
                 }
             }
 
@@ -421,19 +499,18 @@ final class UserDeviceTracker
         }
 
         $map = self::getRawDeviceMap($userId);
-        if (isset($map[$targetDeviceId])) {
-            $sid = (string) ($map[$targetDeviceId]['sessionId'] ?? '');
-            if ($sid !== '' && $sid !== (string) session_id()) {
-                $sessSavePath = rtrim((string) (config('Session')->savePath ?: (WRITEPATH . 'session')), '/\\');
-                $cookieName   = (string) (config('Session')->cookieName ?: 'ci_session');
-                $sessFile     = $sessSavePath . DIRECTORY_SEPARATOR . $cookieName . $sid;
-                if (is_file($sessFile)) {
-                    @unlink($sessFile);
-                }
-            }
-            unset($map[$targetDeviceId]);
-            self::saveRawDeviceMap($userId, $map);
+        if (! isset($map[$targetDeviceId])) {
+            return false;
         }
+
+        $sid      = (string) ($map[$targetDeviceId]['sessionId'] ?? '');
+        $devIp    = (string) ($map[$targetDeviceId]['ipAddress'] ?? '');
+        $sessFile = ($sid !== '' && $sid !== (string) session_id()) ? self::resolveSessionFilePath($sid, $devIp) : null;
+        if ($sessFile !== null && is_file($sessFile)) {
+            @unlink($sessFile);
+        }
+        unset($map[$targetDeviceId]);
+        self::saveRawDeviceMap($userId, $map);
 
         $revoked   = self::getRevokedDeviceIds($userId);
         $revoked[] = $targetDeviceId;
@@ -443,7 +520,7 @@ final class UserDeviceTracker
     }
 
     /**
-     * Revokes all device sessions except the current device, deletes their `ci_session` files, and clears Remember-Me tokens.
+     * Revokes all device sessions except the current device, deletes their session files, and clears Remember-Me tokens.
      *
      * @param int $userId Target Shield user ID
      *
@@ -467,12 +544,11 @@ final class UserDeviceTracker
             if ($devId === $currentDeviceId) {
                 continue;
             }
-            $sid = (string) ($info['sessionId'] ?? '');
-            if ($sid !== '' && $sid !== $currentSessId) {
-                $sessFile = $sessSavePath . DIRECTORY_SEPARATOR . $cookieName . $sid;
-                if (is_file($sessFile)) {
-                    @unlink($sessFile);
-                }
+            $sid      = (string) ($info['sessionId'] ?? '');
+            $devIp    = (string) ($info['ipAddress'] ?? '');
+            $sessFile = ($sid !== '' && $sid !== $currentSessId) ? self::resolveSessionFilePath($sid, $devIp) : null;
+            if ($sessFile !== null && is_file($sessFile)) {
+                @unlink($sessFile);
             }
             $revoked[] = (string) $devId;
             unset($map[$devId]);
@@ -482,29 +558,30 @@ final class UserDeviceTracker
         self::saveRawDeviceMap($userId, $map);
         self::saveRevokedDeviceIds($userId, $revoked);
 
-        // Also purge any remaining session files belonging to this user under `writable/session/ci_session*`
-        try {
-            $pattern     = $sessSavePath . DIRECTORY_SEPARATOR . $cookieName . '*';
-            $files       = glob($pattern) ?: [];
-            $sessField   = (string) (config('Auth')->sessionConfig['field'] ?? 'user');
-            $quotedField = preg_quote($sessField, '/');
-            $userPattern = '/' . $quotedField . '\|a:\d+:\{[^|]{0,2048}?s:2:"id";(?:i:' . $userId . ';|s:\d+:"' . $userId . '";)/s';
+        // Also purge any remaining file-backed session files belonging to this user
+        if (self::isFileSessionDriver()) {
+            try {
+                $pattern     = $sessSavePath . DIRECTORY_SEPARATOR . $cookieName . '*';
+                $files       = glob($pattern) ?: [];
+                $sessField   = (string) (config('Auth')->sessionConfig['field'] ?? 'user');
+                $quotedField = preg_quote($sessField, '/');
+                $userPattern = '/' . $quotedField . '\|a:\d+:\{[^|]{0,2048}?s:2:"id";(?:i:' . $userId . ';|s:\d+:"' . $userId . '";)/s';
 
-            foreach ($files as $file) {
-                $base = basename($file);
-                $sid  = substr($base, strlen($cookieName));
-                if ($sid === $currentSessId) {
-                    continue;
-                }
-                $raw = @file_get_contents($file);
-                if (is_string($raw) && preg_match($userPattern, $raw) === 1) {
-                    if (@unlink($file)) {
-                        $revokedCount++;
+                foreach ($files as $file) {
+                    $base = basename($file);
+                    if ($currentSessId !== '' && str_ends_with($base, $currentSessId)) {
+                        continue;
+                    }
+                    $raw = @file_get_contents($file);
+                    if (is_string($raw) && preg_match($userPattern, $raw) === 1) {
+                        if (@unlink($file)) {
+                            $revokedCount++;
+                        }
                     }
                 }
+            } catch (\Throwable $e) {
+                log_message('warning', 'Session file scan failed during device revocation: ' . $e->getMessage());
             }
-        } catch (\Throwable $e) {
-            log_message('warning', 'Session file scan failed during device revocation: ' . $e->getMessage());
         }
 
         // Purge Remember-Me and Access Token records via official Shield APIs

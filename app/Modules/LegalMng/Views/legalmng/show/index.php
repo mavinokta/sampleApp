@@ -64,11 +64,13 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
         </div>
 
         <!-- Navigation Tabs across Legal Pages -->
-        <nav class="tab-bar print:hidden">
+        <nav class="tab-bar print:hidden" role="tablist">
             <?php foreach (($pages ?? []) as $p): ?>
                 <button
                     type="button"
+                    role="tab"
                     @click="selectTab('<?= esc($p['slug'], 'js') ?>')"
+                    :aria-selected="String(activeDoc.slug || '').toLowerCase() === '<?= esc(strtolower((string) $p['slug']), 'js') ?>' ? 'true' : 'false'"
                     :class="String(activeDoc.slug || '').toLowerCase() === '<?= esc(strtolower((string) $p['slug']), 'js') ?>' ? 'tab-item-active' : ''"
                     class="tab-item"
                 >

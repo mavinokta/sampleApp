@@ -409,6 +409,46 @@ final class MenuLocalizer
     }
 
     /**
+     * Collects all known cross-locale header title candidates (`tr`, `en`, `de`) matching a header title.
+     *
+     * @param string $headerTitle Raw header title from a manifest or database row
+     *
+     * @return list<string>
+     */
+    public static function getHeaderTranslationCandidates(string $headerTitle): array
+    {
+        $clean = trim($headerTitle);
+        if ($clean === '') {
+            return [];
+        }
+
+        $coreGroups = [
+            ['Ana Sayfa', 'Ana sayfa', 'Home', 'Startseite', lang('MenuMng.seed.header_home')],
+            ['Kullanıcı Yönetimi', 'User Management', 'Benutzerverwaltung', lang('MenuMng.seed.header_usermng')],
+            ['Ayarlar', 'Settings', 'Sistem Yönetimi', 'System Management', 'Einstellungen', 'Systemverwaltung', lang('MenuMng.seed.header_settings')],
+        ];
+        foreach ($coreGroups as $group) {
+            if (in_array($clean, $group, true)) {
+                return array_values(array_unique(array_filter(array_map('trim', $group))));
+            }
+        }
+
+        $candidates = [$clean];
+        $dicts      = self::getManifestDictionaries();
+        foreach ((array) ($dicts['headers'] ?? []) as $entry) {
+            if (! is_array($entry)) {
+                continue;
+            }
+            $vals = array_values(array_filter(array_map(static fn (mixed $v): string => trim((string) $v), $entry)));
+            if (in_array($clean, $vals, true)) {
+                $candidates = array_merge($candidates, $vals);
+            }
+        }
+
+        return array_values(array_unique(array_filter($candidates)));
+    }
+
+    /**
      * Decodes the `title_lang` JSON column into an array and fills missing languages from the default dictionary.
      *
      * @param string|null $json

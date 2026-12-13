@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\LegalMng\Models;
 
 use CodeIgniter\Model;
+use Modules\LegalMng\Libraries\LegalCookieBannerLibrary;
 use Modules\LegalMng\Libraries\LegalPolicyAndTemplateLibrary;
 use Modules\ModuleMng\Models\SystemActivityLogModel;
 
@@ -227,20 +228,21 @@ final class LegalPageModel extends Model
         }
 
         $safeLimit = min(max($limit, 1), 100);
+        $scope     = strtolower(trim((string) ($moduleKey ?? 'global'))) ?: 'global';
 
-        $rows = $this->where('module_key', 'global')
+        $rows = $this->where('module_key', $scope)
             ->orderBy('sort_order', 'ASC')
             ->orderBy('id', 'ASC')
             ->findAll($safeLimit);
 
         foreach ($rows as &$row) {
             $row['id']               = (int) $row['id'];
-            $row['module_key']       = 'global';
+            $row['module_key']       = $scope;
             $row['show_in_footer']   = (int) ($row['show_in_footer'] ?? 1);
             $row['show_in_register'] = (int) ($row['show_in_register'] ?? 0);
             $row['sort_order']       = (int) ($row['sort_order'] ?? 1);
             $row['is_active']        = (int) ($row['is_active'] ?? 1);
-            $row['publicUrl']        = '/legal/' . $row['slug'];
+            $row['publicUrl']        = LegalCookieBannerLibrary::resolveRelativeLegalUrl((string) $row['slug']);
             $row['is_masked']        = ! $canView;
 
             if (! $canView) {
@@ -264,9 +266,10 @@ final class LegalPageModel extends Model
      */
     public function getResolvedPages(string $moduleKey = 'global', string $locale = 'tr', string $siteTitle = ''): array
     {
+        $scope          = strtolower(trim($moduleKey)) ?: 'global';
         $loc            = strtolower(trim($locale)) === 'en' ? 'en' : 'tr';
         $effectiveTitle = LegalPolicyAndTemplateLibrary::resolveSiteTitle($siteTitle);
-        $cacheKey       = $loc . ':' . $effectiveTitle;
+        $cacheKey       = $scope . ':' . $loc . ':' . $effectiveTitle;
 
         if (isset(self::$resolvedPagesCache[$cacheKey])) {
             return self::$resolvedPagesCache[$cacheKey];
@@ -277,7 +280,7 @@ final class LegalPageModel extends Model
                 throw new \RuntimeException('DB offline');
             }
 
-            $rows = $this->where('module_key', 'global')
+            $rows = $this->where('module_key', $scope)
                 ->where('is_active', 1)
                 ->orderBy('sort_order', 'ASC')
                 ->orderBy('id', 'ASC')
@@ -292,7 +295,7 @@ final class LegalPageModel extends Model
                     'content'        => self::replacePlaceholders($loc === 'en' ? $tpl['contentEn'] : $tpl['contentTr'], $effectiveTitle),
                     'showInFooter'   => $tpl['showInFooter'] === 1,
                     'showInRegister' => $tpl['showInRegister'] === 1,
-                    'url'            => '/legal/' . $tpl['slug'],
+                    'url'            => LegalCookieBannerLibrary::resolveRelativeLegalUrl($tpl['slug']),
                 ];
             }
 
@@ -320,7 +323,7 @@ final class LegalPageModel extends Model
                 'content'        => self::replacePlaceholders($content, $effectiveTitle),
                 'showInFooter'   => (int) ($row['show_in_footer'] ?? 1) === 1,
                 'showInRegister' => (int) ($row['show_in_register'] ?? 0) === 1,
-                'url'            => '/legal/' . $slug,
+                'url'            => LegalCookieBannerLibrary::resolveRelativeLegalUrl($slug),
             ];
         }
 
@@ -367,7 +370,7 @@ final class LegalPageModel extends Model
                     'title'          => self::replacePlaceholders($rawTitle, $effectiveTitle),
                     'showInFooter'   => $tpl['showInFooter'] === 1,
                     'showInRegister' => $tpl['showInRegister'] === 1,
-                    'url'            => '/legal/' . $tpl['slug'],
+                    'url'            => LegalCookieBannerLibrary::resolveRelativeLegalUrl($tpl['slug']),
                 ];
             }
 
@@ -390,7 +393,7 @@ final class LegalPageModel extends Model
                 'title'          => self::replacePlaceholders($title, $effectiveTitle),
                 'showInFooter'   => (int) ($row['show_in_footer'] ?? 1) === 1,
                 'showInRegister' => (int) ($row['show_in_register'] ?? 0) === 1,
-                'url'            => '/legal/' . $slug,
+                'url'            => LegalCookieBannerLibrary::resolveRelativeLegalUrl($slug),
             ];
         }
 
@@ -547,7 +550,8 @@ final class LegalPageModel extends Model
                 'marketingConsent' => $hasMarketingConsent,
                 'ip'               => $ipAddr,
                 'timestamp'        => date('Y-m-d H:i:s'),
-            ]
+            ],
+            $userId > 0 ? $userId : null
         );
     }
 }

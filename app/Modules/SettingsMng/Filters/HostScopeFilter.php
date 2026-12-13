@@ -71,7 +71,11 @@ final class HostScopeFilter implements FilterInterface
             return true;
         }
 
-        $firstSeg = (string) explode('/', HostProfileLibrary::normalizeRoutePath($path), 2)[0];
+        $normPath = HostProfileLibrary::normalizeRoutePath($path);
+        if ($normPath === 'menumng/api') {
+            return true;
+        }
+        $firstSeg = (string) explode('/', $normPath, 2)[0];
         if (in_array($firstSeg, HostProfileLibrary::ALWAYS_ALLOWED_PREFIXES, true)) {
             return true;
         }

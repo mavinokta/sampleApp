@@ -11,6 +11,8 @@ defineProps({
   canAction: { type: Boolean, required: true },
   canViewDetails: { type: Boolean, required: true },
   isSuperAdmin: { type: Boolean, required: true },
+  hasLocalPassword: { type: Boolean, required: true },
+  googleOAuthConfigured: { type: Boolean, required: true },
   passwordFields: { type: Array, required: true },
   passwordForm: { type: Object, required: true },
   passwordVisible: { type: Object, required: true },
@@ -21,6 +23,7 @@ defineProps({
   marketingConsent: { type: Boolean, required: true },
   marketingSaving: { type: Boolean, required: true },
   deletePasswordInput: { type: String, required: true },
+  deleteIdentityInput: { type: String, required: true },
   accountDeleting: { type: Boolean, required: true },
   activeDevices: { type: Array, required: true },
   rememberTokenCount: { type: Number, required: true },
@@ -36,6 +39,7 @@ const emit = defineEmits([
   'disconnect-google',
   'toggle-marketing-consent',
   'update:deletePasswordInput',
+  'update:deleteIdentityInput',
   'delete-account',
   'revoke-other-sessions',
   'revoke-single-device'
@@ -46,11 +50,6 @@ const { t } = useI18n()
 
 <template>
   <div class="space-y-6">
-    <div v-if="!canAction" class="alert-info items-center text-xs font-semibold">
-      <i class="pi pi-info-circle text-base shrink-0"></i>
-      <span>{{ t('Profile.readonly_notice') }}</span>
-    </div>
-
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
       <!-- Password Update Card -->
       <div class="card p-5 space-y-4">
@@ -58,11 +57,15 @@ const { t } = useI18n()
           <h4 class="text-sm font-bold text-ld flex items-center gap-2"><i class="pi pi-lock text-primary text-sm"></i><span>{{ t('Profile.profile_page.password_title') }}</span></h4>
           <p class="text-xs text-muted mt-0.5">{{ t('Profile.profile_page.tab_security') }}</p>
         </div>
+        <div v-if="!hasLocalPassword" class="alert-info items-center text-xs font-semibold">
+          <i class="pi pi-info-circle text-sm shrink-0"></i>
+          <span>{{ t('Profile.profile_page.set_initial_password_hint') }}</span>
+        </div>
         <form @submit.prevent="emit('submit-password')" class="space-y-4">
           <div v-for="pf in passwordFields" :key="pf.key" class="space-y-1">
             <label class="form-label text-xs">{{ pf.label }}</label>
             <div class="relative">
-              <input :type="passwordVisible[pf.key] ? 'text' : 'password'" v-model="passwordForm[pf.key]" :disabled="!canAction" class="form-control pr-10 disabled:opacity-60" required />
+              <input :type="passwordVisible[pf.key] ? 'text' : 'password'" v-model="passwordForm[pf.key]" :minlength="pf.key === 'currentPassword' ? 1 : 8" maxlength="255" :disabled="!canAction" class="form-control pr-10 disabled:opacity-60" required />
               <button type="button" @click="emit('toggle-password-visibility', pf.key)" class="input-icon-right cursor-pointer hover:text-primary" aria-label="Toggle password visibility"><i :class="passwordVisible[pf.key] ? 'pi pi-eye-slash' : 'pi pi-eye'"></i></button>
             </div>
             <p v-if="pf.key === 'newPassword'" class="form-help">{{ t('App.password_requirements') }}</p>
@@ -88,9 +91,13 @@ const { t } = useI18n()
               <p class="text-xs text-muted font-mono mt-0.5">{{ google && google.connected ? (google.email || google.name) : t('Profile.profile_page.google_connect_desc') }}</p>
             </div>
           </div>
-          <div v-if="canAction" class="pt-2 border-t border-ld flex justify-end mt-3">
+          <div v-if="canAction" class="pt-2 border-t border-ld flex flex-col items-end gap-2 mt-3">
             <button v-if="google && google.connected" type="button" @click="emit('disconnect-google')" :disabled="googleDisconnecting" class="btn-light-error shrink-0"><i :class="googleDisconnecting ? 'pi pi-spin pi-spinner' : 'pi pi-times-circle'" class="text-xs"></i><span>{{ t('Profile.profile_page.unlink_google') }}</span></button>
-            <a v-else :href="PROFILE_API.googleConnect" data-no-spa="true" class="btn-outline text-xs font-bold"><i class="pi pi-google text-primary text-xs"></i><span>{{ t('Profile.profile_page.connect_with_google') }}</span></a>
+            <a v-else-if="googleOAuthConfigured" :href="PROFILE_API.googleConnect" data-no-spa="true" class="btn-outline text-xs font-bold"><i class="pi pi-google text-primary text-xs"></i><span>{{ t('Profile.profile_page.connect_with_google') }}</span></a>
+            <template v-else>
+              <button type="button" disabled class="btn-outline text-xs font-bold opacity-50 cursor-not-allowed"><i class="pi pi-google text-xs"></i><span>{{ t('Profile.profile_page.connect_with_google') }}</span></button>
+              <p class="text-xs text-muted w-full text-right">{{ t('Profile.google_oauth_missing') }}</p>
+            </template>
           </div>
         </div>
       </div>
@@ -106,7 +113,7 @@ const { t } = useI18n()
           </div>
           <div @click="canAction && emit('toggle-marketing-consent')" class="card p-4 hover:border-primary/50 flex items-center justify-between gap-4 cursor-pointer">
             <span class="text-xs text-ld leading-relaxed">{{ t('Profile.profile_page.etk_label') }}</span>
-            <button type="button" :disabled="!canAction || marketingSaving" :class="[marketingConsent ? 'bg-success hover:bg-successemphasis text-white' : 'bg-lightgray dark:bg-darkgray/50 text-ld', 'inline-flex items-center gap-2 px-3.5 py-2 rounded-md text-xs font-bold cursor-pointer shrink-0 disabled:opacity-50']"><i v-if="marketingSaving" class="pi pi-spin pi-spinner text-xs"></i><span v-else :class="[marketingConsent ? 'bg-white text-successemphasis' : 'bg-bodytext/60 text-white', 'w-4 h-4 rounded-full flex items-center justify-center']"><i :class="marketingConsent ? 'pi pi-check' : 'pi pi-times'" class="text-xs"></i></span><span>{{ marketingConsent ? t('Profile.profile_page.consent_active') : t('Profile.profile_page.consent_passive') }}</span></button>
+            <button type="button" @click.stop="canAction && emit('toggle-marketing-consent')" :disabled="!canAction || marketingSaving" :class="[marketingConsent ? 'bg-success hover:bg-successemphasis text-white' : 'bg-lightgray dark:bg-darkgray/50 text-ld', 'inline-flex items-center gap-2 px-3.5 py-2 rounded-md text-xs font-bold cursor-pointer shrink-0 disabled:opacity-50']"><i v-if="marketingSaving" class="pi pi-spin pi-spinner text-xs"></i><span v-else :class="[marketingConsent ? 'bg-white text-successemphasis' : 'bg-bodytext/60 text-white', 'w-4 h-4 rounded-full flex items-center justify-center']"><i :class="marketingConsent ? 'pi pi-check' : 'pi pi-times'" class="text-xs"></i></span><span>{{ marketingConsent ? t('Profile.profile_page.consent_active') : t('Profile.profile_page.consent_passive') }}</span></button>
           </div>
         </div>
 
@@ -125,7 +132,8 @@ const { t } = useI18n()
             <div class="space-y-0.5"><div class="text-xs font-bold text-erroremphasis dark:text-error flex items-center gap-1.5"><i class="pi pi-exclamation-triangle text-xs"></i><span>{{ t('Profile.profile_page.delete_account_title') }}</span></div><p class="text-xs text-muted">{{ t('Profile.profile_page.delete_account_desc') }}</p></div>
             <div v-if="isSuperAdmin" class="alert-warning p-2.5 text-xs font-semibold">{{ t('Profile.profile_page.superadmin_delete_blocked') }}</div>
             <form v-else @submit.prevent="emit('delete-account')" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <input type="password" :value="deletePasswordInput" @input="emit('update:deletePasswordInput', $event.target.value)" required :placeholder="t('Profile.profile_page.delete_password_placeholder')" class="form-control flex-1 text-xs border-error/40 focus:border-error" />
+              <input v-if="hasLocalPassword" type="password" :value="deletePasswordInput" @input="emit('update:deletePasswordInput', $event.target.value)" maxlength="255" required :placeholder="t('Profile.profile_page.delete_password_placeholder')" class="form-control flex-1 text-xs border-error/40 focus:border-error" />
+              <input v-else type="text" :value="deleteIdentityInput" @input="emit('update:deleteIdentityInput', $event.target.value)" maxlength="254" required :placeholder="t('Profile.profile_page.delete_identity_placeholder')" class="form-control flex-1 text-xs border-error/40 focus:border-error" />
               <button type="submit" :disabled="accountDeleting" class="btn-error text-xs shrink-0"><i :class="accountDeleting ? 'pi pi-spin pi-spinner' : 'pi pi-trash'" class="text-xs"></i><span>{{ t('Profile.profile_page.delete_account_btn') }}</span></button>
             </form>
           </div>

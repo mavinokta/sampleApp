@@ -237,37 +237,144 @@ export const areAllInCategorySelected = (perms, selected) => {
 }
 
 /**
- * Computes the next selected permissions array when toggling an entire category, preserving locked keys.
+ * Computes the next selected permissions array when toggling an entire category, preserving locked
+ * and out-of-scope keys.
  *
- * @param {Array<Record<string, any>>} perms       Category permission descriptors
- * @param {Array<string>}              selected    Current selected permission keys
- * @param {Array<string>}              lockedPerms Mandatory locked permission keys
+ * @param {Array<Record<string, any>>} perms        Category permission descriptors
+ * @param {Array<string>}              selected     Current selected permission keys
+ * @param {Array<string>}              lockedPerms  Mandatory locked permission keys
+ * @param {boolean}                    isSuperAdmin Whether current actor is `superadmin`
  * @returns {Array<string>}
  */
-export const toggleCategorySelection = (perms, selected, lockedPerms = []) => {
+export const toggleCategorySelection = (perms, selected, lockedPerms = [], isSuperAdmin = false) => {
   if (!Array.isArray(perms)) {
     return Array.isArray(selected) ? [...selected] : []
   }
   const current = Array.isArray(selected) ? selected : []
   const locked = Array.isArray(lockedPerms) ? lockedPerms : []
-  const editableKeys = perms.filter((p) => !locked.includes(p.name)).map((p) => p.name)
-  if (areAllInCategorySelected(perms, current)) {
+  const editableKeys = perms
+    .filter((p) => !locked.includes(p.name) && (isSuperAdmin || p.actor_can !== false))
+    .map((p) => p.name)
+  const allEditableSelected = editableKeys.length > 0 && editableKeys.every((k) => current.includes(k))
+  if (allEditableSelected) {
     return current.filter((p) => !editableKeys.includes(p))
   }
-  return Array.from(new Set([...current, ...perms.map((p) => p.name)]))
+  return Array.from(new Set([...current, ...editableKeys]))
 }
 
 /**
- * Collects every permission key across all module categories.
+ * Collects all in-scope permission keys across categories while preserving pre-saved out-of-scope keys.
  *
  * @param {Record<string, Array<Record<string, any>>>} permissionGroups Categorized permission descriptors
+ * @param {Array<string>}                              currentSelected  Currently selected permission keys
+ * @param {boolean}                                    isSuperAdmin     Whether current actor is `superadmin`
  * @returns {Array<string>}
  */
-export const collectAllPermissionNames = (permissionGroups) => {
-  const all = []
+export const collectAllPermissionNames = (permissionGroups, currentSelected = [], isSuperAdmin = false) => {
+  const inScope = []
+  const outOfScopeSet = new Set()
   Object.values(permissionGroups || {}).forEach((perms) => {
-    ;(perms || []).forEach((p) => all.push(p.name))
+    ;(perms || []).forEach((p) => {
+      if (isSuperAdmin || p.actor_can !== false) {
+        inScope.push(p.name)
+      } else {
+        outOfScopeSet.add(p.name)
+      }
+    })
   })
-  return Array.from(new Set(all))
+  const preservedOutOfScope = (Array.isArray(currentSelected) ? currentSelected : []).filter((k) => outOfScopeSet.has(k))
+  return Array.from(new Set([...preservedOutOfScope, ...inScope]))
+}
+
+/**
+ * Filters out-of-scope pre-saved keys to preserve when clearing all editable permissions.
+ *
+ * @param {Record<string, Array<Record<string, any>>>} permissionGroups Categorized permission descriptors
+ * @param {Array<string>}                              currentSelected  Currently selected permission keys
+ * @param {Array<string>}                              lockedPerms      Mandatory locked permission keys
+ * @param {boolean}                                    isSuperAdmin     Whether current actor is `superadmin`
+ * @returns {Array<string>}
+ */
+export const clearEditablePermissionNames = (permissionGroups, currentSelected = [], lockedPerms = [], isSuperAdmin = false) => {
+  const outOfScopeSet = new Set()
+  if (!isSuperAdmin) {
+    Object.values(permissionGroups || {}).forEach((perms) => {
+      ;(perms || []).forEach((p) => {
+        if (p.actor_can === false) {
+          outOfScopeSet.add(p.name)
+        }
+      })
+    })
+  }
+  const preservedOutOfScope = (Array.isArray(currentSelected) ? currentSelected : []).filter((k) => outOfScopeSet.has(k))
+  const locked = Array.isArray(lockedPerms) ? lockedPerms : []
+  return Array.from(new Set([...locked, ...preservedOutOfScope]))
+}
+
+/**
+ * Creates an empty per-session RoleMng SPA memory cache container.
+ *
+ * @returns {Record<string, any>}
+ */
+export const createRoleMngMemoryCache = () => ({
+  hydrated: false,
+  groups: [],
+  permissionGroups: {},
+  groupMatrix: {},
+  groupMatrixHashes: {},
+  categoryMeta: {},
+  directPermissions: { users: [], summary: { user_count: 0, assignment_count: 0, redundant_count: 0 } },
+  uniqueAssignedUsers: 0,
+  canManageRoles: false,
+  canViewDetails: false,
+  isSuperAdmin: false,
+  auditHistory: []
+})
+
+/**
+ * Hydrates the per-session RoleMng SPA memory cache from SSR `window.vueData`.
+ *
+ * @param {Record<string, any>}      cache   Mutable memory cache object
+ * @param {Record<string, any>|null} ssrData Server-injected payload
+ * @returns {void}
+ */
+export const hydrateRoleMngCacheFromSsr = (cache, ssrData) => {
+  if (cache.hydrated || !ssrData || !Array.isArray(ssrData.groups)) {
+    return
+  }
+  cache.hydrated = true
+  cache.groups = ssrData.groups || []
+  cache.permissionGroups = ssrData.permissionGroups || {}
+  cache.groupMatrix = ssrData.groupMatrix || {}
+  cache.groupMatrixHashes = ssrData.groupMatrixHashes || {}
+  cache.categoryMeta = ssrData.categoryMeta || {}
+  cache.directPermissions = ssrData.directPermissions || { users: [], summary: { user_count: 0, assignment_count: 0, redundant_count: 0 } }
+  cache.uniqueAssignedUsers = Number(ssrData.uniqueAssignedUsers || 0)
+  cache.canManageRoles = Boolean(ssrData.canManageRoles)
+  cache.canViewDetails = Boolean(ssrData.canViewDetails)
+  cache.isSuperAdmin = Boolean(ssrData.isSuperAdmin)
+  cache.auditHistory = Array.isArray(ssrData.auditHistory) ? ssrData.auditHistory : []
+}
+
+/**
+ * Persists reactive Vue state snapshots back into the SPA memory cache.
+ *
+ * @param {Record<string, any>} cache Mutable memory cache object
+ * @param {Record<string, any>} state Reactive ref value snapshots
+ * @returns {void}
+ */
+export const syncRoleMngMemoryCache = (cache, state) => {
+  cache.hydrated = true
+  cache.groups = [...state.groups]
+  cache.permissionGroups = { ...state.permissionGroups }
+  cache.groupMatrix = { ...state.groupMatrix }
+  cache.groupMatrixHashes = { ...state.groupMatrixHashes }
+  cache.categoryMeta = { ...state.categoryMeta }
+  cache.directPermissions = { ...state.directPermissions }
+  cache.uniqueAssignedUsers = state.uniqueAssignedUsers
+  cache.canManageRoles = state.canManageRoles
+  cache.canViewDetails = state.canViewDetails
+  cache.isSuperAdmin = state.isSuperAdmin
+  cache.auditHistory = [...state.auditHistory]
 }
 

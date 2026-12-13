@@ -1,5 +1,7 @@
 import axios from 'axios'
 import {
+  getCsrfHeaderName,
+  resolveSafeSameOriginRedirect,
   readCsrfTokenFromDom,
   writeCsrfTokenToDom,
   registerWindowCsrfKey,
@@ -13,12 +15,11 @@ import {
  *
  * Builds module-agnostic Axios instances pre-configured for CodeIgniter 4:
  * - Attaches `X-Requested-With: XMLHttpRequest` and `Accept: application/json`
- * - Injects `X-CSRF-TOKEN` on state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`)
- * - Synchronizes rotated `x-csrf-token` headers / body tokens back to `<meta name="X-CSRF-TOKEN">`
+ * - Injects dynamic CI4 CSRF header on state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`)
+ * - Synchronizes rotated CSRF headers / body tokens back to `<meta>`
  * - Optionally refreshes expired CSRF tokens via `csrfUrl` and retries once on HTTP 403
  */
 
-const DEFAULT_HEADER_NAME = 'X-CSRF-TOKEN'
 const SAFE_METHODS = new Set(['get', 'head', 'options'])
 
 /**
@@ -33,7 +34,12 @@ export function syncCsrfMetaHeader(headers, windowCsrfKey = '') {
   if (!headers) {
     return
   }
-  const rotated = headers['x-csrf-token'] || headers['X-CSRF-TOKEN']
+  const activeHeader = getCsrfHeaderName()
+  const rotated =
+    headers[activeHeader] ||
+    headers[activeHeader.toLowerCase()] ||
+    headers['x-csrf-token'] ||
+    headers['X-CSRF-TOKEN']
   if (!rotated) {
     return
   }
@@ -41,7 +47,7 @@ export function syncCsrfMetaHeader(headers, windowCsrfKey = '') {
   if (windowCsrfKey && typeof window !== 'undefined') {
     window[windowCsrfKey] = {
       ...(window[windowCsrfKey] || {}),
-      headerName: DEFAULT_HEADER_NAME,
+      headerName: activeHeader,
       hash: String(rotated)
     }
   }
@@ -72,7 +78,7 @@ export function createHttpClient({ csrfUrl = '', windowCsrfKey = '' } = {}) {
 
     if (!SAFE_METHODS.has(method)) {
       const winCsrf = (windowCsrfKey && typeof window !== 'undefined') ? window[windowCsrfKey] : null
-      const headerName = winCsrf?.headerName || winCsrf?.header || DEFAULT_HEADER_NAME
+      const headerName = winCsrf?.headerName || winCsrf?.header || getCsrfHeaderName()
       const hash = readCsrfTokenFromDom() || winCsrf?.hash || ''
       if (hash) {
         config.headers[headerName] = String(hash)
@@ -136,7 +142,7 @@ export function createHttpClient({ csrfUrl = '', windowCsrfKey = '' } = {}) {
     }
     const bodyRedirect = typeof response?.data?.redirect === 'string' ? response.data.redirect.trim() : ''
     const responseUrl = String(response?.request?.responseURL || '').trim()
-    const targetUrl = bodyRedirect || responseUrl || '/login'
+    const targetUrl = resolveSafeSameOriginRedirect(bodyRedirect || responseUrl, '/login')
     if (window.location.href !== targetUrl) {
       window.location.assign(targetUrl)
     }
@@ -174,17 +180,17 @@ export function createHttpClient({ csrfUrl = '', windowCsrfKey = '' } = {}) {
         try {
           const previousToken = readCsrfTokenFromDom()
           let freshHash = ''
-          let headerName = DEFAULT_HEADER_NAME
+          let headerName = getCsrfHeaderName()
           let tokenName = ''
           if (csrfUrl) {
             const res = await axios.get(csrfUrl, {
               headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' }
             })
-            const candidateHash = res?.data?.hash || res?.data?.csrfHash || ''
+            const candidateHash = res?.data?.csrfToken || res?.data?.hash || res?.data?.csrfHash || ''
             tokenName = res?.data?.tokenName || ''
             if (candidateHash && (String(candidateHash) !== previousToken || previousToken === '')) {
               freshHash = String(candidateHash)
-              headerName = res.data.headerName || DEFAULT_HEADER_NAME
+              headerName = res.data.headerName || getCsrfHeaderName()
               writeCsrfTokenToDom(freshHash)
               if (windowCsrfKey && typeof window !== 'undefined') {
                 window[windowCsrfKey] = {
@@ -226,7 +232,7 @@ function writeCsrfMetaHeaderOnly(hash, windowCsrfKey = '') {
   if (windowCsrfKey && typeof window !== 'undefined') {
     window[windowCsrfKey] = {
       ...(window[windowCsrfKey] || {}),
-      headerName: DEFAULT_HEADER_NAME,
+      headerName: getCsrfHeaderName(),
       hash: String(hash)
     }
   }

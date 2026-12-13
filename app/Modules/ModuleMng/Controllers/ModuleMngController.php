@@ -30,7 +30,6 @@ final class ModuleMngController extends BaseController
 
     /**
      * Checks whether the current request expects a JSON response.
-     *
      * @return bool
      */
     protected function wantsJsonResponse(): bool
@@ -42,25 +41,22 @@ final class ModuleMngController extends BaseController
 
     /**
      * Extracts incoming payload parameters from JSON body or form POST data.
-     *
      * @return array<string, mixed>
      */
     protected function extractInputPayload(): array
     {
         $contentType = strtolower($this->request->getHeaderLine('Content-Type'));
-        if ($this->request->is('json') || str_contains($contentType, 'application/json')) {
-            return (array) ($this->request->getJSON(true) ?? []);
-        }
+        $raw         = ($this->request->is('json') || str_contains($contentType, 'application/json'))
+            ? (array) ($this->request->getJSON(true) ?? [])
+            : (array) ($this->request->getPost() ?? []);
 
-        return (array) ($this->request->getPost() ?? []);
+        return ModuleMngValidation::normalizeInput($raw);
     }
 
     /**
      * Builds a non-cacheable JSON response enriched with rotated CSRF metadata.
-     *
      * @param array<string, mixed> $payload    Response data array
      * @param int                  $statusCode HTTP status code
-     *
      * @return ResponseInterface
      */
     protected function jsonResponse(array $payload, int $statusCode = 200): ResponseInterface
@@ -68,18 +64,15 @@ final class ModuleMngController extends BaseController
         $hash                = csrf_hash();
         $payload['csrfName'] = csrf_token();
         $payload['csrfHash'] = $hash;
-
         $this->response->noCache();
-        $this->response->setHeader('X-CSRF-TOKEN', $hash);
+        $this->response->setHeader(csrf_header(), $hash);
 
         return $this->response->setStatusCode($statusCode)->setJSON($payload);
     }
 
     /**
      * Returns an HTTP 422 validation error envelope built from active validator errors.
-     *
      * @param string $fallbackLangKey Fallback localization key when validator errors are empty
-     *
      * @return ResponseInterface
      */
     protected function validationErrorJson(string $fallbackLangKey): ResponseInterface
@@ -95,10 +88,8 @@ final class ModuleMngController extends BaseController
 
     /**
      * Returns an HTTP 422 validation error as JSON or redirect flash depending on request type.
-     *
      * @param string $fallbackLangKey Fallback localization key when validator errors are empty
      * @param string $redirectPath    Target route path for SSR redirects
-     *
      * @return ResponseInterface
      */
     protected function respondValidationFailure(string $fallbackLangKey, string $redirectPath = '/modulemng'): ResponseInterface
@@ -106,7 +97,6 @@ final class ModuleMngController extends BaseController
         if ($this->wantsJsonResponse()) {
             return $this->validationErrorJson($fallbackLangKey);
         }
-
         $errors   = $this->validator->getErrors();
         $firstErr = (string) (reset($errors) ?: lang($fallbackLangKey));
 
@@ -115,9 +105,7 @@ final class ModuleMngController extends BaseController
 
     /**
      * Returns an explicit HTTP 403 RBAC refusal JSON payload (`error_code: FORBIDDEN`).
-     *
      * @param string|null $message Optional localized error message
-     *
      * @return ResponseInterface
      */
     protected function forbiddenJson(?string $message = null): ResponseInterface
@@ -131,9 +119,7 @@ final class ModuleMngController extends BaseController
 
     /**
      * Returns an RBAC permission refusal as JSON (`403 FORBIDDEN`) or SSR redirect flash.
-     *
      * @param string $redirectPath Target route path for SSR redirects
-     *
      * @return ResponseInterface
      */
     protected function respondPermissionDenied(string $redirectPath = '/dashboard'): ResponseInterface
@@ -145,16 +131,13 @@ final class ModuleMngController extends BaseController
 
     /**
      * Verifies an active Sudo Mode session or inline password before destructive mutations.
-     *
      * @param array<string, mixed> $input Extracted request payload
-     *
      * @return ResponseInterface|null HTTP 428 response when confirmation is required, null when verified
      */
     protected function verifySudoOrRespond(array $input): ?ResponseInterface
     {
         $rawPassword = $input['sudoPassword'] ?? null;
         $inlinePwd   = is_scalar($rawPassword) ? (string) $rawPassword : null;
-
         if (! SudoModeLibrary::ensureConfirmedOrVerify($inlinePwd)) {
             return $this->jsonResponse([
                 'success'      => false,
@@ -169,19 +152,24 @@ final class ModuleMngController extends BaseController
 
     /**
      * Returns the current CSRF token details (`GET /modulemng/csrf`).
-     *
      * @return ResponseInterface
      */
     public function csrf(): ResponseInterface
     {
+        $hash = csrf_hash();
+
         return $this->jsonResponse([
-            'status' => 'success', 'success' => true, 'tokenName' => csrf_token(), 'headerName' => 'X-CSRF-TOKEN', 'hash' => csrf_hash(),
+            'status'     => 'success',
+            'success'    => true,
+            'tokenName'  => csrf_token(),
+            'headerName' => csrf_header(),
+            'csrfToken'  => $hash,
+            'hash'       => $hash,
         ]);
     }
 
     /**
      * Renders the Module Management and dynamic module settings tabs screen (Dual-Engine).
-     *
      * @return ResponseInterface|string
      */
     public function index(): ResponseInterface|string
@@ -191,7 +179,6 @@ final class ModuleMngController extends BaseController
         if (! $flags['canAccess']) {
             return redirect()->to(site_url('/dashboard'))->with('error', lang('ModuleMng.no_access'));
         }
-
         $this->response->noCache();
         $payload  = ModuleViewPayloadLibrary::buildStatePayload($user, true);
         $pageData = array_merge($payload, [
@@ -205,7 +192,6 @@ final class ModuleMngController extends BaseController
 
     /**
      * Returns installed modules, settings tabs, and permitted audit logs as JSON.
-     *
      * @return ResponseInterface
      */
     public function apiGet(): ResponseInterface
@@ -221,7 +207,6 @@ final class ModuleMngController extends BaseController
 
     /**
      * Returns users directly assigned (`shield_auth_permissions_users`) to a specific RBAC permission.
-     *
      * @return ResponseInterface
      */
     public function permissionUsers(): ResponseInterface
@@ -231,8 +216,16 @@ final class ModuleMngController extends BaseController
             return $this->forbiddenJson();
         }
 
-        $permission = trim((string) ($this->request->getGet('permission') ?? ''));
-        $search     = trim((string) ($this->request->getGet('search') ?? ''));
+        $queryInput = ModuleMngValidation::normalizeInput([
+            'permission' => (string) ($this->request->getGet('permission') ?? ''),
+            'search'     => (string) ($this->request->getGet('search') ?? ''),
+        ]);
+        if (! $this->validateData($queryInput, ModuleMngValidation::permissionUsersRules())) {
+            return $this->validationErrorJson('ModuleMng.invalid_perm_or_user');
+        }
+
+        $permission = (string) $queryInput['permission'];
+        $search     = (string) $queryInput['search'];
         $page       = max(1, (int) ($this->request->getGet('page') ?? 1));
         $perPage    = min(max((int) ($this->request->getGet('perPage') ?? 10), 1), 10);
 
@@ -243,7 +236,6 @@ final class ModuleMngController extends BaseController
 
     /**
      * Revokes a direct permission (`shield_auth_permissions_users`) from a user (`POST /modulemng/revoke-permission-user`).
-     *
      * @return ResponseInterface
      */
     public function revokePermissionUser(): ResponseInterface
@@ -252,13 +244,11 @@ final class ModuleMngController extends BaseController
         if (! $flags['canAction']) {
             return $this->forbiddenJson();
         }
-
         $input          = $this->extractInputPayload();
         $validationData = [
             'permission' => trim((string) ($input['permission'] ?? '')),
             'userId'     => (string) ($input['userId'] ?? ''),
         ];
-
         if (! $this->validateData($validationData, ModuleMngValidation::revokePermissionUserRules())) {
             return $this->jsonResponse([
                 'success' => false,
@@ -266,11 +256,9 @@ final class ModuleMngController extends BaseController
                 'errors'  => $this->validator->getErrors(),
             ], 422);
         }
-
         $permission = $validationData['permission'];
         $userId     = (int) $validationData['userId'];
-
-        $res = ModuleManager::revokeDirectPermissionFromUser($permission, $userId);
+        $res        = ModuleManager::revokeDirectPermissionFromUser($permission, $userId);
         if (! empty($res['success'])) {
             $this->logModuleMngActivity('update', $userId, [
                 'name'       => lang('ModuleMng.log_perm_revoked', [$permission, $userId]),
@@ -281,8 +269,7 @@ final class ModuleMngController extends BaseController
 
             return $this->jsonResponse($res, 200);
         }
-
-        $status = str_contains((string) ($res['message'] ?? ''), lang('RoleMng.no_permission')) ? 403 : 422;
+        $status = ! empty($res['forbidden']) ? 403 : 422;
         if ($status === 403) {
             $res['error_code'] = 'FORBIDDEN';
         }
@@ -291,33 +278,48 @@ final class ModuleMngController extends BaseController
     }
 
     /**
-     * Performs the initial installation (`Install`) of an uninstalled module.
-     *
-     * @param string $moduleKey Target module identifier
-     *
+     * Executes a simple moduleKey-only lifecycle mutation (`install` or `update`).
+     * @param string   $moduleKey   Target module identifier
+     * @param callable $executor    Callback executing `ModuleManager::{install|update}Module`
+     * @param string   $action      Audit log action type
+     * @param string   $failLangKey Fallback error language key on validation failure
+     * @param string   $logLangKey  Audit title language key
      * @return ResponseInterface
      */
-    public function installModule(string $moduleKey): ResponseInterface
-    {
+    protected function executeSimpleLifecycleMutation(
+        string $moduleKey,
+        callable $executor,
+        string $action,
+        string $failLangKey,
+        string $logLangKey
+    ): ResponseInterface {
         $flags = ModuleViewPayloadLibrary::resolveActorFlags(auth()->user());
         if (! $flags['canAction']) {
             return $this->forbiddenJson();
         }
-
         if (! $this->validateData(['moduleKey' => trim($moduleKey)], ModuleMngValidation::toggleModuleRules())) {
-            return $this->validationErrorJson('ModuleMng.install_failed');
+            return $this->validationErrorJson($failLangKey);
         }
-
-        $res = ModuleManager::installModule($moduleKey);
+        $res = $executor($moduleKey);
         if (! empty($res['success'])) {
-            $this->logModuleMngActivity('install', 0, [
-                'name'      => lang('ModuleMng.log_module_installed', [$moduleKey]),
+            $this->logModuleMngActivity($action, 0, [
+                'name'      => lang($logLangKey, [$moduleKey]),
                 'moduleKey' => $moduleKey,
                 'message'   => $res['message'] ?? '',
             ]);
         }
 
         return $this->respondWithLifecyclePayload($res);
+    }
+
+    /**
+     * Performs the initial installation (`Install`) of an uninstalled module.
+     * @param string $moduleKey Target module identifier
+     * @return ResponseInterface
+     */
+    public function installModule(string $moduleKey): ResponseInterface
+    {
+        return $this->executeSimpleLifecycleMutation($moduleKey, static fn (string $k): array => ModuleManager::installModule($k), 'install', 'ModuleMng.install_failed', 'ModuleMng.log_module_installed');
     }
 
     /**
@@ -329,8 +331,7 @@ final class ModuleMngController extends BaseController
      */
     public function uninstallModule(string $moduleKey): ResponseInterface
     {
-        $user  = auth()->user();
-        $flags = ModuleViewPayloadLibrary::resolveActorFlags($user);
+        $flags = ModuleViewPayloadLibrary::resolveActorFlags(auth()->user());
         if (! $flags['canAction']) {
             return $this->forbiddenJson();
         }
@@ -346,7 +347,7 @@ final class ModuleMngController extends BaseController
             return $this->validationErrorJson('ModuleMng.uninstall_failed');
         }
 
-        $purgeData     = ! empty($purgeFlag) && ($purgeFlag === true || $purgeFlag === 'true' || $purgeFlag === 1 || $purgeFlag === '1');
+        $purgeData     = ModuleMngValidation::parseLooseBool($purgeFlag);
         $normalizedKey = strtolower(trim($moduleKey));
         if (($purgeData || in_array($normalizedKey, ['auditmng', 'taskqueuemng'], true)) && ! $flags['isSuperadmin']) {
             return $this->forbiddenJson();
@@ -379,25 +380,13 @@ final class ModuleMngController extends BaseController
      */
     public function updateModule(string $moduleKey): ResponseInterface
     {
-        $flags = ModuleViewPayloadLibrary::resolveActorFlags(auth()->user());
-        if (! $flags['canAction']) {
-            return $this->forbiddenJson();
-        }
-
-        if (! $this->validateData(['moduleKey' => trim($moduleKey)], ModuleMngValidation::toggleModuleRules())) {
-            return $this->validationErrorJson('ModuleMng.update_failed');
-        }
-
-        $res = ModuleManager::updateModule($moduleKey);
-        if (! empty($res['success'])) {
-            $this->logModuleMngActivity('update', 0, [
-                'name'      => lang('ModuleMng.log_module_updated', [$moduleKey]),
-                'moduleKey' => $moduleKey,
-                'message'   => $res['message'] ?? '',
-            ]);
-        }
-
-        return $this->respondWithLifecyclePayload($res);
+        return $this->executeSimpleLifecycleMutation(
+            $moduleKey,
+            static fn (string $k): array => ModuleManager::updateModule($k),
+            'update',
+            'ModuleMng.update_failed',
+            'ModuleMng.log_module_updated'
+        );
     }
 
     /**
@@ -415,16 +404,7 @@ final class ModuleMngController extends BaseController
         }
 
         $input          = $this->extractInputPayload();
-        $validationData = [
-            'moduleKey'         => trim($moduleKey),
-            'moduleTitle'       => trim((string) ($input['moduleTitle'] ?? '')),
-            'moduleDescription' => trim((string) ($input['moduleDescription'] ?? '')),
-            'moduleIcon'        => trim((string) ($input['moduleIcon'] ?? 'pi pi-box')),
-            'moduleColor'       => trim((string) ($input['moduleColor'] ?? 'brand')),
-            'moduleSiteTitle'   => trim((string) ($input['moduleSiteTitle'] ?? '')),
-            'moduleSiteSlogan'  => trim((string) ($input['moduleSiteSlogan'] ?? '')),
-            'expectedUpdatedAt' => trim((string) ($input['expectedUpdatedAt'] ?? '')),
-        ];
+        $validationData = ModuleMngValidation::buildUpdateInfoInput($moduleKey, $input);
 
         if (! $this->validateData($validationData, ModuleMngValidation::updateModuleInfoRules())) {
             return $this->validationErrorJson('ModuleMng.info_save_failed');
@@ -506,7 +486,7 @@ final class ModuleMngController extends BaseController
 
         $input      = $this->extractInputPayload();
         $rawEnabled = $input['enabled'] ?? null;
-        $enabled    = ! empty($rawEnabled) && ($rawEnabled === true || $rawEnabled === 'true' || $rawEnabled === 1 || $rawEnabled === '1');
+        $enabled    = ModuleMngValidation::parseLooseBool($rawEnabled);
         $valInput   = ['moduleKey' => trim($moduleKey)];
         if ($rawEnabled !== null) {
             $valInput['enabled'] = is_bool($rawEnabled) ? ($rawEnabled ? '1' : '0') : trim((string) $rawEnabled);
@@ -556,9 +536,7 @@ final class ModuleMngController extends BaseController
         $input   = $this->extractInputPayload();
         $feature = trim((string) ($input['feature'] ?? ''));
         $rawFlag = $input['active'] ?? $input['enabled'] ?? null;
-        $state   = $rawFlag !== null
-            ? (! empty($rawFlag) && ($rawFlag === true || $rawFlag === 'true' || $rawFlag === 1 || $rawFlag === '1'))
-            : null;
+        $state   = $rawFlag !== null ? ModuleMngValidation::parseLooseBool($rawFlag) : null;
 
         $valInput = ['moduleKey' => trim($moduleKey), 'feature' => $feature];
         if ($rawFlag !== null) {
@@ -613,9 +591,9 @@ final class ModuleMngController extends BaseController
         $res = ModuleManager::saveSettingsTab($tabKey, $input);
         if (! empty($res['success'])) {
             $this->logModuleMngActivity('update', 0, [
-                'name'   => lang('ModuleMng.log_module_tab', [$tabKey]),
-                'tabKey' => $tabKey,
-                'values' => $res['values'] ?? [],
+                'name'    => lang('ModuleMng.log_module_tab', [$tabKey]),
+                'tabKey'  => $tabKey,
+                'changes' => $res['changes'] ?? [],
             ]);
         }
 
@@ -627,7 +605,7 @@ final class ModuleMngController extends BaseController
     }
 
     /**
-     * Formats mutation results as refreshed JSON state (`200`, `409`, or `422`) or an SSR redirect flash.
+     * Formats mutation results as refreshed JSON state (`200`, `403`, `409`, or `422`) or an SSR redirect flash.
      *
      * @param array<string, mixed> $res          Operation result array from `ModuleManager`
      * @param array<string, mixed> $extra        Optional extra top-level keys
@@ -637,7 +615,8 @@ final class ModuleMngController extends BaseController
      */
     protected function respondWithLifecyclePayload(array $res, array $extra = [], ?string $redirectPath = null): ResponseInterface
     {
-        $isSuccess = ! empty($res['success']);
+        $isSuccess   = ! empty($res['success']);
+        $isForbidden = ! empty($res['forbidden']);
         if ($redirectPath !== null && ! $this->wantsJsonResponse()) {
             $flashType = $isSuccess ? 'message' : 'error';
 
@@ -645,14 +624,16 @@ final class ModuleMngController extends BaseController
         }
 
         $isConflict = ! empty($res['conflict']);
-        $statusCode = $isSuccess ? 200 : ($isConflict ? 409 : 422);
+        $statusCode = $isSuccess ? 200 : ($isForbidden ? 403 : ($isConflict ? 409 : 422));
 
         $payload = array_merge(
             ModuleViewPayloadLibrary::buildStatePayload(auth()->user(), false),
             $extra,
             ['success' => $isSuccess, 'message' => (string) ($res['message'] ?? '')]
         );
-        if ($isConflict) {
+        if ($isForbidden) {
+            $payload['error_code'] = 'FORBIDDEN';
+        } elseif ($isConflict) {
             $payload['error_code'] = 'STALE_DATA';
         }
 

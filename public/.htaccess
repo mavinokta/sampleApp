@@ -2,6 +2,9 @@ Options -Indexes
 
 <IfModule mod_rewrite.c>
 RewriteEngine On
+# Forward HTTP Authorization Bearer header under Apache + PHP-FPM / FastCGI setups
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 # Block direct web access to Vite manifest metadata and source maps
 RewriteRule (^|/)dist/\.vite(/|$) - [R=404,L]
 RewriteRule \.map$ - [R=404,L]
@@ -10,7 +13,7 @@ RewriteRule (^|/)uploads/.*\.(php\d?|phtml|phar|pl|py|cgi|sh|asp|aspx|jsp|svg|js
 # RewriteBase /
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
-RewriteRule ^(.*)$ index.php?/$1 [QSA,L] 
+RewriteRule ^(.*)$ index.php?/$1 [QSA,L]
 </IfModule>
 
 <IfModule mod_php7.c>

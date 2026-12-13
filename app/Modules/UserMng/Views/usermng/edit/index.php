@@ -114,13 +114,26 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
       endif;
   endforeach;
   ?>
+  <?php if (session()->getFlashdata('errors')): ?>
+   <div x-data="{ show: true }" x-show="show" class="alert-error flex-col items-start gap-1 text-xs">
+    <div class="w-full flex items-center justify-between font-semibold">
+     <div class="flex items-center gap-2"><i class="pi pi-exclamation-circle text-base"></i><span><?= esc(lang('App.status.error')) ?></span></div>
+     <button type="button" @click="show = false" class="text-muted hover:text-ld cursor-pointer" aria-label="<?= esc(lang('UserMng.camera.close'), 'attr') ?>"><i class="pi pi-times text-xs"></i></button>
+    </div>
+    <ul class="list-disc list-inside pl-6 space-y-0.5">
+     <?php foreach ((array) session()->getFlashdata('errors') as $errItem): ?>
+      <li><?= esc($errItem) ?></li>
+     <?php endforeach; ?>
+    </ul>
+   </div>
+  <?php endif; ?>
   <div x-show="ajaxSuccess" x-cloak class="alert-success justify-between text-xs font-medium">
    <div class="flex items-center gap-2"><i class="pi pi-check-circle text-lg"></i><span x-text="ajaxSuccess"></span></div>
-   <button type="button" @click="ajaxSuccess = ''" class="text-muted hover:text-ld cursor-pointer"><i class="pi pi-times text-xs"></i></button>
+   <button type="button" @click="ajaxSuccess = ''" class="text-muted hover:text-ld cursor-pointer" aria-label="<?= esc(lang('UserMng.camera.close'), 'attr') ?>"><i class="pi pi-times text-xs"></i></button>
   </div>
   <div x-show="ajaxError" x-cloak class="alert-error justify-between text-xs font-medium">
    <div class="flex items-center gap-2"><i class="pi pi-exclamation-triangle text-lg"></i><span x-text="ajaxError"></span></div>
-   <button type="button" @click="ajaxError = ''" class="text-muted hover:text-ld cursor-pointer"><i class="pi pi-times text-xs"></i></button>
+   <button type="button" @click="ajaxError = ''" class="text-muted hover:text-ld cursor-pointer" aria-label="<?= esc(lang('UserMng.camera.close'), 'attr') ?>"><i class="pi pi-times text-xs"></i></button>
   </div>
   <?php if ($isReadOnly): ?>
    <div class="alert-info text-xs font-medium"><i class="pi pi-eye text-base"></i><span><?= esc(lang('UserMng.readonly_notice')) ?></span></div>
@@ -151,8 +164,14 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
   <!-- User Profile Header Card -->
   <div class="card card-body flex flex-col md:flex-row items-center gap-6">
    <div class="relative w-24 h-24 rounded-full overflow-hidden border-4 border-ld bg-lightprimary flex items-center justify-center text-primary font-bold text-3xl shrink-0">
-    <img x-show="avatarPreviewUrl || <?= $pImg ? 'true' : 'false' ?>" :src="avatarPreviewUrl || '<?= esc($pImg ?? '', 'js') ?>'" alt="Avatar" class="w-full h-full object-cover" <?= $pImg ? '' : 'x-cloak' ?> />
-    <span x-show="!avatarPreviewUrl && <?= $pImg ? 'false' : 'true' ?>" <?= $pImg ? 'x-cloak' : '' ?>><?= esc($userInitials) ?></span>
+    <?php if ($pImg): ?>
+     <img :src="avatarPreviewUrl || '<?= esc($pImg, 'js') ?>'" alt="Avatar" class="w-full h-full object-cover" />
+    <?php else: ?>
+     <template x-if="avatarPreviewUrl">
+      <img :src="avatarPreviewUrl" alt="Avatar" class="w-full h-full object-cover" />
+     </template>
+     <span x-show="!avatarPreviewUrl"><?= esc($userInitials) ?></span>
+    <?php endif; ?>
    </div>
    <div class="space-y-1 text-center md:text-left grow">
     <h3 class="text-xl font-bold text-ld"><?= esc($fullName) ?></h3>
@@ -207,7 +226,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
   <div class="card card-body">
    <!-- 1. TAB: PROFILE INFORMATION -->
    <div x-show="activeTab === 'profile'">
-    <form action="<?= esc(site_url("usermng/updateprofile/{$uId}"), 'attr') ?>" method="post" enctype="multipart/form-data" @submit="profileSubmitting = true" class="space-y-6">
+    <form action="<?= esc(site_url("usermng/updateprofile/{$uId}"), 'attr') ?>" method="post" enctype="multipart/form-data" @submit="handleFormSubmit('profileSubmitting', $event)" class="space-y-6">
      <?= csrf_field() ?>
      <input type="hidden" name="id" value="<?= (int) ($profile->id ?? 0) ?>">
      <input type="hidden" name="user_id" value="<?= (int) $uId ?>">
@@ -217,7 +236,9 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
       <div class="surface-box space-y-4 text-center">
        <h4 class="text-xs font-bold text-ld uppercase tracking-wider"><?= esc(lang('UserMng.profile_image.title')) ?></h4>
        <div class="relative w-32 h-32 mx-auto rounded-md overflow-hidden border-2 border-ld bg-white dark:bg-dark flex items-center justify-center">
-        <img x-show="avatarPreviewUrl" x-cloak :src="avatarPreviewUrl" alt="Avatar" class="w-full h-full object-cover" />
+        <template x-if="avatarPreviewUrl">
+         <img :src="avatarPreviewUrl" alt="Avatar" class="w-full h-full object-cover" />
+        </template>
         <?php if ($pImg): ?>
          <img x-show="!avatarPreviewUrl" src="<?= esc($pImg, 'attr') ?>" alt="Avatar" class="w-full h-full object-cover" />
         <?php else: ?>
@@ -320,7 +341,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
             <span class="text-xs font-bold text-ld block"><?= esc(lang('UserMng.user_account_active')) ?></span>
             <span class="text-xs text-muted" x-text="isActive ? '<?= esc(lang('UserMng.user_can_login'), 'js') ?>' : '<?= esc(lang('UserMng.user_account_passive'), 'js') ?>'"></span>
            </div>
-           <button type="button" :class="isActive ? 'bg-primary' : 'bg-bodytext/40 dark:bg-darkgray'" class="toggle-track"><span :class="isActive ? 'ml-5' : 'ml-0'" class="toggle-thumb"></span></button>
+           <button type="button" role="switch" :aria-checked="isActive ? 'true' : 'false'" aria-label="<?= esc(lang('UserMng.user_account_active'), 'attr') ?>" :class="isActive ? 'bg-primary' : 'bg-bodytext/40 dark:bg-darkgray'" class="toggle-track"><span :class="isActive ? 'ml-5' : 'ml-0'" class="toggle-thumb"></span></button>
           </div>
          <?php endif; ?>
         </div>
@@ -348,7 +369,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
         $mTabValues = is_array($mTab['values'] ?? null) ? $mTab['values'] : [];
     ?>
      <div x-show="activeTab === '<?= esc($mTabKey, 'js') ?>'" x-cloak>
-      <form action="<?= esc(site_url("usermng/module-tab/{$uId}/{$mTabKey}"), 'attr') ?>" method="post" class="space-y-6">
+      <form action="<?= esc(site_url("usermng/module-tab/{$uId}/{$mTabKey}"), 'attr') ?>" method="post" @submit="handleFormSubmit('moduleTabSubmitting', $event)" class="space-y-6">
        <?= csrf_field() ?>
        <div class="surface-box page-header">
         <div class="flex items-center gap-3.5">
@@ -388,7 +409,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
        </div>
        <?php if (! $isReadOnly): ?>
         <div class="form-actions">
-         <button type="submit" class="btn text-xs font-bold"><i class="pi pi-check text-xs"></i><span><?= esc((string) ($mTab['title'] ?? '')) ?> <?= esc(lang('UserMng.save_tab_info_sfx')) ?></span></button>
+         <button type="submit" :disabled="moduleTabSubmitting" class="btn text-xs font-bold"><i :class="moduleTabSubmitting ? 'pi pi-spin pi-spinner' : 'pi pi-check'" class="text-xs"></i><span><?= esc((string) ($mTab['title'] ?? '')) ?> <?= esc(lang('UserMng.save_tab_info_sfx')) ?></span></button>
         </div>
        <?php endif; ?>
       </form>
@@ -398,7 +419,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
 
    <!-- 3. TAB: NOTES -->
    <div x-show="activeTab === 'notes'" x-cloak>
-    <form action="<?= esc(site_url("usermng/updatenotes/{$uId}"), 'attr') ?>" method="post" @submit="notesSubmitting = true" class="space-y-6">
+    <form action="<?= esc(site_url("usermng/updatenotes/{$uId}"), 'attr') ?>" method="post" @submit="handleFormSubmit('notesSubmitting', $event)" class="space-y-6">
      <?= csrf_field() ?>
      <input type="hidden" name="expectedUpdatedAt" value="<?= esc($pUpdatedAt, 'attr') ?>">
      <div class="alert-info text-xs"><i class="pi pi-info-circle text-base"></i><span><?= esc(lang('UserMng.admin_notes_hint')) ?></span></div>
@@ -422,6 +443,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
    <?php endif; ?>
   </div>
 
+  <?= $this->include('Modules\UserMng\Views\usermng\edit\helpers_script') ?>
   <?= $this->include('Modules\UserMng\Views\usermng\edit\script') ?>
  </div>
 <?php endif; ?>

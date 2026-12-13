@@ -13,6 +13,37 @@ namespace Modules\MenuMng\Validation;
 final class MenuMngValidation
 {
     /**
+     * Normalizes incoming MenuMng/MenuLangMng scalar fields (`trim`, `"null"`/`"undefined"` stripping).
+     *
+     * @param array<string, mixed> $input Raw JSON or POST input
+     *
+     * @return array<string, mixed>
+     */
+    public static function normalizeInput(array $input): array
+    {
+        $out = [];
+        foreach ($input as $key => $value) {
+            if (is_bool($value)) {
+                $out[$key] = $value ? '1' : '0';
+
+                continue;
+            }
+            if (! is_scalar($value) && $value !== null) {
+                $out[$key] = $value;
+
+                continue;
+            }
+            $str = trim((string) ($value ?? ''));
+            if (strtolower($str) === 'null' || strtolower($str) === 'undefined') {
+                $str = '';
+            }
+            $out[$key] = $str;
+        }
+
+        return $out;
+    }
+
+    /**
      * Returns validation rules for saving or updating a menu item or header (`POST /menumng/save` and `POST /menumng/update/(:num)`).
      *
      * @param bool              $requireRoutePath   Whether `route_path` is required (sub-links and direct headers)
@@ -79,9 +110,11 @@ final class MenuMngValidation
             ],
             'sort_order' => [
                 'label'  => lang('MenuMng.val_sort_order'),
-                'rules'  => ['permit_empty', 'integer'],
+                'rules'  => ['permit_empty', 'integer', 'greater_than_equal_to[1]', 'less_than_equal_to[9999]'],
                 'errors' => [
-                    'integer' => 'MenuMng.validation.sort_integer',
+                    'integer'               => 'MenuMng.validation.sort_integer',
+                    'greater_than_equal_to' => 'MenuMng.validation.sort_range',
+                    'less_than_equal_to'    => 'MenuMng.validation.sort_range',
                 ],
             ],
             'is_header' => [
@@ -119,10 +152,12 @@ final class MenuMngValidation
             ],
             'sort_order' => [
                 'label'  => lang('MenuMng.val_sort_order'),
-                'rules'  => ['required', 'integer'],
+                'rules'  => ['required', 'integer', 'greater_than_equal_to[1]', 'less_than_equal_to[9999]'],
                 'errors' => [
-                    'required' => 'MenuMng.validation.sort_required',
-                    'integer'  => 'MenuMng.validation.sort_integer',
+                    'required'              => 'MenuMng.validation.sort_required',
+                    'integer'               => 'MenuMng.validation.sort_integer',
+                    'greater_than_equal_to' => 'MenuMng.validation.sort_range',
+                    'less_than_equal_to'    => 'MenuMng.validation.sort_range',
                 ],
             ],
             'parent_id' => [
@@ -165,19 +200,21 @@ final class MenuMngValidation
         return [
             'code' => [
                 'label'  => lang('MenuMng.langmng_col_code'),
-                'rules'  => ['required', 'alpha_numeric', 'min_length[2]', 'max_length[10]'],
+                'rules'  => ['required', 'min_length[2]', 'max_length[5]', 'regex_match[/^[a-z]{2,5}$/]'],
                 'errors' => [
-                    'required'      => 'MenuMng.validation.code_required',
-                    'alpha_numeric' => 'MenuMng.validation.code_alpha_num',
-                    'min_length'    => 'MenuMng.validation.code_min',
-                    'max_length'    => 'MenuMng.validation.code_max',
+                    'required'    => 'MenuMng.validation.code_required',
+                    'min_length'  => 'MenuMng.validation.code_min',
+                    'max_length'  => 'MenuMng.validation.code_max',
+                    'regex_match' => 'MenuMng.validation.code_alpha_num',
                 ],
             ],
             'order' => [
                 'label'  => lang('MenuMng.langmng_col_order'),
-                'rules'  => ['permit_empty', 'integer'],
+                'rules'  => ['permit_empty', 'integer', 'greater_than_equal_to[1]', 'less_than_equal_to[9999]'],
                 'errors' => [
-                    'integer' => 'MenuMng.validation.sort_integer',
+                    'integer'               => 'MenuMng.validation.sort_integer',
+                    'greater_than_equal_to' => 'MenuMng.validation.sort_range',
+                    'less_than_equal_to'    => 'MenuMng.validation.sort_range',
                 ],
             ],
             'status' => [

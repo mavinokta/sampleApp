@@ -110,7 +110,21 @@ final class SettingsValidation
                     'in_list' => 'Settings.validation.invalid_choice',
                 ],
             ],
+            'supportedEngines.*' => [
+                'label'  => lang('Settings.engine_title'),
+                'rules'  => ['permit_empty', 'in_list[html,vue]'],
+                'errors' => [
+                    'in_list' => 'Settings.validation.invalid_choice',
+                ],
+            ],
             'defaultLanguage' => [
+                'label'  => lang('Settings.lang_title'),
+                'rules'  => ['permit_empty', "in_list[{$langList}]"],
+                'errors' => [
+                    'in_list' => 'Settings.validation.invalid_choice',
+                ],
+            ],
+            'supportedLanguages.*' => [
                 'label'  => lang('Settings.lang_title'),
                 'rules'  => ['permit_empty', "in_list[{$langList}]"],
                 'errors' => [

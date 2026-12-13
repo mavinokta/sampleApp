@@ -49,7 +49,7 @@ export const usermngMemoryCache = {
  * Hydrates initial list rows, role groups, KPI summary, and actor permissions from memory cache or SSR window bridge.
  *
  * @param {Function} t Translator helper
- * @returns {{ users: Array<Record<string, any>>, groups: Array<Record<string, any>>, summary: Record<string, number>, perms: Record<string, boolean> }}
+ * @returns {{ users: Array<Record<string, any>>, groups: Array<Record<string, any>>, summary: Record<string, number>, perms: Record<string, boolean>, flash: { success: string, error: string } }}
  */
 export function hydrateUserListStateFromWindow(t) {
   let initialUsers = []
@@ -96,7 +96,71 @@ export function hydrateUserListStateFromWindow(t) {
     window.vuePerms = null
   }
 
-  return { users: initialUsers, groups: initialGroups, summary: initialSummary, perms: initialPerms }
+  let initialFlash = { success: '', error: '' }
+  if (typeof window !== 'undefined' && window.vueFlash) {
+    initialFlash = {
+      success: String(window.vueFlash.success || ''),
+      error: String(window.vueFlash.error || '')
+    }
+    window.vueFlash = null
+  }
+
+  return { users: initialUsers, groups: initialGroups, summary: initialSummary, perms: initialPerms, flash: initialFlash }
+}
+
+/**
+ * Applies a fresh `/usermng/api/list` response to list reactive refs and updates memory cache.
+ *
+ * @param {Record<string, any>} data Parsed API JSON payload
+ * @param {Record<string, any>} refs List reactive refs (`users`, `groups`, `summary`, `canAction`, `canView`, `canRoles`, `canManageRoles`)
+ * @returns {void}
+ */
+export function applyUserListRevalidatePayload(data, refs) {
+  if (!data?.success) {
+    return
+  }
+  if (Array.isArray(data.users)) {
+    refs.users.value = data.users
+    usermngMemoryCache.users = data.users
+  }
+  if (Array.isArray(data.groups) && data.groups.length > 0) {
+    refs.groups.value = data.groups
+    usermngMemoryCache.groups = data.groups
+  }
+  if (data.summary) {
+    refs.summary.value = { ...data.summary }
+    usermngMemoryCache.summary = { ...data.summary }
+  }
+  if (data.canAction !== undefined || data.canView !== undefined || data.canRoles !== undefined || data.canManageRoles !== undefined) {
+    refs.canAction.value = data.canAction !== false
+    refs.canView.value = data.canView !== false
+    refs.canRoles.value = data.canRoles !== false
+    refs.canManageRoles.value = data.canManageRoles !== undefined
+      ? data.canManageRoles !== false
+      : refs.canRoles.value
+    usermngMemoryCache.perms = {
+      canAction: refs.canAction.value,
+      canView: refs.canView.value,
+      canRoles: refs.canRoles.value,
+      canManageRoles: refs.canManageRoles.value
+    }
+  }
+}
+
+/**
+ * Recomputes KPI summary counters from a list of user rows after local deletion.
+ *
+ * @param {Array<Record<string, any>>} rows Active user list rows
+ * @returns {{ total: number, active: number, inactive: number, direct_perms: number }}
+ */
+export function computeUserListSummaryFromRows(rows) {
+  const list = Array.isArray(rows) ? rows : []
+  return {
+    total: list.length,
+    active: list.filter((u) => Number(u.active) === 1).length,
+    inactive: list.filter((u) => Number(u.active) !== 1).length,
+    direct_perms: list.filter((u) => Number(u.direct_permission_count || 0) > 0).length
+  }
 }
 
 /**
@@ -289,6 +353,50 @@ export function applyUserMngModuleTabSaved(uid, refs, payload) {
     refs.auditHistory.value = payload.auditHistory
   }
   syncUserMngDetailMemoryCache(uid, refs)
+}
+
+/**
+ * Applies a saved profile API response to UserMngEdit refs and synchronizes cache.
+ *
+ * @param {number}              uid  Target Shield user ID
+ * @param {Record<string, any>} refs Edit page reactive refs bundle
+ * @param {Record<string, any>} data Profile save JSON payload
+ * @returns {void}
+ */
+export function applyUserMngProfileSaved(uid, refs, data) {
+  if (data.profile) {
+    refs.profile.value = { ...refs.profile.value, ...data.profile, country: data.profile.country || '' }
+    refs.expectedUpdatedAt.value = data.profile.updated_at || ''
+  }
+  if (data.user) {
+    refs.user.value = { ...refs.user.value, ...data.user }
+  }
+  if (Array.isArray(data.auditHistory)) {
+    refs.auditHistory.value = data.auditHistory
+  }
+  syncUserMngDetailMemoryCache(uid, refs)
+}
+
+/**
+ * Applies a 409 Conflict profile payload back to UserMngEdit refs.
+ *
+ * @param {number}              uid  Target Shield user ID
+ * @param {Record<string, any>} refs Edit page reactive refs bundle
+ * @param {unknown}             err  Thrown Axios error
+ * @returns {void}
+ */
+export function applyUserMngConflictRecovery(uid, refs, err) {
+  const resp = err?.response?.data
+  if (err?.response?.status !== 409) {
+    return
+  }
+  if (resp?.profile) {
+    refs.profile.value = { ...refs.profile.value, ...resp.profile }
+    refs.expectedUpdatedAt.value = resp.profile.updated_at || refs.expectedUpdatedAt.value
+    syncUserMngDetailMemoryCache(uid, refs)
+  } else if (resp?.updatedAt) {
+    refs.expectedUpdatedAt.value = resp.updatedAt
+  }
 }
 
 export default USERMNG_API

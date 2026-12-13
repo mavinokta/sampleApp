@@ -28,6 +28,8 @@
                         x-show="open"
                         role="dialog"
                         aria-modal="true"
+                        aria-labelledby="global-delete-modal-title"
+                        aria-describedby="global-delete-modal-desc"
                         x-transition:enter="transition ease-out duration-200"
                         x-transition:enter-start="opacity-0 scale-95"
                         x-transition:enter-end="opacity-100 scale-100"
@@ -44,8 +46,8 @@
                                 <i class="pi pi-exclamation-triangle text-xl"></i>
                             </div>
                             <div class="space-y-1">
-                                <h3 class="font-bold text-sm text-ld" x-text="title"></h3>
-                                <p class="text-xs text-muted leading-relaxed" x-text="message"></p>
+                                <h3 id="global-delete-modal-title" class="font-bold text-sm text-ld" x-text="title"></h3>
+                                <p id="global-delete-modal-desc" class="text-xs text-muted leading-relaxed" x-text="message"></p>
                             </div>
                         </div>
 
@@ -153,13 +155,15 @@
                  * @returns {void}
                  */
                 syncFormCsrfToken() {
-                    const meta = document.querySelector('meta[name="X-CSRF-TOKEN"]');
+                    const headerName = (window.__SITE_SETTINGS__ && window.__SITE_SETTINGS__.csrfHeaderName) || 'X-CSRF-TOKEN';
+                    const tokenName = (window.__SITE_SETTINGS__ && window.__SITE_SETTINGS__.csrfTokenName) || 'csrf_test_name';
+                    const meta = document.querySelector('meta[name="' + headerName + '"]') || document.querySelector('meta[name="X-CSRF-TOKEN"]');
                     const formEl = this.$refs.deletePostForm;
                     if (!meta || !formEl) {
                         return;
                     }
                     const latestToken = meta.getAttribute('content') || '';
-                    const hiddenInput = formEl.querySelector('input[type="hidden"]');
+                    const hiddenInput = formEl.querySelector('input[name="' + tokenName + '"]') || formEl.querySelector('input[type="hidden"]');
                     if (hiddenInput && latestToken) {
                         hiddenInput.value = latestToken;
                     }

@@ -12,6 +12,8 @@
  * @var string|null                   $siteTitle
  * @var string|null                   $siteSlogan
  * @var bool|null                     $isAdmin
+ * @var bool|null                     $canViewSystemStatus
+ * @var bool|null                     $engineLocked
  * @var array<string, bool>|null      $adminShortcuts
  * @var array<string, mixed>|null     $userSummary
  * @var array<string, mixed>|null     $stats
@@ -27,6 +29,7 @@ $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AM
 <script>
     window.vueModule = 'dashboard';
     window.vuePage = 'main';
+    window.vueComponent = 'DashboardView';
     window.vueData = <?= json_encode([
         'activeBrand'         => $activeBrand ?? 'default',
         'brandColor'          => $brandColor ?? 'brand',
@@ -34,6 +37,8 @@ $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AM
         'siteTitle'           => $siteTitle ?? lang('App.fallback_brand.title'),
         'siteSlogan'          => $siteSlogan ?? '',
         'isAdmin'             => $isAdmin ?? false,
+        'canViewSystemStatus' => $canViewSystemStatus ?? false,
+        'engineLocked'        => $engineLocked ?? false,
         'adminShortcuts'      => $adminShortcuts ?? [],
         'userSummary'         => $userSummary ?? [],
         'stats'               => $stats ?? [],

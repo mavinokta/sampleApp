@@ -7,6 +7,7 @@ namespace Modules\MenuMng\Controllers;
 use App\Controllers\BaseController;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
+use Modules\MenuMng\Libraries\MenuHierarchyService;
 use Modules\MenuMng\Libraries\MenuLocalizer;
 use Modules\MenuMng\Libraries\MenuRouteInspector;
 use Modules\MenuMng\Models\MenuModel;
@@ -55,14 +56,17 @@ final class MenuMngController extends BaseController
      */
     protected function jsonResponse(array $payload, int $statusCode = 200): ResponseInterface
     {
-        $payload['csrfName'] = csrf_token();
-        $payload['csrfHash'] = csrf_hash();
+        $hash                 = csrf_hash();
+        $payload['csrfName']  = csrf_token();
+        $payload['csrfHash']  = $hash;
+        $payload['csrfToken'] = $hash;
 
         if ($statusCode === 403 && ! isset($payload['error_code'])) {
             $payload['error_code'] = 'FORBIDDEN';
         }
 
         $this->response->noCache();
+        $this->response->setHeader(csrf_header(), $hash);
 
         return $this->response->setStatusCode($statusCode)->setJSON($payload);
     }
@@ -92,7 +96,7 @@ final class MenuMngController extends BaseController
             'status'     => 'success',
             'success'    => true,
             'tokenName'  => csrf_token(),
-            'headerName' => config('Security')->headerName,
+            'headerName' => csrf_header(),
             'hash'       => csrf_hash(),
         ]);
     }
@@ -107,72 +111,8 @@ final class MenuMngController extends BaseController
     protected function buildAdminMenuTree(bool $includeDetails = true): array
     {
         $this->menuModel ??= new MenuModel();
-        $allRows           = $this->menuModel->getOrderedMenuItems();
 
-        $rootEntries   = [];
-        $headers       = [];
-        $itemsByParent = [];
-
-        foreach ($allRows as $row) {
-            $row['title_lang'] = $this->menuModel->decodeTitleLang(
-                isset($row['title_lang']) ? (string) $row['title_lang'] : null,
-                (string) ($row['title'] ?? ''),
-                isset($row['route_path']) ? (string) $row['route_path'] : null
-            );
-            $parentId = isset($row['parent_id']) ? (int) $row['parent_id'] : 0;
-            if ($parentId <= 0) {
-                $rootEntries[] = $row;
-            } else {
-                $itemsByParent[$parentId][] = $row;
-            }
-        }
-
-        $menuTree = [];
-        foreach ($rootEntries as $root) {
-            $rId      = (int) $root['id'];
-            $children = $itemsByParent[$rId] ?? [];
-            $hdrMeta = $this->menuModel->resolveHeaderModuleMeta($root, $children);
-            $root    = array_merge($root, [
-                'id'               => $rId,
-                'sort_order'       => (int) $root['sort_order'],
-                'is_header'        => (int) $root['is_header'],
-                'is_active'        => (int) $root['is_active'],
-                'parent_id'        => $root['parent_id'] ? (int) $root['parent_id'] : null,
-                'updated_at'       => (string) ($root['updated_at'] ?? ''),
-                'icon'             => $hdrMeta['icon'],
-                'icon_color'       => $hdrMeta['iconColor'],
-                'default_color'    => $hdrMeta['defaultColor'],
-                'color'            => $hdrMeta['color'],
-                'module_available' => $this->menuModel->isRouteModuleAvailable($root['route_path'] ?? null),
-                'permission_name'  => $includeDetails ? ($root['permission_name'] ?? null) : null,
-            ]);
-
-            if ($root['is_header'] === 1) {
-                $headers[] = $root;
-            }
-
-            foreach ($children as &$c) {
-                $cCustom = MenuLocalizer::normalizeColorKey(isset($c['icon_color']) ? (string) $c['icon_color'] : null, '');
-                $c       = array_merge($c, [
-                    'id'               => (int) $c['id'],
-                    'sort_order'       => (int) $c['sort_order'],
-                    'is_header'        => (int) $c['is_header'],
-                    'is_active'        => (int) $c['is_active'],
-                    'parent_id'        => $c['parent_id'] ? (int) $c['parent_id'] : null,
-                    'updated_at'       => (string) ($c['updated_at'] ?? ''),
-                    'icon_color'       => $cCustom,
-                    'default_color'    => $hdrMeta['color'],
-                    'color'            => $cCustom !== '' ? $cCustom : $hdrMeta['color'],
-                    'module_available' => $this->menuModel->isRouteModuleAvailable($c['route_path'] ?? null),
-                    'permission_name'  => $includeDetails ? ($c['permission_name'] ?? null) : null,
-                ]);
-            }
-            unset($c);
-
-            $menuTree[] = ['header' => $root, 'items' => $children];
-        }
-
-        return ['menuTree' => $menuTree, 'headers' => $headers];
+        return MenuHierarchyService::buildAdminMenuTree($this->menuModel, $includeDetails);
     }
 
     /**
@@ -219,7 +159,7 @@ final class MenuMngController extends BaseController
     public function index(): ResponseInterface|string
     {
         if (! auth()->user()?->can('menu.access')) {
-            return redirect()->back()->with('error', lang('MenuMng.no_access'));
+            return redirect()->to(site_url('dashboard'))->with('error', lang('MenuMng.no_access'));
         }
 
         $this->response->noCache();
@@ -281,18 +221,7 @@ final class MenuMngController extends BaseController
      */
     private function buildFieldChanges(?array $oldRow, array $newRow): array
     {
-        $trackedFields = ['parent_id', 'title', 'route_path', 'icon', 'icon_color', 'permission_name', 'is_header', 'is_active'];
-        $changes       = [];
-
-        foreach ($trackedFields as $field) {
-            $newVal = $newRow[$field] ?? null;
-            $oldVal = $oldRow !== null ? ($oldRow[$field] ?? null) : null;
-            if ($oldRow === null || (string) ($oldVal ?? '') !== (string) ($newVal ?? '')) {
-                $changes[$field] = ['old' => $oldVal, 'new' => $newVal];
-            }
-        }
-
-        return $changes;
+        return MenuHierarchyService::buildFieldChanges($oldRow, $newRow);
     }
 
     /**
@@ -350,9 +279,10 @@ final class MenuMngController extends BaseController
         }
 
         $contentType = $this->request->getHeaderLine('Content-Type');
-        $payload     = str_contains($contentType, 'application/json')
+        $rawPayload  = str_contains($contentType, 'application/json')
             ? ($this->request->getJSON(true) ?? [])
             : ($this->request->getPost() ?: []);
+        $payload = MenuMngValidation::normalizeInput(is_array($rawPayload) ? $rawPayload : []);
 
         $id                = $routeId > 0 ? $routeId : (int) ($payload['id'] ?? 0);
         $expectedUpdatedAt = trim((string) ($payload['expected_updated_at'] ?? ''));
@@ -389,31 +319,11 @@ final class MenuMngController extends BaseController
             return $this->jsonError($firstErr, 422, ['errors' => $errors]);
         }
 
-        $rawTitleLang = $payload['title_lang'] ?? null;
-        $titleLangArr = [];
-        if (is_string($rawTitleLang) && trim($rawTitleLang) !== '') {
-            $parsed = json_decode($rawTitleLang, true);
-            if (is_array($parsed)) {
-                $titleLangArr = $parsed;
-            }
-        } elseif (is_array($rawTitleLang)) {
-            $titleLangArr = $rawTitleLang;
+        $langSanitized = MenuHierarchyService::sanitizeTitleLangMap($payload['title_lang'] ?? null);
+        if (! $langSanitized['ok']) {
+            return $this->jsonError(lang($langSanitized['errorKey']), 422);
         }
-
-        $cleanLangMap = [];
-        foreach ($titleLangArr as $lc => $lVal) {
-            if (! is_string($lc) || ! is_scalar($lVal)) {
-                continue;
-            }
-            $cleanVal = trim(strip_tags((string) $lVal));
-            if ($cleanVal === '') {
-                continue;
-            }
-            if (mb_strlen($cleanVal) > 255) {
-                return $this->jsonError(lang('MenuMng.validation.translation_max'), 422);
-            }
-            $cleanLangMap[strtolower(trim($lc))] = $cleanVal;
-        }
+        $cleanLangMap = $langSanitized['map'];
 
         $activeLocale = strtolower(trim((string) (service('language')->getLocale() ?: session()->get('lang') ?: 'tr'))) ?: 'tr';
         if (empty($cleanLangMap[$activeLocale])) {
@@ -441,29 +351,36 @@ final class MenuMngController extends BaseController
             'is_active'       => $isActive,
         ];
 
-        if ($id > 0) {
-            $existing = $this->menuModel->find($id);
-            if (! is_array($existing)) {
-                return $this->jsonError(lang('MenuMng.not_found'), 404);
-            }
-            if (! empty($existing['updated_at']) && ($expectedUpdatedAt === '' || $expectedUpdatedAt !== (string) $existing['updated_at'])) {
-                return $this->jsonError(lang('MenuMng.conflict_error'), 409);
-            }
-            if ((int) ($existing['is_header'] ?? 0) === 1 && $isHeader === 0 && $this->menuModel->countChildItems($id) > 0) {
-                return $this->jsonError(lang('MenuMng.cannot_demote_header_with_children'), 422);
+        try {
+            if ($id > 0) {
+                $existing = $this->menuModel->find($id);
+                if (! is_array($existing)) {
+                    return $this->jsonError(lang('MenuMng.not_found'), 404);
+                }
+                if (! empty($existing['updated_at']) && ($expectedUpdatedAt === '' || $expectedUpdatedAt !== (string) $existing['updated_at'])) {
+                    return $this->jsonError(lang('MenuMng.conflict_error'), 409);
+                }
+                if ((int) ($existing['is_header'] ?? 0) === 1 && $isHeader === 0 && $this->menuModel->countChildItems($id) > 0) {
+                    return $this->jsonError(lang('MenuMng.cannot_demote_header_with_children'), 422);
+                }
+
+                $this->menuModel->update($id, $data);
+                $msg = lang('MenuMng.updated_success');
+                $this->menuModel->logMenuMngActivity('update', $id, ['target' => $title, 'changes' => $this->buildFieldChanges($existing, $data)]);
+            } else {
+                $id  = (int) $this->menuModel->insert($data);
+                $msg = lang('MenuMng.created_success');
+                $this->menuModel->logMenuMngActivity('create', $id, ['target' => $title, 'changes' => $this->buildFieldChanges(null, $data)]);
             }
 
-            $this->menuModel->update($id, $data);
-            $msg = lang('MenuMng.updated_success');
-            $this->menuModel->logMenuMngActivity('update', $id, ['target' => $title, 'changes' => $this->buildFieldChanges($existing, $data)]);
-        } else {
-            $id  = (int) $this->menuModel->insert($data);
-            $msg = lang('MenuMng.created_success');
-            $this->menuModel->logMenuMngActivity('create', $id, ['target' => $title, 'changes' => $this->buildFieldChanges(null, $data)]);
+            $this->menuModel->renormalizeOrders();
+            MenuModel::clearCache();
+        } catch (\Throwable $e) {
+            log_message('error', '[MenuMngController::persistMenuItem] ' . $e->getMessage());
+
+            return $this->jsonError(lang('MenuMng.save_error'), 500);
         }
 
-        $this->menuModel->renormalizeOrders();
-        MenuModel::clearCache();
         $treeData = $this->buildAdminMenuTree(true);
 
         return $this->jsonResponse([
@@ -497,9 +414,16 @@ final class MenuMngController extends BaseController
 
         $oldStatus = (int) ($item['is_active'] ?? 0);
         $newStatus = $oldStatus === 0 ? 1 : 0;
-        $this->menuModel->update($id, ['is_active' => $newStatus]);
-        MenuModel::clearCache();
-        $fresh = $this->menuModel->find($id);
+
+        try {
+            $this->menuModel->update($id, ['is_active' => $newStatus]);
+            MenuModel::clearCache();
+            $fresh = $this->menuModel->find($id);
+        } catch (\Throwable $e) {
+            log_message('error', '[MenuMngController::active] ' . $e->getMessage());
+
+            return $this->jsonError(lang('MenuMng.save_error'), 500);
+        }
 
         $this->menuModel->logMenuMngActivity('status_change', $id, [
             'target'  => (string) ($item['title'] ?? lang('MenuMng.audit_item_fallback', [$id])),

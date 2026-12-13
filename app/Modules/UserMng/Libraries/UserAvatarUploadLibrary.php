@@ -114,7 +114,7 @@ final class UserAvatarUploadLibrary
                 'ok'        => false,
                 'status'    => 422,
                 'fileName'  => null,
-                'message'   => $storageErr,
+                'message'   => lang('UserMng.validation.image.invalid'),
                 'errors'    => [],
             ];
         }

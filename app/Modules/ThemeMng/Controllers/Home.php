@@ -13,6 +13,7 @@ use Modules\ModuleMng\Libraries\ModuleManager;
 use Modules\ModuleMng\Models\SystemActivityLogModel;
 use Modules\SettingsMng\Libraries\HostProfileLibrary;
 use Modules\ThemeMng\Libraries\LayoutViewData;
+use Modules\ThemeMng\Libraries\ThemeRedirectGuardLibrary;
 use Modules\UserMng\Models\UserModel;
 
 /**
@@ -167,8 +168,7 @@ final class Home extends BaseController
         if (
             $actor === null
             || (
-                ! $actor->inGroup('superadmin')
-                && ! $actor->can('theme.access')
+                ! $actor->can('theme.access')
                 && ! $actor->can('theme.view')
                 && ! $actor->can('modulemng.access')
                 && ! $actor->can('settings.access')
@@ -217,9 +217,13 @@ final class Home extends BaseController
 
             case 'maintenance':
             case 'bakim':
-                return view('Modules\SettingsMng\Views\maintenance', $previewData);
+                return view('Modules\SettingsMng\Views\maintenance', array_merge($previewData, [
+                    'authLayout' => config('Auth')->views['layout'] ?? '\CodeIgniter\Shield\Views\layout',
+                ]));
 
             default:
+                $this->response->setStatusCode(404);
+
                 return view('Modules\ThemeMng\Views\errors\html\error_404', $previewData);
         }
     }
@@ -231,15 +235,19 @@ final class Home extends BaseController
      */
     public function csrfRefresh(): ResponseInterface
     {
+        $hash       = csrf_hash();
+        $headerName = csrf_header();
+
         $this->response->noCache();
+        $this->response->setHeader($headerName, $hash);
 
         return $this->response->setJSON([
             'status'     => 'ok',
-            'csrfToken'  => csrf_token(),
-            'csrfHash'   => csrf_hash(),
-            'hash'       => csrf_hash(),
+            'csrfToken'  => $hash,
+            'csrfHash'   => $hash,
+            'hash'       => $hash,
             'tokenName'  => csrf_token(),
-            'headerName' => config('Security')->headerName,
+            'headerName' => $headerName,
         ]);
     }
 
@@ -323,7 +331,7 @@ final class Home extends BaseController
             'users'    => $isHostModAllowed('usermng') && $user !== null && $user->can('usermng.access'),
             'roles'    => $isHostModAllowed('rolemng') && $user !== null && $user->can('rolemng.access'),
             'modules'  => $isHostModAllowed('modulemng') && $user !== null && $user->can('modulemng.access'),
-            'menus'    => $isHostModAllowed('menumng') && $user !== null && $user->can('menumng.access'),
+            'menus'    => $isHostModAllowed('menumng') && $user !== null && $user->can('menu.access'),
             'settings' => $isHostModAllowed('settingsmng') && $user !== null && $user->can('settings.access'),
             'audit'    => ! empty($installedModules['auditmng']) && $isHostModAllowed('auditmng') && $user !== null && $user->can('auditmng.access'),
         ];
@@ -347,15 +355,35 @@ final class Home extends BaseController
             $recentLogs = (new SystemActivityLogModel())->getRecentDashboardLogs(5, lang('App.system_user'));
         }
 
-        $activeLang   = LayoutViewData::resolveActiveLanguage();
+        $activeLang          = LayoutViewData::resolveActiveLanguage();
+        $canViewSystemStatus = $isAdmin || (
+            $user !== null
+            && $canHostAdmin
+            && (
+                $user->can('settings.access')
+                || $user->can('settings.view')
+                || $user->can('theme.access')
+                || $user->can('theme.view')
+            )
+        );
+        $supportedEngines = array_values(array_unique(array_filter(
+            array_map(static fn ($e): string => strtolower(trim((string) $e)), (array) (setting('Site.supportedEngines') ?? ['html', 'vue'])),
+            static fn (string $e): bool => in_array($e, ['html', 'vue'], true)
+        )));
+        if ($supportedEngines === []) {
+            $supportedEngines = ['html'];
+        }
+        $engineLocked = ! (bool) (setting('Site.allowEngineSwitch') ?? true) || count($supportedEngines) <= 1;
+
         $systemStatus = [];
-        if ($isAdmin) {
+        if ($canViewSystemStatus) {
             $systemStatus = [
-                'engine'            => session()->get('frontend_engine') ?? (setting('Site.defaultEngine') ?? 'html'),
+                'engine'            => LayoutViewData::resolveActiveEngine(),
+                'engineLocked'      => $engineLocked,
                 'lang'              => $activeLang,
-                'theme'             => setting('Site.defaultTheme') ?? 'light',
+                'theme'             => (string) (setting('Site.defaultTheme') ?? 'light'),
                 'maintenanceMode'   => (bool) (setting('Site.maintenanceMode') ?? false),
-                'allowRegistration' => (bool) (setting('Site.allowRegistration') ?? true),
+                'allowRegistration' => (bool) (setting('Site.allowRegistration') ?? setting('Auth.allowRegistration') ?? true),
             ];
         }
 
@@ -369,6 +397,7 @@ final class Home extends BaseController
 
         $pageData = [
             'title'               => lang('App.home') . ' - ' . $siteTitle,
+            'frontendEngine'      => LayoutViewData::resolveActiveEngine(),
             'viewFolder'          => $viewFolder,
             'subViewFolder'       => $subViewFolder,
             'activeLang'          => $activeLang,
@@ -378,6 +407,8 @@ final class Home extends BaseController
             'siteTitle'           => $siteTitle,
             'siteSlogan'          => $siteSlogan,
             'isAdmin'             => $isAdmin,
+            'canViewSystemStatus' => $canViewSystemStatus,
+            'engineLocked'        => $engineLocked,
             'adminShortcuts'      => $adminShortcuts,
             'userSummary'         => $userSummary,
             'stats'               => $stats,
@@ -393,35 +424,6 @@ final class Home extends BaseController
     }
 
     /**
-     * Verifies that GET switcher requests are real same-origin/top-level navigations (not prefetch/CSRF subresources).
-     *
-     * @return bool
-     */
-    private function isSafeSwitcherRequest(): bool
-    {
-        if (strtoupper($this->request->getMethod()) === 'POST') {
-            return true;
-        }
-
-        $purpose = strtolower(trim($this->request->getHeaderLine('Purpose') . ' ' . $this->request->getHeaderLine('Sec-Purpose')));
-        if (str_contains($purpose, 'prefetch') || str_contains($purpose, 'prerender')) {
-            return false;
-        }
-
-        $fetchSite = strtolower(trim($this->request->getHeaderLine('Sec-Fetch-Site')));
-        if ($fetchSite !== '' && ! in_array($fetchSite, ['same-origin', 'same-site', 'none'], true)) {
-            return false;
-        }
-
-        $fetchDest = strtolower(trim($this->request->getHeaderLine('Sec-Fetch-Dest')));
-        if ($fetchDest !== '' && $fetchDest !== 'document') {
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
      * Switches the active frontend engine (`html` | `vue`) according to Central Site Settings policies.
      *
      * @param string $engine Target frontend engine (`'html'` or `'vue'`)
@@ -429,135 +431,37 @@ final class Home extends BaseController
      */
     public function switchEngine(string $engine = 'html'): ResponseInterface
     {
-        if (! $this->isSafeSwitcherRequest()) {
-            return redirect()->to($this->resolveSafePreviousUrl());
+        $this->response->noCache();
+        if (! ThemeRedirectGuardLibrary::isSafeSwitcherRequest($this->request)) {
+            return redirect()->to(ThemeRedirectGuardLibrary::resolveSafePreviousUrl($this->request))->noCache();
         }
 
+        $engine      = strtolower(trim($engine));
         $allowSwitch = (bool) (setting('Site.allowEngineSwitch') ?? true);
-        $supported   = (array) (setting('Site.supportedEngines') ?? ['html', 'vue']);
-        $default     = setting('Site.defaultEngine') ?? 'html';
+        $supported   = array_values(array_unique(array_filter(
+            array_map(static fn ($e): string => strtolower(trim((string) $e)), (array) (setting('Site.supportedEngines') ?? ['html', 'vue'])),
+            static fn (string $e): bool => in_array($e, ['html', 'vue'], true)
+        )));
+        $default = strtolower(trim((string) (setting('Site.defaultEngine') ?? 'html')));
+        if (! in_array($default, ['html', 'vue'], true)) {
+            $default = 'html';
+        }
+        if ($supported === []) {
+            $supported = [$default];
+        }
 
         if (! $allowSwitch) {
-            $engine = $default;
+            $engine = in_array($default, $supported, true) ? $default : $supported[0];
         } else {
-            $engine = in_array($engine, $supported, true) ? $engine : $default;
+            $fallback = in_array($default, $supported, true) ? $default : $supported[0];
+            $engine   = in_array($engine, $supported, true) ? $engine : $fallback;
         }
 
         if (function_exists('auth') && auth()->loggedIn()) {
             session()->set('frontend_engine', $engine);
         }
 
-        return redirect()->to($this->resolveSafePreviousUrl());
-    }
-
-    /**
-     * Resolves a validated same-origin previous URL, falling back to the application root.
-     *
-     * Prevents CWE-601 Open Redirect, credential/userinfo spoofing, auth/logout traps,
-     * and preserves client-side query parameters (such as `?tab=...`) from `Referer`.
-     *
-     * @return string Safe local redirect target URL
-     */
-    private function resolveSafePreviousUrl(): string
-    {
-        $fallback  = (function_exists('auth') && auth()->loggedIn()) ? site_url('/dashboard') : site_url('/');
-        $referer   = trim((string) $this->request->getHeaderLine('Referer'));
-        $prev      = $referer !== '' ? $referer : trim((string) previous_url());
-        if ($prev === '' || str_contains($prev, 'switch-')) {
-            return $fallback;
-        }
-
-        $targetParts = parse_url($prev);
-        $baseParts   = parse_url(site_url('/'));
-        if (! is_array($targetParts) || ! is_array($baseParts)) {
-            return $fallback;
-        }
-
-        if (isset($targetParts['user']) || isset($targetParts['pass'])) {
-            return $fallback;
-        }
-
-        $scheme = strtolower((string) ($targetParts['scheme'] ?? ''));
-        if (! in_array($scheme, ['http', 'https'], true)) {
-            return $fallback;
-        }
-
-        $targetHost = strtolower((string) ($targetParts['host'] ?? ''));
-        $baseHost   = strtolower((string) ($baseParts['host'] ?? ''));
-        if ($targetHost === '' || $baseHost === '' || $targetHost !== $baseHost) {
-            return $fallback;
-        }
-
-        $targetPort = (int) ($targetParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        $baseScheme = strtolower((string) ($baseParts['scheme'] ?? 'http'));
-        $basePort   = (int) ($baseParts['port'] ?? ($baseScheme === 'https' ? 443 : 80));
-        if ($targetPort !== $basePort) {
-            return $fallback;
-        }
-
-        $rawPath  = (string) ($targetParts['path'] ?? '/');
-        $basePath = rtrim((string) ($baseParts['path'] ?? ''), '/');
-        if ($basePath !== '') {
-            if ($rawPath === $basePath) {
-                $rawPath = '/';
-            } elseif (str_starts_with($rawPath, $basePath . '/')) {
-                $rawPath = substr($rawPath, strlen($basePath)) ?: '/';
-            } else {
-                return $fallback;
-            }
-        }
-
-        $decodedPath = $rawPath;
-        for ($pass = 0; $pass < 3; $pass++) {
-            $nextPath = rawurldecode($decodedPath);
-            if ($nextPath === $decodedPath) {
-                break;
-            }
-            $decodedPath = $nextPath;
-        }
-        if (preg_match('/[\x00-\x1f\x7f\\\\]/', $decodedPath)) {
-            return $fallback;
-        }
-
-        $segments = [];
-        foreach (explode('/', $decodedPath) as $part) {
-            if ($part === '' || $part === '.') {
-                continue;
-            }
-            if ($part === '..') {
-                return $fallback;
-            }
-            $segments[] = $part;
-        }
-        while ($segments !== [] && strtolower($segments[0]) === 'index.php') {
-            array_shift($segments);
-        }
-        $cleanRel = implode('/', $segments);
-
-        if ($cleanRel !== '') {
-            if (
-                preg_match('#^(?:switch-|login/verify-magic-link(?:/|$)|auth/a/(?:handle|verify)(?:/|$))#i', $cleanRel)
-                || preg_match('#(?:^|/)(?:logout|csp-report|save|update|store|delete|remove|restore|purge|active|bulk-delete|bulk-restore|revoke|mark-read|mark-all-read|csrf)(?:/|$)#i', $cleanRel)
-            ) {
-                return $fallback;
-            }
-
-            $isLoggedIn = function_exists('auth') && auth()->loggedIn();
-            if ($isLoggedIn && preg_match('#^(?:login|register|forgot-password|sifremi-unuttum|magic-link)(?:/|$)#i', $cleanRel)) {
-                return $fallback;
-            }
-
-            if (preg_match('#^auth/a/show(?:/|$)#i', $cleanRel)) {
-                $isPendingAction = function_exists('auth') && auth('session')->getAuthenticator()->isPending();
-                if (! $isPendingAction) {
-                    return $fallback;
-                }
-            }
-        }
-
-        $query = (string) ($targetParts['query'] ?? '');
-
-        return site_url($cleanRel) . ($query !== '' ? '?' . $query : '');
+        return redirect()->to(ThemeRedirectGuardLibrary::resolveSafePreviousUrl($this->request))->noCache();
     }
 
     /**
@@ -568,8 +472,9 @@ final class Home extends BaseController
      */
     public function switchLanguage(string $lang = 'tr'): ResponseInterface
     {
-        if (! $this->isSafeSwitcherRequest()) {
-            return redirect()->to($this->resolveSafePreviousUrl());
+        $this->response->noCache();
+        if (! ThemeRedirectGuardLibrary::isSafeSwitcherRequest($this->request)) {
+            return redirect()->to(ThemeRedirectGuardLibrary::resolveSafePreviousUrl($this->request))->noCache();
         }
 
         $lang        = strtolower(trim($lang));
@@ -600,14 +505,18 @@ final class Home extends BaseController
         $this->request->setValidLocales($validLocales)->setLocale($lang);
         service('language')->setLocale($lang);
         $this->response->setCookie([
-            'name'   => 'language',
-            'value'  => $lang,
-            'expire' => 86400 * 365,
-            'path'   => '',
+            'name'     => 'language',
+            'value'    => $lang,
+            'expire'   => 86400 * 365,
+            'path'     => config('Cookie')->path ?: '/',
+            'httponly' => true,
+            'samesite' => 'Lax',
+            'secure'   => $this->request->isSecure(),
         ]);
 
         return redirect()
-            ->to($this->resolveSafePreviousUrl())
+            ->to(ThemeRedirectGuardLibrary::resolveSafePreviousUrl($this->request))
+            ->noCache()
             ->withCookies();
     }
 }

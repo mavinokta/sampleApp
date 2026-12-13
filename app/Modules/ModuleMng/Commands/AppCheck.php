@@ -347,7 +347,8 @@ final class AppCheck extends BaseCommand
     }
 
     /**
-     * Check active OWASP security filters (`csrf`, `invalidchars`, `secureheaders`, `throttle`, `host_scope`, `ip_guard`, `csp_guard`).
+     * Check active OWASP security filters (`csrf`, `legal_register_guard`, `invalidchars`, `secureheaders`,
+     * `throttle`, `host_scope`, `ip_guard`, `csp_guard`), exception trace masking, and Shield PAT TTL.
      *
      * @return array{check: string, status: string, detail: string}
      */
@@ -360,6 +361,10 @@ final class AppCheck extends BaseCommand
 
         if (! isset($filters->aliases['csrf'])) {
             $missing[] = 'csrf';
+        }
+        $regPaths = (array) ($filters->filters['legal_register_guard']['before'] ?? []);
+        if (! isset($filters->aliases['legal_register_guard']) || ! in_array('register', $regPaths, true) || ! in_array('register/*', $regPaths, true)) {
+            $missing[] = 'legal_register_guard';
         }
         if (! in_array('ip_guard', $before, true)) {
             $missing[] = 'ip_guard';
@@ -379,13 +384,19 @@ final class AppCheck extends BaseCommand
         if (! in_array('throttle', (array) ($filters->methods['POST'] ?? []), true)) {
             $missing[] = 'throttle';
         }
+        if ((array) (config('Exceptions')->sensitiveDataInTrace ?? []) === []) {
+            $missing[] = 'Exceptions::$sensitiveDataInTrace';
+        }
+        if ((int) (config('AuthToken')->unusedTokenLifetime ?? (YEAR + 1)) > (30 * DAY)) {
+            $missing[] = 'AuthToken::$unusedTokenLifetime<=30d';
+        }
 
         return [
             'check'  => '10. OWASP Security Filters',
             'status' => $missing === [] ? 'PASS' : 'WARN',
             'detail' => $missing === []
-                ? 'csrf, invalidchars, secureheaders, throttle, host_scope, ip_guard, csp_guard active'
-                : 'Inactive filters: ' . implode(', ', $missing),
+                ? 'csrf, legal_register_guard, invalidchars, secureheaders, throttle, host_scope, ip_guard, csp_guard, traceMask, 30d PAT active'
+                : 'Missing hardening: ' . implode(', ', $missing),
         ];
     }
 
@@ -405,8 +416,29 @@ final class AppCheck extends BaseCommand
                 $executedMap[(string) ($entry->version ?? '')] = true;
             }
 
-            $pending = 0;
+            $activeNamespaces = [
+                'App'                  => true,
+                'CodeIgniter\\Settings' => true,
+                'CodeIgniter\\Shield'   => true,
+            ];
+            $pending          = 0;
+            $scopedCount      = 0;
+
             foreach ($discovered as $migration) {
+                $ns      = trim((string) ($migration->namespace ?? ''));
+                $inScope = isset($activeNamespaces[$ns]);
+
+                if (! $inScope && str_starts_with($ns, 'Modules\\')) {
+                    $parts   = explode('\\', $ns);
+                    $folder  = (string) ($parts[1] ?? '');
+                    $inScope = $folder !== '' && ModuleManager::isModuleFolderEnabled($folder);
+                }
+
+                if (! $inScope) {
+                    continue;
+                }
+
+                $scopedCount++;
                 if (! isset($executedMap[(string) ($migration->version ?? '')])) {
                     $pending++;
                 }
@@ -416,7 +448,7 @@ final class AppCheck extends BaseCommand
                 'check'  => '11. Database Migrations',
                 'status' => $pending === 0 ? 'PASS' : 'WARN',
                 'detail' => $pending === 0
-                    ? count($discovered) . ' discovered migrations up to date (0 pending)'
+                    ? $scopedCount . ' active discovered migrations up to date (0 pending)'
                     : $pending . ' pending migration(s) — run: php spark migrate --all',
             ];
         } catch (\Throwable $e) {

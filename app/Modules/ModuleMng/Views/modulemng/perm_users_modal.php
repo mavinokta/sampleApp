@@ -5,11 +5,13 @@
  * Included By: `Modules\ModuleMng\Views\modulemng\edit\index`
  *
  * @var \CodeIgniter\View\View $this
+ * @var bool|null              $canAccessUserMng
  */
+$canAccessUserMng = ! empty($canAccessUserMng);
 ?>
 <!-- DIRECT PERMISSION USERS MODAL (3-CHAR SEARCH + MAX 10 USERS PAGINATION + USER GROUPS) -->
 <template x-teleport="body">
- <div x-show="permUsersModal.open" x-cloak @keydown.escape.window="permUsersModal.open = false" class="modal-backdrop">
+ <div x-show="permUsersModal.open" x-cloak @keydown.escape.window="permUsersModal.open = false" class="modal-backdrop" role="dialog" aria-modal="true">
   <div @click.outside="permUsersModal.open = false" class="modal-card w-full max-w-2xl overflow-hidden flex flex-col max-h-[85vh]">
    <div class="p-5 border-b border-ld flex items-start justify-between gap-4 bg-lightgray/60 dark:bg-darkgray/40">
     <div class="flex items-start gap-3 min-w-0">
@@ -23,14 +25,14 @@
       <p class="text-xs text-muted mt-1" x-text="permUsersModal.description"></p>
      </div>
     </div>
-    <button type="button" @click="permUsersModal.open = false" class="w-8 h-8 rounded-md border border-ld bg-white dark:bg-dark text-muted hover:text-ld flex items-center justify-center transition cursor-pointer shrink-0"><i class="pi pi-times text-xs"></i></button>
+    <button type="button" @click="permUsersModal.open = false" aria-label="<?= esc(lang('ModuleMng.close_btn'), 'attr') ?>" class="w-8 h-8 rounded-md border border-ld bg-white dark:bg-dark text-muted hover:text-ld flex items-center justify-center transition cursor-pointer shrink-0"><i class="pi pi-times text-xs"></i></button>
    </div>
    <div class="px-5 py-3.5 border-b border-ld space-y-1.5">
     <div class="flex items-center gap-2.5 w-full rounded-md border border-ld bg-lightgray/70 dark:bg-darkgray/60 px-3.5 py-2 focus-within:border-primary focus-within:bg-white dark:focus-within:bg-dark transition">
      <i class="pi pi-search text-xs text-muted shrink-0"></i>
-     <input type="text" x-model="permUsersModal.search" @input.debounce.300ms="onPermUsersSearchInput()" placeholder="<?= esc(lang('ModuleMng.perm_users_search_ph'), 'attr') ?>" class="w-full bg-transparent border-0 p-0 text-xs text-ld placeholder:text-muted focus:outline-hidden focus:ring-0" />
+     <input type="text" x-model="permUsersModal.search" maxlength="120" @input.debounce.300ms="onPermUsersSearchInput()" placeholder="<?= esc(lang('ModuleMng.perm_users_search_ph'), 'attr') ?>" class="w-full bg-transparent border-0 p-0 text-xs text-ld placeholder:text-muted focus:outline-hidden focus:ring-0" />
      <template x-if="permUsersModal.search.length > 0">
-      <button type="button" @click="permUsersModal.search = ''; fetchPermUsers(1)" class="text-muted hover:text-ld cursor-pointer shrink-0"><i class="pi pi-times-circle text-xs"></i></button>
+      <button type="button" @click="permUsersModal.search = ''; fetchPermUsers(1)" aria-label="<?= esc(lang('ModuleMng.close_btn'), 'attr') ?>" class="text-muted hover:text-ld cursor-pointer shrink-0"><i class="pi pi-times-circle text-xs"></i></button>
      </template>
     </div>
     <div class="flex items-center justify-between text-xs text-muted px-0.5">
@@ -72,8 +74,10 @@
    <div class="px-5 py-3.5 border-t border-ld bg-lightgray/60 dark:bg-darkgray/40 page-header">
     <div class="flex items-center gap-3 text-xs text-muted">
      <span x-text="'<?= esc(lang('ModuleMng.page_label'), 'js') ?> ' + permUsersModal.page + ' / ' + permUsersModal.totalPages"></span>
-     <span>•</span>
-     <a href="<?= esc(site_url('/usermng'), 'attr') ?>" class="font-semibold text-primary hover:underline"><?= esc(lang('ModuleMng.all_users_link')) ?> →</a>
+     <?php if ($canAccessUserMng): ?>
+      <span>•</span>
+      <a href="<?= esc(site_url('/usermng'), 'attr') ?>" class="font-semibold text-primary hover:underline"><?= esc(lang('ModuleMng.all_users_link')) ?> →</a>
+     <?php endif; ?>
     </div>
     <div class="flex items-center gap-2">
      <template x-if="permUsersModal.totalPages > 1">

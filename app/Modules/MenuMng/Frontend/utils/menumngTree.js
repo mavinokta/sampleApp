@@ -26,30 +26,23 @@ export function resolveInitialMenuState(initData, cached) {
     ? init.canViewDetails
     : Boolean(mem.canViewDetails || canAction)
 
+  let resolvedLanguages = defaultLanguages
+  if (Array.isArray(init.languages) && init.languages.length) {
+    resolvedLanguages = init.languages
+  } else if (Array.isArray(mem.languages) && mem.languages.length) {
+    resolvedLanguages = mem.languages
+  }
+
   return {
     canAction,
     canViewDetails,
-    menuTree: Array.isArray(init.menuTree) && init.menuTree.length
-      ? init.menuTree
-      : (Array.isArray(mem.menuTree) ? mem.menuTree : []),
-    headers: Array.isArray(init.headers) && init.headers.length
-      ? init.headers
-      : (Array.isArray(mem.headers) ? mem.headers : []),
-    languages: Array.isArray(init.languages) && init.languages.length
-      ? init.languages
-      : (Array.isArray(mem.languages) && mem.languages.length ? mem.languages : defaultLanguages),
-    allPermissions: Array.isArray(init.allPermissions)
-      ? init.allPermissions
-      : (Array.isArray(mem.allPermissions) ? mem.allPermissions : []),
-    availableIcons: Array.isArray(init.availableIcons) && init.availableIcons.length
-      ? init.availableIcons
-      : (Array.isArray(mem.availableIcons) ? mem.availableIcons : []),
-    controllerRoutesMap: init.controllerRoutesMap && typeof init.controllerRoutesMap === 'object'
-      ? init.controllerRoutesMap
-      : (mem.controllerRoutesMap || {}),
-    auditLogs: Array.isArray(init.auditLogs)
-      ? init.auditLogs
-      : (Array.isArray(mem.auditLogs) ? mem.auditLogs : [])
+    menuTree: Array.isArray(init.menuTree) && init.menuTree.length ? init.menuTree : (mem.menuTree || []),
+    headers: Array.isArray(init.headers) && init.headers.length ? init.headers : (mem.headers || []),
+    languages: resolvedLanguages,
+    allPermissions: Array.isArray(init.allPermissions) ? init.allPermissions : (mem.allPermissions || []),
+    availableIcons: Array.isArray(init.availableIcons) && init.availableIcons.length ? init.availableIcons : (mem.availableIcons || []),
+    controllerRoutesMap: init.controllerRoutesMap && typeof init.controllerRoutesMap === 'object' ? init.controllerRoutesMap : (mem.controllerRoutesMap || {}),
+    auditLogs: Array.isArray(init.auditLogs) ? init.auditLogs : (mem.auditLogs || [])
   }
 }
 
@@ -386,6 +379,83 @@ export function createTreeDragHandlers(ctx) {
     resetDragState()
   }
   return { resetDragState, onHeaderDragStart, onHeaderDragOver, onHeaderDrop, onItemDragStart, onItemDragOver, onItemDrop, onSubitemAreaDrop }
+}
+
+/**
+ * Resolves initial `MenuLangMngList` language rows cleanly from SSR, cache, or default fallback.
+ *
+ * @param {Record<string, any>}        initData SSR hydration payload
+ * @param {Record<string, any>}        cached   Memory cache payload
+ * @param {Array<Record<string, any>>} fallback Fallback language descriptors
+ * @param {Function}                   normalizer Row normalizer function
+ *
+ * @returns {Array<Record<string, any>>} Normalized initial language rows
+ */
+export function resolveInitialLangRows(initData, cached, fallback, normalizer) {
+  if (Array.isArray(initData?.allLanguages) && initData.allLanguages.length) {
+    return normalizer(initData.allLanguages)
+  }
+  if (Array.isArray(cached?.allLanguages) && cached.allLanguages.length) {
+    return normalizer(cached.allLanguages)
+  }
+  return fallback
+}
+
+/**
+ * Collects all menu headers and child items across the full `menuTree` for bulk translation saving.
+ *
+ * @param {Array<Record<string, any>>} menuTree Grouped menu tree
+ *
+ * @returns {Array<{ id: number, title: string, title_lang: Record<string, string>, is_active: number }>} Flattened payload items
+ */
+export function collectAllLangMenuItems(menuTree) {
+  const flat = []
+  ;(menuTree || []).forEach((g) => {
+    if (!g?.header) {
+      return
+    }
+    const pushNode = (node) => {
+      flat.push({
+        id: node.id,
+        title: (node.title_lang && node.title_lang.tr) || node.title || '',
+        title_lang: node.title_lang || {},
+        is_active: Number(node.is_active ? 1 : 0)
+      })
+    }
+    pushNode(g.header)
+    ;(g.items || []).forEach((sub) => pushNode(sub))
+  })
+  return flat
+}
+
+/**
+ * Checks whether switching between `languageOptions` and translation groups would hide unsaved edits.
+ *
+ * @param {string}                     savedSnapshotStr Serialized baseline snapshot JSON
+ * @param {Array<Record<string, any>>} menuTree         Current reactive menuTree
+ * @param {Array<Record<string, any>>} allLanguages     Current reactive allLanguages
+ * @param {string}                     currentKey       Current group key
+ * @param {string}                     nextKey          Destination group key
+ *
+ * @returns {boolean} True when switching across incompatible editing modes while dirty
+ */
+export function isOppositeLangModeDirty(savedSnapshotStr, menuTree, allLanguages, currentKey, nextKey) {
+  if (currentKey === nextKey || (!currentKey && !nextKey)) {
+    return false
+  }
+  const switchingAcrossModes = currentKey === 'languageOptions' || nextKey === 'languageOptions'
+  if (!switchingAcrossModes) {
+    return false
+  }
+  try {
+    const saved = JSON.parse(savedSnapshotStr || '{}')
+    if (currentKey === 'languageOptions') {
+      return JSON.stringify(allLanguages || []) !== JSON.stringify(saved.allLanguages || [])
+    }
+    return JSON.stringify(menuTree || []) !== JSON.stringify(saved.menuTree || [])
+  } catch {
+    return false
+  }
 }
 
 

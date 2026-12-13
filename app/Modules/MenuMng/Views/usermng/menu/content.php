@@ -28,6 +28,10 @@ $menumngPayload = [
     'auditLogs'           => $auditLogs ?? [],
     'csrfName'            => csrf_token(),
     'csrfHash'            => csrf_hash(),
+    'flash'               => [
+        'error'   => (string) (session()->getFlashdata('error') ?? ''),
+        'success' => (string) (session()->getFlashdata('success') ?? ''),
+    ],
 ];
 $encodedPayload = json_encode($menumngPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
 ?>

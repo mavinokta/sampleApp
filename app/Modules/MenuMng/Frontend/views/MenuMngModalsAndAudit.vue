@@ -17,7 +17,8 @@ const props = defineProps({
   activeIcon: { type: String, default: '' },
   normalizedIcons: { type: Array, default: () => [] },
   unsavedModalOpen: { type: Boolean, default: false },
-  unsavedDetail: { type: String, default: '' }
+  unsavedDetail: { type: String, default: '' },
+  deleteModalOpen: { type: Boolean, default: false }
 })
 
 const emit = defineEmits([
@@ -89,7 +90,7 @@ const formatAuditActionLabel = (action) => {
  * @returns {void}
  */
 const handleEscapeKey = (event) => {
-  if (event.key !== 'Escape') {
+  if (event.key !== 'Escape' || props.deleteModalOpen) {
     return
   }
   if (props.unsavedModalOpen) {
@@ -185,6 +186,9 @@ onUnmounted(() => {
   <Teleport to="body">
     <div
       v-if="iconModalOpen"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="t('MenuMng.icon_modal_title')"
       @click.self="emit('update:iconModalOpen', false)"
       class="modal-backdrop"
     >
@@ -207,11 +211,13 @@ onUnmounted(() => {
         </div>
 
         <!-- Level-2 Category Navigation -->
-        <nav class="sub-tab-bar overflow-x-auto">
+        <nav role="tablist" class="sub-tab-bar overflow-x-auto">
           <button
             v-for="cat in ICON_CATEGORIES"
             :key="cat.key"
             type="button"
+            role="tab"
+            :aria-selected="selectedIconCategory === cat.key"
             @click="selectedIconCategory = cat.key"
             :class="['sub-tab-item shrink-0', { 'sub-tab-item-active': selectedIconCategory === cat.key }]"
           >
@@ -281,6 +287,9 @@ onUnmounted(() => {
   <Teleport to="body">
     <div
       v-if="unsavedModalOpen"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="t('MenuMng.unsaved_changes_title')"
       @click.self="emit('cancel-discard')"
       class="modal-backdrop"
     >

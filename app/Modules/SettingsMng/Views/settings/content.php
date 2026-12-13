@@ -12,6 +12,7 @@
  * @var list<array<string, mixed>>    $landingOptions
  * @var list<array<string, string>>   $availableLanguages
  * @var array<string, int|string>     $securityPolicy
+ * @var string|null                   $securityPolicyHash
  * @var array<string, mixed>          $coreSecuritySummary
  * @var array<string, mixed>|null     $tgConfig
  * @var list<array<string, mixed>>|null $tgEventGroups
@@ -45,6 +46,7 @@ $csrfPayload = [
         'landingOptions'      => $landingOptions ?? [],
         'availableLanguages'  => $availableLanguages ?? [],
         'securityPolicy'      => $securityPolicy ?? [],
+        'securityPolicyHash'  => $securityPolicyHash ?? '',
         'coreSecuritySummary' => $coreSecuritySummary ?? [],
         'tgConfig'            => $tgConfig ?? [],
         'tgEventGroups'       => $tgEventGroups ?? [],

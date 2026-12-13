@@ -30,11 +30,13 @@ export const PRESET_ICONS = [
 
 export const PRESET_COLORS = [
   { val: 'brand', labelKey: 'ModuleMng.color_brand', dot: 'bg-primary' },
+  { val: 'sky', labelKey: 'ModuleMng.color_sky', dot: 'bg-info' },
   { val: 'emerald', labelKey: 'ModuleMng.color_emerald', dot: 'bg-success' },
   { val: 'teal', labelKey: 'ModuleMng.color_teal', dot: 'theme-swatch-cyan' },
   { val: 'cyan', labelKey: 'ModuleMng.color_cyan', dot: 'bg-info' },
   { val: 'indigo', labelKey: 'ModuleMng.color_indigo', dot: 'bg-secondary' },
   { val: 'violet', labelKey: 'ModuleMng.color_violet', dot: 'theme-swatch-purple' },
+  { val: 'purple', labelKey: 'ModuleMng.color_purple', dot: 'theme-swatch-purple' },
   { val: 'amber', labelKey: 'ModuleMng.color_amber', dot: 'bg-warning' },
   { val: 'rose', labelKey: 'ModuleMng.color_rose', dot: 'bg-error' }
 ]
@@ -57,7 +59,7 @@ export const ADDTAB_CARDS = [
   { feature: 'landing', capKey: 'hasLanding', activeKey: 'landingActive', titlesKey: '', firstKey: '', icon: 'pi pi-desktop', iconBoxCls: 'bg-lightsuccess dark:bg-darksuccess text-successemphasis dark:text-success border-success/30', titleKey: 'ModuleMng.col_landing', descKey: 'ModuleMng.ui_landing_desc', targetKey: '', baseHref: '', tabHrefPfx: '', goKey: '' },
   { feature: 'dashboard', capKey: 'hasDashboardTab', activeKey: 'dashboardActive', titlesKey: 'dashboardTabTitles', firstKey: 'dashboardTabFirst', icon: 'pi pi-th-large', iconBoxCls: 'bg-lightprimary text-primary border-primary/20', titleKey: 'ModuleMng.col_dashboard_tab', descKey: 'ModuleMng.ui_dashboard_desc', targetKey: 'ModuleMng.target_dashboard', baseHref: '/dashboard', tabHrefPfx: '/dashboard?tab=', goKey: 'ModuleMng.go_to_dashboard' },
   { feature: 'profile', capKey: 'hasProfileTab', activeKey: 'profileActive', titlesKey: 'profileTabTitles', firstKey: 'profileTabFirst', icon: 'pi pi-id-card', iconBoxCls: 'bg-lightsecondary text-secondary border-secondary/30', titleKey: 'ModuleMng.col_profile_tab', descKey: 'ModuleMng.ui_profile_desc', targetKey: 'ModuleMng.target_profile', baseHref: '/profile', tabHrefPfx: '/profile?tab=', goKey: 'ModuleMng.go_to_profile' },
-  { feature: 'usermng', capKey: 'hasUsermngTab', activeKey: 'usermngActive', titlesKey: 'usermngTabTitles', firstKey: 'usermngTabFirst', icon: 'pi pi-user-edit', iconBoxCls: 'bg-lightinfo dark:bg-darkinfo text-info border-info/30', titleKey: 'ModuleMng.col_usermng_tab', descKey: 'ModuleMng.ui_usermng_desc', targetKey: 'ModuleMng.target_usermng', baseHref: '/usermng', tabHrefPfx: '/usermng/edit/1?tab=', goKey: 'ModuleMng.go_to_usermng' },
+  { feature: 'usermng', capKey: 'hasUsermngTab', activeKey: 'usermngActive', titlesKey: 'usermngTabTitles', firstKey: 'usermngTabFirst', icon: 'pi pi-user-edit', iconBoxCls: 'bg-lightinfo dark:bg-darkinfo text-info border-info/30', titleKey: 'ModuleMng.col_usermng_tab', descKey: 'ModuleMng.ui_usermng_desc', targetKey: 'ModuleMng.target_usermng', baseHref: '/usermng', tabHrefPfx: '', goKey: 'ModuleMng.go_to_usermng' },
   { feature: 'usermenu', capKey: 'hasUsermenuTab', activeKey: 'usermenuActive', titlesKey: 'usermenuTabTitles', firstKey: '', icon: 'pi pi-bell', iconBoxCls: 'bg-lighterror dark:bg-darkerror text-erroremphasis dark:text-error border-error/30', titleKey: 'ModuleMng.col_usermenu_tab', descKey: 'ModuleMng.ui_usermenu_desc', targetKey: 'ModuleMng.target_usermenu', baseHref: '', tabHrefPfx: '', goKey: '' },
   { feature: 'settings', capKey: 'hasSettingsTab', activeKey: 'settingsActive', titlesKey: 'settingsTabTitles', firstKey: 'settingsTabFirst', icon: 'pi pi-cog', iconBoxCls: 'bg-lightwarning dark:bg-darkwarning text-warningemphasis dark:text-warning border-warning/30', titleKey: 'ModuleMng.col_settings_tab', descKey: 'ModuleMng.ui_settings_desc', targetKey: 'ModuleMng.target_modulemng', baseHref: '@settings', tabHrefPfx: '', goKey: 'ModuleMng.open_settings_tab_btn' },
   { feature: 'menu', capKey: 'hasMenu', activeKey: 'menuActive', titlesKey: '', firstKey: '', icon: 'pi pi-bars', iconBoxCls: 'bg-lightsecondary text-secondary border-secondary/30', titleKey: 'ModuleMng.col_sidebar_menu', descKey: 'ModuleMng.ui_menu_desc', targetKey: '', baseHref: '/menumng', tabHrefPfx: '', goKey: 'ModuleMng.go_to_menumng' }
@@ -332,30 +334,59 @@ export function createPermUsersModalState() {
 }
 
 /**
+ * Builds a subdirectory-safe URL for external `target="_blank"` anchors from SSR `baseUrl`.
+ *
+ * @param {string} path Relative route path
+ * @param {string} [baseUrl=''] SSR base URL without trailing slash
+ * @returns {string} Full or subdirectory-safe URL
+ */
+export function buildAppUrl(path, baseUrl = '') {
+  const raw = String(path || '')
+  if (!raw || raw.startsWith('http://') || raw.startsWith('https://')) {
+    return raw
+  }
+  const norm = raw.startsWith('/') ? raw : `/${raw}`
+  const base = String(baseUrl || '').replace(/\/+$/, '')
+  return base ? `${base}${norm}` : norm
+}
+
+/**
+ * Serializes editable identity fields of the edit workspace for dirty-form comparison.
+ *
+ * @param {Record<string, any>} m Edit modal state object
+ * @returns {string} Serialized snapshot
+ */
+export function buildEditInfoSnapshot(m) {
+  return JSON.stringify([
+    String(m?.title || ''),
+    String(m?.description || ''),
+    String(m?.icon || ''),
+    String(m?.color || ''),
+    String(m?.siteTitle || ''),
+    String(m?.siteSlogan || '')
+  ])
+}
+
+/**
  * Populates an edit workspace state object from a discovered module entry.
  *
  * @param {Record<string, any>} target Reactive edit modal target object
  * @param {Record<string, any>} mod Source module descriptor
  * @param {string} [initialSubTab='info'] Initial edit sub-tab key
+ * @param {boolean} [preserveDirty=false] Preserve dirty identity inputs when refreshing state
  * @returns {void}
  */
-export function populateEditModalFromModule(target, mod, initialSubTab = 'info') {
+export function populateEditModalFromModule(target, mod, initialSubTab = 'info', preserveDirty = false) {
   if (!target || !mod) {
     return
   }
   const normalizedSub = initialSubTab === 'sys' ? 'system' : (initialSubTab || 'info')
-  Object.assign(target, {
+  const nextState = {
     open: true,
     subTab: normalizedSub,
     saving: false,
     key: mod.key || '',
     name: mod.name || mod.folder || '',
-    title: mod.title || mod.name || '',
-    description: mod.description || '',
-    icon: mod.icon || 'pi pi-box',
-    color: mod.color || 'brand',
-    siteTitle: mod.siteTitle || mod.title || '',
-    siteSlogan: mod.siteSlogan || '',
     version: mod.version || '1.0.0',
     fileVersion: mod.fileVersion || mod.version || '1.0.0',
     updatedAt: mod.updatedAt || '',
@@ -367,7 +398,18 @@ export function populateEditModalFromModule(target, mod, initialSubTab = 'info')
     features: { ...(mod.features || {}) },
     dbStatus: { ...(mod.dbStatus || {}) },
     fileDefaults: { ...(mod.fileDefaults || mod.manifestDefaults || {}) }
-  })
+  }
+  if (!preserveDirty) {
+    Object.assign(nextState, {
+      title: mod.title || mod.name || '',
+      description: mod.description || '',
+      icon: mod.icon || 'pi pi-box',
+      color: mod.color || 'brand',
+      siteTitle: mod.siteTitle || mod.title || '',
+      siteSlogan: mod.siteSlogan || ''
+    })
+  }
+  Object.assign(target, nextState)
 }
 
 /**

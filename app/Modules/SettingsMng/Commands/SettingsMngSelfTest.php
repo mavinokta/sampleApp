@@ -21,6 +21,7 @@ use Modules\SettingsMng\Libraries\HostRegistrarCacheLibrary;
 use Modules\SettingsMng\Libraries\IpStrikeBoxLibrary;
 use Modules\SettingsMng\Libraries\SecurityPolicyLibrary;
 use Modules\SettingsMng\Libraries\SettingsHealthService;
+use Modules\SettingsMng\Libraries\SettingsSelfTestHelperLibrary;
 use Modules\SettingsMng\Libraries\SettingsStateLibrary;
 use Modules\SettingsMng\Libraries\SudoModeLibrary;
 use Modules\SettingsMng\Libraries\SupportImapReaderLibrary;
@@ -238,63 +239,41 @@ final class SettingsMngSelfTest extends BaseCommand
      */
     private function checkMultiHostAndRouting(): void
     {
-        $normHost   = HostProfileLibrary::normalizeHost('Farma.Example.COM:8443');
+        $normHost   = HostProfileLibrary::normalizeHost('Portal.Example.COM:8443');
         $lockoutRes = HostProfileLibrary::sanitizeAndValidateProfiles([[
             'label'          => 'No Admin',
             'hosts'          => ['ci4shield.test'],
             'allowAdmin'     => false,
             'allowedModules' => ['*'],
         ]], 'ci4shield.test');
-        $subOnlyRes = HostProfileLibrary::sanitizeAndValidateProfiles([[
-            'label'          => 'Farma Only',
-            'hosts'          => ['farma.ci4shield.test'],
+        $optModKeys     = array_column(HostProfileLibrary::getOptionalModuleOptions(), 'key');
+        $sampleMods     = $optModKeys !== [] ? [(string) $optModKeys[0]] : ['*'];
+        $subOnlyRes     = HostProfileLibrary::sanitizeAndValidateProfiles([[
+            'label'          => 'Portal Only',
+            'hosts'          => ['portal.ci4shield.test'],
             'allowAdmin'     => false,
-            'allowedModules' => ['rx', 'medlax'],
+            'allowedModules' => $sampleMods,
         ]], 'ci4shield.test');
-        $optModKeys = array_column(HostProfileLibrary::getOptionalModuleOptions(), 'key');
         $this->check(
             'HostProfileLibrary normalizes hosts, prevents self-lockout, and validates wildcards/admin keys',
-            $normHost === 'farma.example.com'
+            $normHost === 'portal.example.com'
                 && ! $lockoutRes['ok']
                 && $subOnlyRes['ok']
                 && HostProfileLibrary::isRequestHostAllowed('evil.attacker.com') === false
                 && HostProfileLibrary::isRequestHostAllowed('localhost', '203.0.113.55') === false
                 && HostProfileLibrary::normalizeRoutePath('/index.php/usermng') === 'usermng'
                 && HostProfileLibrary::normalizeHost('*.com') === ''
-                && HostRegistrarCacheLibrary::matchesSingleLabelWildcard('farma.ci4shield.test', '*.ci4shield.test') === true
+                && HostRegistrarCacheLibrary::matchesSingleLabelWildcard('portal.ci4shield.test', '*.ci4shield.test') === true
                 && HostRegistrarCacheLibrary::matchesSingleLabelWildcard('evil.sub.ci4shield.test', '*.ci4shield.test') === false
                 && ! in_array('auditmng', $optModKeys, true)
                 && ! in_array('taskqueuemng', $optModKeys, true)
         );
 
-        $folderToKey = [];
-        foreach (\Modules\ModuleMng\Libraries\ModuleManager::getAllDiscoveredModules() as $mk => $md) {
-            $folderToKey[strtolower((string) ($md['folder'] ?? $mk))] = (string) $mk;
-        }
-        $routeColl     = service('routes');
-        $ownershipBad  = [];
-        $routesScanned = 0;
-        foreach (['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as $verb) {
-            foreach ($routeColl->getRoutes($verb) as $routeKey => $handler) {
-                $routesScanned++;
-                if (! is_string($handler) || preg_match('/Modules\\\\([^\\\\]+)\\\\/i', $handler, $hm) !== 1) {
-                    continue;
-                }
-                $ownerKey  = $folderToKey[strtolower($hm[1])] ?? '';
-                $cleanKey  = HostProfileLibrary::normalizeRoutePath((string) $routeKey);
-                $firstPart = (string) explode('/', $cleanKey, 2)[0];
-                if (in_array($firstPart, HostProfileLibrary::ALWAYS_ALLOWED_PREFIXES, true)) {
-                    continue;
-                }
-                if (HostProfileLibrary::resolveModuleKeyForRoute($cleanKey) !== $ownerKey) {
-                    $ownershipBad[] = $verb . ' ' . $routeKey;
-                }
-            }
-        }
+        $ownership = SettingsSelfTestHelperLibrary::auditRouteOwnership();
         $this->check(
             'Route ownership audit maps every module route to its owning module',
-            $routesScanned > 100 && $ownershipBad === [],
-            $ownershipBad === [] ? "{$routesScanned} routes" : implode(', ', array_slice($ownershipBad, 0, 5))
+            $ownership['scanned'] > 100 && $ownership['bad'] === [],
+            $ownership['bad'] === [] ? "{$ownership['scanned']} routes" : implode(', ', array_slice($ownership['bad'], 0, 5))
         );
     }
 
@@ -360,15 +339,16 @@ final class SettingsMngSelfTest extends BaseCommand
                 && SettingsStateLibrary::canAccessAuditMng(new \stdClass()) === false
         );
 
-        $trLang  = require APPPATH . 'Modules/SettingsMng/Language/tr/Settings.php';
-        $enLang  = require APPPATH . 'Modules/SettingsMng/Language/en/Settings.php';
-        $trFlat  = $this->flattenKeys($trLang);
-        $enFlat  = $this->flattenKeys($enLang);
-        $missing = array_merge(array_diff($trFlat, $enFlat), array_diff($enFlat, $trFlat));
+        $langAudit = SettingsSelfTestHelperLibrary::auditLanguageKeyOrder(
+            APPPATH . 'Modules/SettingsMng/Language/tr/Settings.php',
+            APPPATH . 'Modules/SettingsMng/Language/en/Settings.php'
+        );
         $this->check(
-            'Language/{tr,en}/Settings.php have 100% recursive key parity without dead admin_access keys',
-            $missing === [] && ! isset($trLang['registrar']['admin_access'], $trLang['registrar']['admin_settings']),
-            count($trFlat) . ' keys'
+            'Language/{tr,en}/Settings.php have 100% recursive key & order parity without dead admin_access keys',
+            $langAudit['ok'],
+            $langAudit['ok']
+                ? $langAudit['count'] . ' keys'
+                : 'trOnly=' . count($langAudit['trOnly']) . ', enOnly=' . count($langAudit['enOnly']) . ', orderMismatch=' . ($langAudit['orderMismatch'] ? 'yes' : 'no')
         );
     }
 
@@ -475,7 +455,7 @@ final class SettingsMngSelfTest extends BaseCommand
         $this->check(
             'Routes, Controllers (FORBIDDEN, 409, noCache, settings.view), 503, and Telegram/IMAP contracts',
             str_contains($routesSrc, "'throttle:10,60,settings_critical'") && str_contains($routesSrc, "'telegram/save'")
-                && str_contains($ctrlSrc, "'FORBIDDEN'") && str_contains($ctrlSrc, 'setStatusCode(409)')
+                && str_contains($ctrlSrc, "'FORBIDDEN'") && str_contains($ctrlSrc, '], 409)')
                 && str_contains($ctrlSrc, "can('settings.view')") && str_contains($ctrlSrc, '->noCache()')
                 && str_contains($maintCtrlSrc, '->setStatusCode(503)') && $tgCtrlRef->isFinal() && $tgCtrlRef->getTraitNames() === []
                 && str_contains($tgHtmlSample, 'be***u@example.com') && str_contains($tgHtmlSample, '[REDACTED]')
@@ -491,44 +471,30 @@ final class SettingsMngSelfTest extends BaseCommand
      */
     private function checkFileHygieneAndViews(): void
     {
-        $root     = APPPATH . 'Modules/SettingsMng';
-        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
-        $scanned  = 0;
-        $badFiles = [];
+        $root       = APPPATH . 'Modules/SettingsMng';
+        $hygiene    = SettingsSelfTestHelperLibrary::auditModuleFileHygiene($root);
+        $regression = SettingsSelfTestHelperLibrary::verifyBehavioralRegressions($root);
 
-        foreach ($iterator as $file) {
-            if (! $file->isFile()) {
-                continue;
-            }
-            $ext = strtolower($file->getExtension());
-            if (! in_array($ext, ['php', 'vue', 'js'], true)) {
-                continue;
-            }
-            $scanned++;
-            $path     = $file->getPathname();
-            $rel      = str_replace($root . DIRECTORY_SEPARATOR, '', $path);
-            $contents = (string) file_get_contents($path);
-            $lines    = substr_count($contents, "\n") + 1;
-            $bytes    = strlen($contents);
-
-            if ($lines >= 700 || $bytes >= 40000 || str_contains($contents, "\r\n")) {
-                $badFiles[] = "{$rel} ({$lines}L / {$bytes}B)";
-            }
-            $disallowedToken = 'select-' . 'none';
-            $styleTagToken   = '<' . 'style';
-            $isCommandFile   = str_starts_with($rel, 'Commands' . DIRECTORY_SEPARATOR) || str_starts_with($rel, 'Commands/');
-            if (! $isCommandFile && in_array($ext, ['php', 'vue'], true) && (str_contains($contents, $disallowedToken) || preg_match('/\sstyle\s*=\s*["\']/i', $contents) === 1 || str_contains($contents, $styleTagToken))) {
-                $badFiles[] = "{$rel} (css/select-none)";
-            }
-        }
+        $this->check(
+            'All SettingsMng module files (<700L, <40KB, LF, zero inline style/select-none) & zero partials/',
+            $hygiene['scanned'] >= 24 && $hygiene['badFiles'] === [] && ! $hygiene['hasPartialsDir'],
+            $hygiene['badFiles'] === [] ? "{$hygiene['scanned']} files" : implode(', ', $hygiene['badFiles'])
+        );
+        $this->check(
+            'Views contain zero config()/service()/location.reload() & module has zero optional-module hardcoding',
+            $hygiene['viewsViolations'] === [] && $hygiene['couplingViolations'] === [],
+            $hygiene['viewsViolations'] === [] && $hygiene['couplingViolations'] === []
+                ? 'clean'
+                : implode(', ', array_merge($hygiene['viewsViolations'], $hygiene['couplingViolations']))
+        );
+        $this->check(
+            'Core security regressions ([S-01]..[S-18]: route order, decode, csp hook, ban/UID cache, policy hash)',
+            $regression['ok'],
+            $regression['ok'] ? 'verified' : implode(' | ', $regression['failures'])
+        );
 
         $contentPhp = (string) file_get_contents($root . '/Views/settings/content.php');
         $indexPhp   = (string) file_get_contents($root . '/Views/settings/index.php');
-        $this->check(
-            'All SettingsMng module files (<700L, <40KB, LF, zero inline style/select-none) & zero partials/',
-            $scanned >= 24 && $badFiles === [] && ! is_dir($root . '/Views/settings/partials'),
-            $badFiles === [] ? "{$scanned} files" : implode(', ', $badFiles)
-        );
         $this->check(
             'content.php & index.php pass JSON_HEX_TAG flags, canViewDetails, and MOD-08 canAccessAuditMng',
             str_contains($contentPhp, 'JSON_HEX_TAG')
@@ -547,6 +513,7 @@ final class SettingsMngSelfTest extends BaseCommand
         $origReq    = service('request');
         $session    = session();
         $prevEngine = $session->get('frontend_engine');
+        $origLocale = service('language')->getLocale();
 
         $baseViewData = [
             'title'               => 'Site Settings',
@@ -554,9 +521,10 @@ final class SettingsMngSelfTest extends BaseCommand
             'subViewFolder'       => 'main',
             'settings'            => ['siteTitle' => 'SelfTestBrand', 'defaultEngine' => 'html'],
             'settingsHash'        => 'selftest_hash',
+            'securityPolicyHash'  => 'selftest_policy_hash',
             'hostProfilesHash'    => 'selftest_host_hash',
             'landingOptions'      => [['key' => 'login_only', 'label' => 'Login Only', 'badge' => 'Default']],
-            'availableLanguages'  => [['code' => 'tr', 'label' => 'Türkçe', 'flag' => '🇹🇷', 'flagSvg' => ''], ['code' => 'de', 'label' => 'Deutsch', 'flag' => '🇩🇪', 'flagSvg' => '']],
+            'availableLanguages'  => [['code' => 'tr', 'label' => 'Türkçe', 'flag' => '🇹🇷', 'flagUri' => ''], ['code' => 'de', 'label' => 'Deutsch', 'flag' => '🇩🇪', 'flagUri' => '']],
             'securityPolicy'      => SecurityPolicyLibrary::getPolicy(),
             'coreSecuritySummary' => SecurityPolicyLibrary::getCoreLockedSummary(),
             'tgConfig'            => TelegramAlertLibrary::getConfig(),
@@ -581,19 +549,24 @@ final class SettingsMngSelfTest extends BaseCommand
             $htmlRes = new TestResponse(Services::response(null, false)->setBody($htmlOut));
             $htmlOk  = str_contains($htmlOut, 'siteSettingsPage')
                 && str_contains($htmlOut, 'siteTitle')
-                && ! str_contains($htmlOut, lang('Settings.sec_policy.manage_audit_btn'));
-            $htmlRes->assertSeeElement('#ci4-html-main');
+                && ! str_contains($htmlOut, lang('Settings.sec_policy.manage_audit_btn'))
+                && $htmlRes->seeElement('#ci4-html-main');
 
             $session->set('frontend_engine', 'vue');
             $vueOut = view('Modules\SettingsMng\Views\settings\index', array_merge($baseViewData, ['frontendEngine' => 'vue']));
             $vueRes = new TestResponse(Services::response(null, false)->setBody($vueOut));
-            $vueOk  = str_contains($vueOut, 'window.vueData') && str_contains($vueOut, 'SiteSettings');
-            $vueRes->assertSeeElement('#app');
+            $vueOk  = str_contains($vueOut, 'window.vueData')
+                && str_contains($vueOut, 'SiteSettings')
+                && $vueRes->seeElement('#app');
 
             $this->check('Runtime Dual-Engine DOM assertions (`TestResponse` HTML & Vue SSR bridge + MOD-08 gate)', $htmlOk && $vueOk);
         } catch (\Throwable $e) {
             $this->check('Runtime Dual-Engine DOM assertions (`TestResponse` HTML & Vue SSR bridge + MOD-08 gate)', false, $e->getMessage());
         } finally {
+            service('language')->setLocale($origLocale);
+            \Modules\ThemeMng\Libraries\PublicLayoutContextLibrary::clearCache();
+            HostProfileLibrary::clearCache();
+            SecurityPolicyLibrary::clearCache();
             Services::injectMock('request', $origReq);
             Services::resetSingle('security');
             Services::resetSingle('response');
@@ -664,6 +637,10 @@ final class SettingsMngSelfTest extends BaseCommand
         } catch (\Throwable $e) {
             $this->check('SettingsController end-to-end (csrf, apiGet, index HTML & Vue) executes cleanly', false, $e->getMessage());
         } finally {
+            service('language')->setLocale($origLocale);
+            \Modules\ThemeMng\Libraries\PublicLayoutContextLibrary::clearCache();
+            HostProfileLibrary::clearCache();
+            SecurityPolicyLibrary::clearCache();
             $prevAuthUser !== null ? $session->set($authSessionKey, $prevAuthUser) : $session->remove($authSessionKey);
             $ctrlPrevEngine !== null ? $session->set('frontend_engine', $ctrlPrevEngine) : $session->remove('frontend_engine');
             Services::resetSingle('auth');
@@ -671,28 +648,5 @@ final class SettingsMngSelfTest extends BaseCommand
             Services::resetSingle('security');
             Services::resetSingle('response');
         }
-    }
-
-    /**
-     * Recursively flattens nested associative language array keys using dot notation.
-     *
-     * @param array<string, mixed> $arr    Nested language array
-     * @param string               $prefix Current key prefix
-     *
-     * @return list<string>
-     */
-    private function flattenKeys(array $arr, string $prefix = ''): array
-    {
-        $out = [];
-        foreach ($arr as $key => $val) {
-            $path = $prefix === '' ? (string) $key : ($prefix . '.' . $key);
-            if (is_array($val)) {
-                $out = array_merge($out, $this->flattenKeys($val, $path));
-            } else {
-                $out[] = $path;
-            }
-        }
-
-        return $out;
     }
 }

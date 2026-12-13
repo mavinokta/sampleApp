@@ -85,10 +85,6 @@ final class ModuleUserTabsLibrary
         }
 
         try {
-            if ($user->inGroup('superadmin')) {
-                return true;
-            }
-
             $perms = self::resolveModuleTabPermissions($mod, $tabDef, $mode);
             if (in_array('*', $perms, true)) {
                 return true;
@@ -125,8 +121,7 @@ final class ModuleUserTabsLibrary
         $requestedTab       = is_string($rawTab) ? trim($rawTab) : '';
         $actor              = (function_exists('auth') && auth()->loggedIn()) ? auth()->user() : null;
         $targetUser         = ModuleAddTabsLibrary::resolveShieldUserById($userId);
-        $canPreviewDisabled = ($actor instanceof \CodeIgniter\Shield\Entities\User)
-            && ($actor->inGroup('superadmin') || $actor->can('modulemng.access'));
+        $canPreviewDisabled = ($actor instanceof \CodeIgniter\Shield\Entities\User) && $actor->can('modulemng.access');
 
         foreach ($modules as $modKey => $mod) {
             if (class_exists(\Modules\SettingsMng\Libraries\HostProfileLibrary::class)
@@ -367,19 +362,19 @@ final class ModuleUserTabsLibrary
         }
 
         if ($scope === 'usermng') {
-            $canAdminSave = $actor->inGroup('superadmin')
-                || ($actor->can('usermng.action') && ModuleAddTabsLibrary::checkUserModuleTabPermission($actor, $foundMod, $foundTab, 'access'));
+            $canAdminSave = $actor->can('usermng.action') && ModuleAddTabsLibrary::checkUserModuleTabPermission($actor, $foundMod, $foundTab, 'access');
             if (! $canAdminSave) {
-                return ['success' => false, 'message' => lang('RoleMng.no_permission')];
+                return ['success' => false, 'forbidden' => true, 'message' => lang('ModuleMng.unauthorized')];
             }
         } else {
-            $isOwnProfile = ((int) $actor->id === $userId)
-                && ($actor->inGroup('superadmin') || $actor->can('profile.action'));
-            $isAdminOverride = $actor->inGroup('superadmin') || $actor->can('usermng.action');
+            $isOwnProfile    = ((int) $actor->id === $userId) && $actor->can('profile.action');
+            $isAdminOverride = $actor->can('usermng.action');
             if (! $isOwnProfile && ! $isAdminOverride) {
-                return ['success' => false, 'message' => lang('RoleMng.no_permission')];
+                return ['success' => false, 'forbidden' => true, 'message' => lang('ModuleMng.unauthorized')];
             }
         }
+
+        $inputData = \Modules\ModuleMng\Validation\ModuleMngValidation::normalizeInput($inputData);
 
         // 1. Sub-View / Handler Architecture (Preferred)
         $handlerClass = (string) ($foundTab['handler'] ?? '');
@@ -432,6 +427,7 @@ final class ModuleUserTabsLibrary
         }
 
         try {
+            $db->transBegin();
             $existing = $db->table($table)->where($userColumn, $userId)->get()->getRowArray();
 
             if ($existing) {
@@ -451,6 +447,13 @@ final class ModuleUserTabsLibrary
             if (! empty($legacySync) && $db->tableExists('profiles')) {
                 $db->table('profiles')->where('user_id', $userId)->update($legacySync);
             }
+
+            if ($db->transStatus() === false) {
+                $db->transRollback();
+
+                return ['success' => false, 'message' => rtrim((string) lang('ModuleMng.profile_save_err'), ': ')];
+            }
+            $db->transCommit();
 
             // Record in HMAC-protected Audit Trail if SystemActivityLogModel is available (zero cross-module dependency)
             if (class_exists(\Modules\ModuleMng\Models\SystemActivityLogModel::class)) {
@@ -476,6 +479,9 @@ final class ModuleUserTabsLibrary
 
             return ['success' => true, 'message' => ($foundTab['title'] ?? lang('ModuleMng.module_default_label')) . lang('ModuleMng.profile_saved_sfx'), 'values' => $valuesOut];
         } catch (\Throwable $e) {
+            if ($db->connID) {
+                $db->transRollback();
+            }
             log_message('error', '[ModuleUserTabsLibrary] saveProfileTabForUser failed: {msg}', ['msg' => $e->getMessage()]);
 
             return ['success' => false, 'message' => rtrim((string) lang('ModuleMng.profile_save_err'), ': ')];

@@ -29,7 +29,7 @@ $alpinePayload = [
     'auditLogs'           => $auditLogs ?? [],
     'csrfName'            => csrf_token(),
     'csrfHash'            => csrf_hash(),
-    'csrfHeader'          => config('Security')->headerName ?? 'X-CSRF-TOKEN',
+    'csrfHeader'          => csrf_header(),
     'urls'                => [
         'csrf'    => site_url('/menumng/csrf'),
         'save'    => site_url('/menumng/save'),
@@ -43,11 +43,14 @@ $alpinePayload = [
         'orderPrefix'   => lang('MenuMng.order_prefix'),
         'orderFirst'    => lang('MenuMng.order_first'),
         'orderLast'     => lang('MenuMng.order_last'),
-        'newHeader'     => lang('MenuMng.new_main_header'),
-        'newItem'       => lang('MenuMng.new_menu_item'),
-        'subItem'       => lang('MenuMng.sub_item'),
-        'titleRequired' => lang('MenuMng.title_required'),
-        'updated'       => lang('MenuMng.updated_success'),
+        'newHeader'      => lang('MenuMng.new_main_header'),
+        'editFormTitle'  => lang('MenuMng.form_edit'),
+        'newItem'        => lang('MenuMng.new_menu_item'),
+        'subItem'        => lang('MenuMng.sub_item'),
+        'titleRequired'  => lang('MenuMng.title_required'),
+        'created'        => lang('MenuMng.created_success'),
+        'updated'        => lang('MenuMng.updated_success'),
+        'readonlyReason' => lang('MenuMng.readonly_reason'),
         'saveError'     => lang('MenuMng.save_error'),
         'connError'     => lang('MenuMng.server_conn_error'),
         'statusUpdated' => lang('MenuMng.status_updated_msg'),
@@ -229,6 +232,27 @@ $alpinePayload = [
                         event.returnValue = '';
                     }
                 });
+            },
+            /** Returns localized editor header title avoiding nested ternaries. @returns {string} */
+            editorCardTitle() {
+                if (this.activeForm && this.activeForm.id) {
+                    return L.editFormTitle || 'Edit';
+                }
+                return Number(this.activeForm && this.activeForm.is_header) === 1 ? (L.newHeader || 'New Header') : (L.newItem || 'New Item');
+            },
+            /** Returns read-only notice tooltip when `canAction` is false. @returns {string} */
+            readonlyReasonTooltip() {
+                return this.canAction ? '' : (L.readonlyReason || '');
+            },
+            /** Returns alert class for floating toast type avoiding nested ternaries. @param {string} type @returns {string} */
+            toastAlertClass(type) {
+                const map = { success: 'alert-success', error: 'alert-error' };
+                return map[type] || 'alert-info';
+            },
+            /** Returns PrimeIcon class for floating toast type avoiding nested ternaries. @param {string} type @returns {string} */
+            toastIconClass(type) {
+                const map = { success: 'pi pi-check-circle', error: 'pi pi-exclamation-triangle' };
+                return map[type] || 'pi pi-info-circle';
             },
             /** Switches Level-1 tab and updates URL `?tab=` parameter cleanly. @param {'tree'|'audit'} tab @returns {void} */
             setActiveTab(tab) {
@@ -508,9 +532,13 @@ $alpinePayload = [
             },
             /** Executes delete API call inside busy lock. @returns {Promise<void>} */
             async confirmDeleteMenuItem() { return FH().runDeleteItem(this, L); },
-            /** Starts header drag when search filter is inactive. @param {DragEvent} e @param {number} gIndex @returns {void} */
+            /** Starts header drag when search filter is inactive and click is not on an inner control. @param {DragEvent} e @param {number} gIndex @returns {void} */
             onHeaderDragStart(e, gIndex) {
-                if (!this.canAction || this.savingReorder || this.isSearchingTree) {
+                if (!this.canAction || this.savingReorder || this.isSearchingTree || this.draggedSubItemInfo) {
+                    return;
+                }
+                if (e.target && e.target.closest && (e.target.closest('button') || e.target.closest('a') || e.target.closest('input'))) {
+                    e.preventDefault();
                     return;
                 }
                 this.draggedHeaderIndex = gIndex;
@@ -518,7 +546,7 @@ $alpinePayload = [
             },
             /** Tracks header drag over target. @param {DragEvent} e @param {number} gIndex @returns {void} */
             onHeaderDragOver(e, gIndex) {
-                if (this.canAction && !this.isSearchingTree) {
+                if (this.canAction && !this.isSearchingTree && this.draggedHeaderIndex !== null && this.draggedHeaderIndex !== gIndex) {
                     this.dragOverHeaderIndex = gIndex;
                 }
             },
@@ -528,15 +556,18 @@ $alpinePayload = [
                     this.dragOverHeaderIndex = null;
                 }
             },
-            /** Persists reordered header positions on drop. @param {DragEvent} e @param {number} gIndex @returns {Promise<void>} */
+            /** Persists reordered header positions on drop with snapshot rollback on failure. @param {DragEvent} e @param {number} gIndex @returns {Promise<void>} */
             async onHeaderDrop(e, gIndex) {
                 if (!this.canAction || this.isSearchingTree) {
                     return;
                 }
+                const prevTree = JSON.parse(JSON.stringify(this.menuTree || []));
                 if (FH().reorderHeader(this.menuTree, this.draggedHeaderIndex, gIndex)) {
                     this.draggedHeaderIndex = null;
                     this.dragOverHeaderIndex = null;
-                    await this.saveReorderedTree();
+                    await this.saveReorderedTree(prevTree);
+                } else {
+                    this.onHeaderDragEnd();
                 }
             },
             /** Clears header drag state on drag end. @returns {void} */
@@ -554,10 +585,21 @@ $alpinePayload = [
             },
             /** Tracks sub-item drag over target. @param {DragEvent} e @param {number} gIndex @param {number} iIndex @returns {void} */
             onItemDragOver(e, gIndex, iIndex) {
-                if (this.canAction && !this.isSearchingTree) {
+                if (this.canAction && !this.isSearchingTree && this.draggedSubItemInfo) {
                     this.dragOverSubItemInfo = { gIndex, iIndex };
                     e.stopPropagation();
                 }
+            },
+            /** Clears sub-item hover highlight when cursor leaves item row. @param {DragEvent} e @param {number} gIndex @param {number} iIndex @returns {void} */
+            onItemDragLeave(e, gIndex, iIndex) {
+                if (this.dragOverSubItemInfo && this.dragOverSubItemInfo.gIndex === gIndex && this.dragOverSubItemInfo.iIndex === iIndex) {
+                    this.dragOverSubItemInfo = null;
+                }
+            },
+            /** Resets active sub-item drag highlights on drag end. @returns {void} */
+            onItemDragEnd() {
+                this.draggedSubItemInfo = null;
+                this.dragOverSubItemInfo = null;
             },
             /** Drops dragged sub-item onto target position. @param {DragEvent} e @param {number} targetGIndex @param {number} targetIIndex @returns {Promise<void>} */
             async onItemDrop(e, targetGIndex, targetIIndex) {
@@ -567,12 +609,15 @@ $alpinePayload = [
                 }
                 const { gIndex: srcG, iIndex: srcI } = this.draggedSubItemInfo;
                 if (srcG === targetGIndex && srcI === targetIIndex) {
+                    this.onItemDragEnd();
                     return;
                 }
+                const prevTree = JSON.parse(JSON.stringify(this.menuTree || []));
                 if (FH().relocateSubItem(this.menuTree, srcG, srcI, targetGIndex, targetIIndex)) {
-                    this.draggedSubItemInfo = null;
-                    this.dragOverSubItemInfo = null;
-                    await this.saveReorderedTree();
+                    this.onItemDragEnd();
+                    await this.saveReorderedTree(prevTree);
+                } else {
+                    this.onItemDragEnd();
                 }
             },
             /** Drops dragged sub-item into group body area. @param {DragEvent} e @param {number} targetGIndex @returns {Promise<void>} */
@@ -584,14 +629,16 @@ $alpinePayload = [
                     return;
                 }
                 const { gIndex: srcG, iIndex: srcI } = this.draggedSubItemInfo;
+                const prevTree = JSON.parse(JSON.stringify(this.menuTree || []));
                 if (FH().relocateSubItem(this.menuTree, srcG, srcI, targetGIndex, null)) {
-                    this.draggedSubItemInfo = null;
-                    this.dragOverSubItemInfo = null;
-                    await this.saveReorderedTree();
+                    this.onItemDragEnd();
+                    await this.saveReorderedTree(prevTree);
+                } else {
+                    this.onItemDragEnd();
                 }
             },
-            /** Persists new sort orders to server via `POST /menumng/reorder`. @returns {Promise<void>} */
-            async saveReorderedTree() {
+            /** Persists new sort orders to server via `POST /menumng/reorder` with rollback on error. @param {Array<Record<string, any>>|null} [prevTree=null] @returns {Promise<void>} */
+            async saveReorderedTree(prevTree = null) {
                 if (!this.canAction || this.savingReorder) {
                     return;
                 }
@@ -606,9 +653,15 @@ $alpinePayload = [
                         this.addToast('success', L.toastSuccess || 'Success', L.reorderSaved);
                         window.dispatchEvent(new CustomEvent('menu-tree-updated'));
                     } else {
+                        if (Array.isArray(prevTree)) {
+                            this.menuTree = prevTree;
+                        }
                         this.showFeedback(data.message || L.reorderFailed, 'error');
                     }
                 } catch {
+                    if (Array.isArray(prevTree)) {
+                        this.menuTree = prevTree;
+                    }
                     this.showFeedback(L.reorderError, 'error');
                 } finally {
                     this.savingReorder = false;

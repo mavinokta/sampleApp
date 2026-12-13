@@ -10,6 +10,7 @@ use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Config\App;
 use Modules\SettingsMng\Libraries\CspPolicyLibrary;
+use Modules\SettingsMng\Libraries\HostProfileLibrary;
 
 /**
  * CspFilter — Global Security Header (`CSP` & `HSTS`) Injector and `/csp-report` Collector.
@@ -34,19 +35,19 @@ final class CspFilter implements FilterInterface
             return null;
         }
 
-        $path = trim((string) preg_replace('#^/?index\.php/?#i', '', $request->getUri()->getPath()), '/');
+        $path = HostProfileLibrary::normalizeRoutePath($request->getUri()->getPath());
         if ($path !== 'csp-report') {
             return null;
         }
 
         $ip = (string) ($request->getIPAddress() ?: '127.0.0.1');
         if (! service('throttler')->check('csp_report_' . md5($ip), 30, MINUTE)) {
-            return service('response')->setStatusCode(429);
+            return service('response')->noCache()->setStatusCode(429);
         }
 
         CspPolicyLibrary::recordViolationReport((string) $request->getBody(), $ip);
 
-        return service('response')->setStatusCode(204);
+        return service('response')->noCache()->setStatusCode(204);
     }
 
     /**

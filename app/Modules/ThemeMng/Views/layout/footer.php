@@ -18,20 +18,28 @@
                     <span class="text-bordergray dark:text-darkborder">·</span>
                 <?php endif; ?>
                 <?php
-                    $rawFooterHref = (string) ($lItem['url'] ?? '/legal/' . ($lItem['slug'] ?? ''));
-                    $safeFooterUrl = str_starts_with($rawFooterHref, '/') && ! str_starts_with($rawFooterHref, '//') ? $rawFooterHref : '#';
+                    $rawFooterHref = trim((string) ($lItem['url'] ?? '/legal/' . ($lItem['slug'] ?? '')));
+                    $safeFooterUrl = (str_starts_with($rawFooterHref, '/') && ! str_starts_with($rawFooterHref, '//'))
+                        ? site_url(ltrim($rawFooterHref, '/'))
+                        : '#';
                 ?>
                 <a
                     href="<?= esc($safeFooterUrl, 'attr') ?>"
                     class="hover:text-primary font-medium transition-colors"
                 ><?= esc((string) ($lItem['title'] ?? '')) ?></a>
             <?php endforeach; ?>
+            <?php
+                $cookieBtnLabel = lang('LegalMng.cookie_footer_link');
+                if ($cookieBtnLabel === 'LegalMng.cookie_footer_link') {
+                    $cookieBtnLabel = lang('App.header.cookie_preferences');
+                }
+            ?>
             <span class="text-bordergray dark:text-darkborder">·</span>
             <button
                 type="button"
                 onclick="return window.openCi4CookiePrefsModal ? window.openCi4CookiePrefsModal() : false"
                 class="hover:text-primary font-medium transition-colors cursor-pointer"
-            ><?= esc(lang('LegalMng.cookie_footer_link')) ?></button>
+            ><?= esc($cookieBtnLabel) ?></button>
         </div>
     <?php endif; ?>
 </footer>

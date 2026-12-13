@@ -13,7 +13,7 @@
     <div class="card-header">
      <h3 class="text-base font-bold text-ld flex items-center gap-2">
       <i class="pi pi-file-edit text-primary"></i>
-      <span x-text="activeForm.id ? '<?= esc(lang('MenuMng.form_edit'), 'js') ?>' : (Number(activeForm.is_header) === 1 ? '<?= esc(lang('MenuMng.new_main_header'), 'js') ?>' : '<?= esc(lang('MenuMng.new_menu_item'), 'js') ?>')"></span>
+      <span x-text="editorCardTitle()"></span>
      </h3>
      <div class="flex items-center gap-2">
       <span x-show="isEditorDirty" x-cloak class="badge-warning"><?= esc(lang('MenuMng.editing_badge')) ?></span>
@@ -33,10 +33,10 @@
         <span class="block text-xs text-muted"><?= esc(lang('MenuMng.item_level_desc')) ?></span>
        </div>
        <div class="flex items-center gap-2">
-        <button type="button" @click="setItemLevel(1)" :class="activeForm.is_header == 1 ? 'bg-primary text-white font-bold' : 'bg-lightgray dark:bg-darkgray text-ld'" class="px-3 py-1.5 rounded-md text-xs transition-colors cursor-pointer">
+        <button type="button" :aria-pressed="activeForm.is_header == 1" @click="setItemLevel(1)" :class="activeForm.is_header == 1 ? 'bg-primary text-white font-bold' : 'bg-lightgray dark:bg-darkgray text-ld'" class="px-3 py-1.5 rounded-md text-xs transition-colors cursor-pointer">
          <?= esc(lang('MenuMng.level_main_header')) ?>
         </button>
-        <button type="button" @click="setItemLevel(0)" :class="activeForm.is_header == 0 ? 'bg-primary text-white font-bold' : 'bg-lightgray dark:bg-darkgray text-ld'" class="px-3 py-1.5 rounded-md text-xs transition-colors cursor-pointer">
+        <button type="button" :aria-pressed="activeForm.is_header == 0" @click="setItemLevel(0)" :class="activeForm.is_header == 0 ? 'bg-primary text-white font-bold' : 'bg-lightgray dark:bg-darkgray text-ld'" class="px-3 py-1.5 rounded-md text-xs transition-colors cursor-pointer">
          <?= esc(lang('MenuMng.level_sub_link')) ?>
         </button>
        </div>
@@ -48,6 +48,7 @@
        <div class="grid grid-cols-2 gap-2">
         <button
          type="button"
+         :aria-pressed="activeForm.header_type === 'group'"
          @click="selectHeaderBehavior('group')"
          :class="activeForm.header_type === 'group' ? 'bg-primary text-white font-bold shadow-xs' : 'bg-white dark:bg-dark text-ld border border-ld'"
          class="p-2.5 rounded-md text-left transition-all cursor-pointer space-y-0.5"
@@ -60,6 +61,7 @@
         </button>
         <button
          type="button"
+         :aria-pressed="activeForm.header_type === 'direct'"
          @click="selectHeaderBehavior('direct')"
          :class="activeForm.header_type === 'direct' ? 'bg-primary text-white font-bold shadow-xs' : 'bg-white dark:bg-dark text-ld border border-ld'"
          class="p-2.5 rounded-md text-left transition-all cursor-pointer space-y-0.5"
@@ -126,7 +128,7 @@
            x-model="activeForm.title_lang[lang.code]"
            @input="onLangTitleInput(lang.code)"
            maxlength="255"
-           :placeholder="lang.code.toUpperCase() + '...'"
+           :placeholder="((lang.name && (lang.name[(document.documentElement.lang || 'tr').toLowerCase()] || lang.name.tr || lang.name.en)) || lang.code.toUpperCase()) + ' (' + lang.code.toUpperCase() + ')...'"
            class="form-control px-2.5 py-1.5 text-xs"
           />
          </div>
@@ -208,12 +210,12 @@
        </div>
 
        <div class="flex flex-wrap gap-2">
-        <button type="button" @click="activeForm.icon_color = ''" :class="!activeForm.icon_color ? 'theme-swatch-btn theme-swatch-btn-active' : 'theme-swatch-btn'">
+        <button type="button" :aria-pressed="!activeForm.icon_color" @click="activeForm.icon_color = ''" :class="!activeForm.icon_color ? 'theme-swatch-btn theme-swatch-btn-active' : 'theme-swatch-btn'">
          <span :class="['w-3 h-3 rounded-full shrink-0 ring-1 ring-black/10', getColorDotClass(defaultColorKey)]"></span>
          <span x-text="isSubMenuForm ? '<?= esc(lang('MenuMng.color_auto_parent'), 'js') ?>' : '<?= esc(lang('MenuMng.color_auto_module'), 'js') ?>'"></span>
         </button>
         <template x-for="pal in colorPalette" :key="pal.key">
-         <button type="button" @click="activeForm.icon_color = pal.key" :class="activeForm.icon_color === pal.key ? 'theme-swatch-btn theme-swatch-btn-active' : 'theme-swatch-btn'">
+         <button type="button" :aria-pressed="activeForm.icon_color === pal.key" @click="activeForm.icon_color = pal.key" :class="activeForm.icon_color === pal.key ? 'theme-swatch-btn theme-swatch-btn-active' : 'theme-swatch-btn'">
           <span :class="['w-3 h-3 rounded-full shrink-0', pal.dotCls]"></span>
           <span x-text="pal.label"></span>
          </button>
@@ -510,6 +512,7 @@
             }
             ctx.saving = true;
             ctx.feedbackMsg = '';
+            const wasUpdate = Boolean(ctx.activeForm.id);
             const payload = H.buildSavePayload(ctx.activeForm);
             const targetUrl = ctx.activeForm.id ? `${ctx.urls.update}${ctx.activeForm.id}` : ctx.urls.save;
             try {
@@ -520,13 +523,15 @@
                 if (data.success) {
                     ctx.applyServerTreePayload(data);
                     ctx.applyResetForm();
-                    ctx.showFeedback(data.message || L.updated, 'success');
+                    ctx.showFeedback(data.message || (wasUpdate ? L.updated : (L.created || L.updated)), 'success');
                     window.dispatchEvent(new CustomEvent('menu-tree-updated'));
                 } else {
                     ctx.showFeedback(data.message || L.saveError, 'error');
+                    document.querySelector('main')?.scrollTo({ top: 0, behavior: 'smooth' });
                 }
             } catch {
                 ctx.showFeedback(L.connError, 'error');
+                document.querySelector('main')?.scrollTo({ top: 0, behavior: 'smooth' });
             } finally {
                 ctx.saving = false;
             }

@@ -39,6 +39,29 @@ function legalShowPage() {
         activeSlug: (state.currentPage && state.currentPage.slug) || 'kvkk',
 
         /**
+         * Synchronizes active slug from browser URL on `popstate` history events.
+         *
+         * @returns {void}
+         */
+        init() {
+            window.addEventListener('popstate', () => this.syncFromLocation());
+            this.syncFromLocation();
+        },
+
+        /**
+         * Reads the legal slug segment relative to `/legal/` cleanly under subdirectories.
+         *
+         * @returns {void}
+         */
+        syncFromLocation() {
+            const parts = window.location.pathname.split('/').filter(Boolean);
+            const idx = parts.lastIndexOf('legal');
+            if (idx >= 0 && parts[idx + 1]) {
+                this.activeSlug = decodeURIComponent(parts[idx + 1]).toLowerCase();
+            }
+        },
+
+        /**
          * Resolve the currently active legal document object.
          *
          * @returns {Object}

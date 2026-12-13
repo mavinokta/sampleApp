@@ -9,7 +9,7 @@
  */
 import { useI18n } from '@/composables/useI18n'
 import { navigateTo } from '@/composables/usePageRouter'
-import { groupBadgeCls } from '../utils/modulemngApi'
+import { buildAppUrl, groupBadgeCls } from '../utils/modulemngApi'
 
 const { t } = useI18n()
 
@@ -28,9 +28,25 @@ defineProps({
   },
   canAction: {
     type: Boolean,
-    default: true
+    default: false
   },
   isSuperadmin: {
+    type: Boolean,
+    default: false
+  },
+  baseUrl: {
+    type: String,
+    default: ''
+  },
+  canAccessMenuMng: {
+    type: Boolean,
+    default: false
+  },
+  canAccessRoleMng: {
+    type: Boolean,
+    default: false
+  },
+  canAccessUserMng: {
     type: Boolean,
     default: false
   }
@@ -75,13 +91,14 @@ const emit = defineEmits([
                   <div class="text-xs font-mono text-muted truncate">{{ mItem.path }}</div>
                 </div>
               </div>
-              <a :href="mItem.path" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-primary hover:underline shrink-0">{{ t('ModuleMng.open_link') }}</a>
+              <a :href="buildAppUrl(mItem.path, baseUrl)" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-primary hover:underline shrink-0">{{ t('ModuleMng.open_link') }}</a>
             </div>
           </div>
           <div v-else class="text-xs text-muted py-6 text-center">{{ t('ModuleMng.sys_no_menu') }}</div>
         </div>
         <div class="pt-3 border-t border-ld flex items-center justify-between gap-2">
-          <a href="/menumng" @click.prevent="navigateTo('/menumng')" class="text-xs font-semibold text-primary hover:underline">{{ t('ModuleMng.go_to_menumng') }} →</a>
+          <a v-if="canAccessMenuMng" :href="buildAppUrl('/menumng', baseUrl)" @click.prevent="navigateTo('/menumng')" class="text-xs font-semibold text-primary hover:underline">{{ t('ModuleMng.go_to_menumng') }} →</a>
+          <span v-else class="text-xs text-muted">{{ t('ModuleMng.go_to_menumng') }}</span>
           <button
             v-if="canAction"
             type="button"
@@ -155,8 +172,8 @@ const emit = defineEmits([
                   <i class="pi pi-external-link text-xs"></i>
                 </button>
                 <a
-                  v-else
-                  href="/usermng"
+                  v-else-if="canAccessUserMng"
+                  :href="buildAppUrl('/usermng', baseUrl)"
                   @click.prevent="navigateTo('/usermng')"
                   class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold bg-white dark:bg-dark text-muted hover:text-primary border border-ld transition"
                   :title="t('ModuleMng.assign_direct_perm_hint')"
@@ -164,6 +181,10 @@ const emit = defineEmits([
                   <i class="pi pi-user text-xs"></i>
                   <span>{{ t('ModuleMng.direct_perm_zero') }} →</span>
                 </a>
+                <span v-else class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold bg-white dark:bg-dark text-muted border border-ld">
+                  <i class="pi pi-user text-xs"></i>
+                  <span>{{ t('ModuleMng.direct_perm_zero') }}</span>
+                </span>
               </div>
               <div class="text-xs text-muted">{{ perm.description }}</div>
             </div>
@@ -171,7 +192,8 @@ const emit = defineEmits([
           <div v-else class="text-xs text-muted py-6 text-center">{{ t('ModuleMng.sys_no_perms') }}</div>
         </div>
         <div class="pt-3 border-t border-ld flex items-center justify-between gap-2">
-          <a href="/rolemng" @click.prevent="navigateTo('/rolemng')" class="text-xs font-semibold text-primary hover:underline">{{ t('ModuleMng.go_to_rolemng') }} →</a>
+          <a v-if="canAccessRoleMng" :href="buildAppUrl('/rolemng', baseUrl)" @click.prevent="navigateTo('/rolemng')" class="text-xs font-semibold text-primary hover:underline">{{ t('ModuleMng.go_to_rolemng') }} →</a>
+          <span v-else class="text-xs text-muted">{{ t('ModuleMng.go_to_rolemng') }}</span>
           <button
             v-if="canAction && isSuperadmin"
             type="button"
@@ -246,7 +268,7 @@ const emit = defineEmits([
 
     <!-- DIRECT PERMISSION USERS MODAL -->
     <Teleport to="body">
-      <div v-if="permUsersModal.open" class="modal-backdrop" @click.self="emit('close-perm-users')">
+      <div v-if="permUsersModal.open" class="modal-backdrop" role="dialog" aria-modal="true" @click.self="emit('close-perm-users')">
         <div class="modal-card w-full max-w-2xl p-0 overflow-hidden flex flex-col max-h-[85vh]">
           <div class="p-5 border-b border-ld flex items-start justify-between gap-4 bg-lightgray/60 dark:bg-darkgray/40">
             <div class="flex items-start gap-3 min-w-0">
@@ -260,7 +282,7 @@ const emit = defineEmits([
                 <p class="text-xs text-muted mt-1">{{ permUsersModal.description }}</p>
               </div>
             </div>
-            <button type="button" @click="emit('close-perm-users')" class="w-8 h-8 rounded-md border border-ld bg-white dark:bg-dark text-muted hover:text-ld flex items-center justify-center transition cursor-pointer shrink-0">
+            <button type="button" @click="emit('close-perm-users')" :aria-label="t('ModuleMng.close_btn')" class="w-8 h-8 rounded-md border border-ld bg-white dark:bg-dark text-muted hover:text-ld flex items-center justify-center transition cursor-pointer shrink-0">
               <i class="pi pi-times text-xs"></i>
             </button>
           </div>
@@ -270,11 +292,12 @@ const emit = defineEmits([
               <input
                 type="text"
                 v-model="permUsersModal.search"
+                maxlength="120"
                 @input="emit('search-perm-users')"
                 :placeholder="t('ModuleMng.perm_users_search_ph')"
                 class="w-full bg-transparent border-0 p-0 text-xs text-ld placeholder:text-muted focus:outline-hidden focus:ring-0"
               />
-              <button v-if="permUsersModal.search.length > 0" type="button" @click="permUsersModal.search = ''; emit('fetch-perm-users', 1)" class="text-muted hover:text-ld cursor-pointer shrink-0">
+              <button v-if="permUsersModal.search.length > 0" type="button" @click="permUsersModal.search = ''; emit('fetch-perm-users', 1)" :aria-label="t('ModuleMng.close_btn')" class="text-muted hover:text-ld cursor-pointer shrink-0">
                 <i class="pi pi-times-circle text-xs"></i>
               </button>
             </div>
@@ -332,8 +355,10 @@ const emit = defineEmits([
           <div class="px-5 py-3.5 border-t border-ld bg-lightgray/60 dark:bg-darkgray/40 page-header">
             <div class="flex items-center gap-3 text-xs text-muted">
               <span>{{ t('ModuleMng.page_label') }} {{ permUsersModal.page }} / {{ permUsersModal.totalPages }}</span>
-              <span>•</span>
-              <a href="/usermng" @click.prevent="emit('close-perm-users'); navigateTo('/usermng')" class="font-semibold text-primary hover:underline">{{ t('ModuleMng.all_users_link') }} →</a>
+              <template v-if="canAccessUserMng">
+                <span>•</span>
+                <a :href="buildAppUrl('/usermng', baseUrl)" @click.prevent="emit('close-perm-users'); navigateTo('/usermng')" class="font-semibold text-primary hover:underline">{{ t('ModuleMng.all_users_link') }} →</a>
+              </template>
             </div>
             <div class="flex items-center gap-2">
               <div v-if="permUsersModal.totalPages > 1" class="flex items-center gap-1.5">

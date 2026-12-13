@@ -39,6 +39,13 @@ final class LayoutViewData
     private static ?string $hybridOriginalEngine = null;
 
     /**
+     * Tracks whether the session previously held an explicit `frontend_engine` key before fallback.
+     *
+     * @var bool|null
+     */
+    private static ?bool $hybridHadSessionKey = null;
+
+    /**
      * Guards against registering duplicate PHP shutdown restoration callbacks in long-lived workers.
      *
      * @var bool
@@ -53,8 +60,9 @@ final class LayoutViewData
      */
     public static function activateHybridFallback(): void
     {
-        if (self::$hybridOriginalEngine === null) {
-            self::$hybridOriginalEngine = (string) (session()->get('frontend_engine') ?? 'vue');
+        if (self::$hybridHadSessionKey === null) {
+            self::$hybridHadSessionKey  = session()->has('frontend_engine');
+            self::$hybridOriginalEngine = self::$hybridHadSessionKey ? (string) session()->get('frontend_engine') : null;
         }
 
         session()->set('frontend_engine', 'html');
@@ -72,18 +80,79 @@ final class LayoutViewData
      */
     public static function restoreHybridFallback(): void
     {
-        if (self::$hybridOriginalEngine === null) {
+        if (self::$hybridHadSessionKey === null) {
             return;
         }
 
+        $hadKey                     = self::$hybridHadSessionKey;
         $original                   = self::$hybridOriginalEngine;
+        self::$hybridHadSessionKey  = null;
         self::$hybridOriginalEngine = null;
 
         try {
-            session()->set('frontend_engine', $original);
+            if ($hadKey && $original !== null && $original !== '') {
+                session()->set('frontend_engine', $original);
+            } else {
+                session()->remove('frontend_engine');
+            }
         } catch (Throwable $e) {
             // Ignore shutdown teardown errors when session storage is already closed
         }
+    }
+
+    /**
+     * Resolves the active frontend engine (`html` or `vue`) honoring hybrid fallback and Site Settings policies.
+     *
+     * @param string|null $override Optional explicit engine override
+     *
+     * @return string
+     */
+    public static function resolveActiveEngine(?string $override = null): string
+    {
+        if (self::$hybridHadSessionKey !== null) {
+            return 'html';
+        }
+
+        $defaultEngine = 'html';
+        $allowSwitch   = true;
+        $supported     = ['html', 'vue'];
+        try {
+            $rawDefault    = strtolower(trim((string) (setting('Site.defaultEngine') ?? 'html')));
+            $defaultEngine = in_array($rawDefault, ['html', 'vue'], true) ? $rawDefault : 'html';
+            $allowSwitch   = (bool) (setting('Site.allowEngineSwitch') ?? true);
+            $rawSup        = (array) (setting('Site.supportedEngines') ?? ['html', 'vue']);
+            $cleanSup      = array_values(array_unique(array_filter(
+                array_map(static fn ($e): string => strtolower(trim((string) $e)), $rawSup),
+                static fn (string $e): bool => in_array($e, ['html', 'vue'], true)
+            )));
+            $supported     = $cleanSup !== [] ? $cleanSup : [$defaultEngine];
+            if (! in_array($defaultEngine, $supported, true)) {
+                $defaultEngine = $supported[0];
+            }
+        } catch (Throwable $e) {
+            // Preserve safe defaults when Settings storage is unavailable
+        }
+
+        if (! $allowSwitch) {
+            return $defaultEngine;
+        }
+
+        $rawCandidate = '';
+        if ($override !== null && trim($override) !== '') {
+            $rawCandidate = $override;
+        } else {
+            try {
+                if (is_cli() || session_status() === PHP_SESSION_ACTIVE || (function_exists('auth') && auth()->loggedIn())) {
+                    $rawCandidate = (string) (session()->get('frontend_engine') ?? '');
+                }
+            } catch (Throwable $e) {
+                $rawCandidate = '';
+            }
+        }
+
+        $candidate = strtolower(trim($rawCandidate));
+
+        return in_array($candidate, $supported, true) ? $candidate : $defaultEngine;
     }
 
     /**
@@ -111,13 +180,15 @@ final class LayoutViewData
     public static function build(?string $activeLang = null, ?string $frontendEngine = null): array
     {
         $activeLang      = $activeLang !== null && $activeLang !== '' ? $activeLang : self::resolveActiveLanguage();
-        $frontendEngine  = $frontendEngine !== null && $frontendEngine !== '' ? $frontendEngine : (string) (session()->get('frontend_engine') ?? 'html');
+        $frontendEngine  = self::resolveActiveEngine($frontendEngine);
         $installedMods   = ModuleManager::getInstalledModules();
         $allTranslations = $frontendEngine === 'vue'
-            ? self::buildActiveModuleVueTranslations($activeLang, $installedMods)
+            ? ThemeVueTranslationLibrary::buildActiveModuleVueTranslations($activeLang, $installedMods)
             : [];
 
-        $activeLanding     = ModuleManager::resolveActiveLanding();
+        $req               = function_exists('service') ? service('request') : null;
+        $host              = $req instanceof \CodeIgniter\HTTP\IncomingRequest ? strtolower((string) ($req->getServer('HTTP_HOST') ?? '')) : '';
+        $activeLanding     = ModuleManager::resolveActiveLanding($host);
         $activeBrand       = ($activeLanding['key'] ?? 'default') === 'login_only' ? 'default' : ($activeLanding['key'] ?? 'default');
         $brandColor        = (string) ($activeLanding['color'] ?? 'brand');
         $brandIcon         = (string) ($activeLanding['icon'] ?? 'grid');
@@ -141,7 +212,7 @@ final class LayoutViewData
         $siteColorTheme    = self::resolveValidColorTheme((string) (setting('Site.defaultColorTheme') ?? 'Blue_Theme'));
 
         if (class_exists(\Modules\SettingsMng\Libraries\HostProfileLibrary::class)) {
-            $activeHostProfile = \Modules\SettingsMng\Libraries\HostProfileLibrary::resolveProfileForHost();
+            $activeHostProfile = \Modules\SettingsMng\Libraries\HostProfileLibrary::resolveProfileForHost($host);
             if ($activeHostProfile !== null) {
                 if (! empty($activeHostProfile['siteTitle'])) {
                     $siteTitle  = (string) $activeHostProfile['siteTitle'];
@@ -222,6 +293,7 @@ final class LayoutViewData
 
         $layoutHeadPayload = new ArrayObject([
             'footerLinks'         => [],
+            'cookiePolicyUrl'     => '',
             'modalHtml'           => '',
             'showCookieBanner'    => false,
             'bannerAnnouncements' => [],
@@ -233,6 +305,7 @@ final class LayoutViewData
         } catch (Throwable $e) {
         }
         $legalFooterLinks    = is_array($layoutHeadPayload['footerLinks']) ? $layoutHeadPayload['footerLinks'] : [];
+        $cookiePolicyUrl     = (string) ($layoutHeadPayload['cookiePolicyUrl'] ?? '');
         $legalModalHtml      = (string) ($layoutHeadPayload['modalHtml'] ?? '');
         $showCookieBanner    = (bool) ($layoutHeadPayload['showCookieBanner'] ?? false);
         $bannerAnnouncements = is_array($layoutHeadPayload['bannerAnnouncements'] ?? null) ? $layoutHeadPayload['bannerAnnouncements'] : [];
@@ -270,6 +343,7 @@ final class LayoutViewData
             'dynamicMenuGroups'       => $dynamicMenuGroups,
             'menuLanguages'           => $menuLanguages,
             'legalFooterLinks'        => $legalFooterLinks,
+            'cookiePolicyUrl'         => $cookiePolicyUrl,
             'legalModalHtml'          => $legalModalHtml,
             'showCookieBanner'        => $showCookieBanner,
             'bannerAnnouncements'     => $bannerAnnouncements,
@@ -321,142 +395,6 @@ final class LayoutViewData
             'username'   => (string) $username,
             'groupTitle' => $groupTitle,
         ];
-    }
-
-    /**
-     * Loads Vue 3 SPA translations strictly for the Core Shell (`App`, `LegalMng`)
-     * and the currently routed Active Module (`Method A` — Lazy Per-Module Loading).
-     *
-     * @param string                              $activeLang    Active ISO language code
-     * @param array<string, array<string, mixed>> $installedMods Active installed module manifests
-     *
-     * @return array<string, array<string, mixed>>
-     */
-    protected static function buildActiveModuleVueTranslations(string $activeLang, array $installedMods): array
-    {
-        $fallbackLang  = in_array($activeLang, ['tr', 'en'], true) ? $activeLang : 'en';
-        $langLoadChain = array_values(array_unique([$fallbackLang, $activeLang]));
-        $activeModKey  = self::resolveActiveModuleKey($installedMods);
-        $isAddTabsHost = in_array($activeModKey, ['thememng', 'profile', 'usermng', 'settingsmng', 'modulemng'], true);
-        $targetModKeys = array_values(array_unique(array_filter([
-            'thememng',
-            'legalmng',
-            $activeModKey,
-            $activeModKey === 'settingsmng' ? 'modulemng' : '',
-        ])));
-
-        $translations = [];
-
-        foreach ($langLoadChain as $lCode) {
-            $langDirs = [APPPATH . "Language/{$lCode}"];
-            foreach ($targetModKeys as $modKey) {
-                if (! empty($installedMods[$modKey]['dir'])) {
-                    $langDirs[] = $installedMods[$modKey]['dir'] . "/Language/{$lCode}";
-                }
-            }
-
-            foreach ($langDirs as $langDir) {
-                if (is_dir($langDir)) {
-                    foreach (glob($langDir . '/*.php') ?: [] as $langFile) {
-                        $domain = pathinfo($langFile, PATHINFO_FILENAME);
-                        if ($domain === 'ThemeMng') {
-                            continue;
-                        }
-                        $loaded = require $langFile;
-                        if (is_array($loaded)) {
-                            $translations[$domain] = isset($translations[$domain])
-                                ? array_replace_recursive($translations[$domain], $loaded)
-                                : $loaded;
-                        }
-                    }
-                }
-            }
-
-            if ($isAddTabsHost) {
-                foreach ($installedMods as $modKey => $modMeta) {
-                    if (class_exists(\Modules\SettingsMng\Libraries\HostProfileLibrary::class)
-                        && ! \Modules\SettingsMng\Libraries\HostProfileLibrary::isModuleAllowedForHost((string) $modKey)
-                    ) {
-                        continue;
-                    }
-                    $mDir = (string) ($modMeta['dir'] ?? '');
-                    if ($mDir === '' || ! is_dir($mDir . "/Language/{$lCode}")) {
-                        continue;
-                    }
-                    $hasHostTabs = ! empty($modMeta['dashboardTabs'])
-                        || ! empty($modMeta['profileTabs'])
-                        || ! empty($modMeta['usermngTabs'])
-                        || ! empty($modMeta['usermenuTabs'])
-                        || ! empty($modMeta['settingsTabs']);
-                    $tabGlob = $hasHostTabs
-                        ? ($mDir . "/Language/{$lCode}/*.php")
-                        : ($mDir . "/Language/{$lCode}/*AddTabs.php");
-                    foreach (glob($tabGlob) ?: [] as $tabLangFile) {
-                        $domain = pathinfo($tabLangFile, PATHINFO_FILENAME);
-                        if ($domain === 'ThemeMng') {
-                            continue;
-                        }
-                        $loaded = require $tabLangFile;
-                        if (is_array($loaded)) {
-                            $translations[$domain] = isset($translations[$domain])
-                                ? array_replace_recursive($translations[$domain], $loaded)
-                                : $loaded;
-                        }
-                    }
-                }
-            }
-        }
-
-        return $translations;
-    }
-
-    /**
-     * Resolves the lowercase module key of the currently routed Controller (`Modules\{Folder}\Controllers\...`).
-     *
-     * @param array<string, array<string, mixed>> $installedMods Active installed module manifests
-     *
-     * @return string
-     */
-    protected static function resolveActiveModuleKey(array $installedMods): string
-    {
-        try {
-            if (function_exists('service')) {
-                $router     = service('router');
-                $controller = is_object($router) && method_exists($router, 'controllerName')
-                    ? (string) $router->controllerName()
-                    : '';
-                if (preg_match('/Modules\\\\([^\\\\]+)\\\\/i', $controller, $m)) {
-                    $folderLower = strtolower($m[1]);
-                    if (isset($installedMods[$folderLower])) {
-                        return $folderLower;
-                    }
-                    foreach ($installedMods as $k => $meta) {
-                        if (strtolower((string) ($meta['folder'] ?? '')) === $folderLower) {
-                            return (string) $k;
-                        }
-                    }
-                }
-            }
-        } catch (Throwable $e) {
-        }
-
-        $uriFirst = strtolower((string) explode('/', trim(uri_string(), '/'))[0]);
-        if ($uriFirst === '' || $uriFirst === 'dashboard' || $uriFirst === 'home') {
-            return 'thememng';
-        }
-        if (isset($installedMods[$uriFirst])) {
-            return $uriFirst;
-        }
-        foreach ($installedMods as $k => $meta) {
-            foreach ((array) ($meta['routePrefixes'] ?? []) as $prefix) {
-                $pFirst = strtolower((string) explode('/', trim((string) $prefix, '/'))[0]);
-                if ($pFirst !== '' && $uriFirst === $pFirst) {
-                    return (string) $k;
-                }
-            }
-        }
-
-        return 'thememng';
     }
 
     /**

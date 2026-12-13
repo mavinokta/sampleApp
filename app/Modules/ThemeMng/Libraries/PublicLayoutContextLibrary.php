@@ -184,7 +184,7 @@ final class PublicLayoutContextLibrary
             )));
             $supportedLangs           = $cleanSup !== [] ? $cleanSup : [$activeLang];
             $allowReg                 = (bool) (setting('Site.allowRegistration') ?? setting('Auth.allowRegistration') ?? true);
-            $allowGoogleLogin         = (bool) (setting('Auth.allowGoogleLogin') ?? false);
+            $allowGoogleLogin         = (bool) (setting('Site.allowGoogleLogin') ?? setting('Auth.allowGoogleLogin') ?? true);
             $allowMagicLinkLogins     = (bool) (setting('Auth.allowMagicLinkLogins') ?? false);
             $sessionConfig            = (array) (setting('Auth.sessionConfig') ?? []);
             $allowRemembering         = (bool) ($sessionConfig['allowRemembering'] ?? false);
@@ -230,6 +230,15 @@ final class PublicLayoutContextLibrary
         $publicSummary       = is_array($publicCtxEvent['publicSummary'] ?? null) ? $publicCtxEvent['publicSummary'] : [];
         $publicBooks         = is_array($publicCtxEvent['publicBooks'] ?? null) ? $publicCtxEvent['publicBooks'] : [];
         $homeUrl             = $isLoggedIn ? self::safeSiteUrl('dashboard', '/dashboard') : self::safeSiteUrl('/', '/');
+        $refreshUrl          = $homeUrl;
+        try {
+            $candidateRefresh = current_url();
+            if (is_string($candidateRefresh) && $candidateRefresh !== '') {
+                $refreshUrl = $candidateRefresh;
+            }
+        } catch (Throwable $e) {
+            $refreshUrl = $homeUrl;
+        }
 
         $authFooterHtml       = '';
         $authRegisterFormHtml = '';
@@ -291,6 +300,7 @@ final class PublicLayoutContextLibrary
             'isLoggedIn'               => $isLoggedIn,
             'currentUserEmail'         => $currentUserEmail,
             'homeUrl'                  => $homeUrl,
+            'refreshUrl'               => $refreshUrl,
             'forgotHref'               => $forgotHref,
             'registerHref'             => $registerHref,
             'loginHref'                => $loginHref,

@@ -152,6 +152,7 @@ onUnmounted(() => {
       @click.prevent="toggleDropdown"
       :aria-expanded="dropdownOpen"
       aria-haspopup="menu"
+      :aria-label="`${t('App.nav.profile')} - ${username}`"
       class="flex items-center gap-3 p-1.5 rounded-md hover:bg-lightprimary dark:hover:bg-darkprimary transition focus:outline-hidden cursor-pointer"
     >
       <div class="relative">
@@ -169,6 +170,8 @@ onUnmounted(() => {
     <!-- User Profile Dropdown Menu -->
     <div
       v-if="dropdownOpen"
+      role="menu"
+      :aria-label="t('App.nav.profile')"
       class="absolute right-0 mt-2 w-64 rounded-md bg-white dark:bg-dark border border-ld shadow-md dark:shadow-dark-md p-2 z-50 divide-y divide-border dark:divide-darkborder"
     >
       <div class="p-3 flex items-center justify-between gap-2">
@@ -183,6 +186,7 @@ onUnmounted(() => {
 
       <div class="py-1.5 space-y-0.5">
         <a
+          role="menuitem"
           href="/profile"
           @click="closeDropdown"
           class="flex items-center gap-3 px-3 py-2 rounded-md text-xs font-medium text-link dark:text-darklink hover:bg-lightprimary dark:hover:bg-darkprimary hover:text-primary transition"
@@ -191,6 +195,7 @@ onUnmounted(() => {
           <span>{{ t('App.nav.profile') }}</span>
         </a>
         <a
+          role="menuitem"
           v-for="tab in shortcutTabs"
           :key="tab.key || tab.viewAllUrl"
           :href="toSafeHref(tab.viewAllUrl, false)"
@@ -208,6 +213,7 @@ onUnmounted(() => {
         <button
           v-if="canSwitchEngine"
           type="button"
+          role="menuitem"
           @click="switchToHtmlEngine"
           class="w-full text-left sm:hidden flex items-center gap-3 px-3 py-2 rounded-md text-xs font-medium text-link dark:text-darklink hover:bg-lightprimary dark:hover:bg-darkprimary hover:text-primary transition cursor-pointer"
         >
@@ -218,6 +224,7 @@ onUnmounted(() => {
 
       <div class="pt-1.5">
         <a
+          role="menuitem"
           href="/logout"
           @click="handleLogoutClick"
           class="flex items-center gap-3 px-3 py-2 rounded-md text-xs font-medium text-error hover:bg-lighterror dark:hover:bg-darkerror transition"

@@ -59,6 +59,8 @@ final class HostProfileLibrary
         'login',
         'logout',
         'register',
+        'forgot-password',
+        'sifremi-unuttum',
         'auth',
         'profile',
         'legal',
@@ -94,7 +96,7 @@ final class HostProfileLibrary
     /**
      * Normalizes an HTTP host header or domain pattern into lowercase hostname without port.
      *
-     * @param string $rawHost Raw host string (e.g. `Farma.Example.com:8443`)
+     * @param string $rawHost Raw host string (e.g. `Portal.Example.com:8443`)
      * @return string Normalized hostname or empty string when invalid
      */
     public static function normalizeHost(string $rawHost): string
@@ -131,16 +133,40 @@ final class HostProfileLibrary
     }
 
     /**
-     * Normalizes an incoming URI path by unifying slashes and stripping repeated `index.php` prefixes.
+     * Normalizes an incoming URI path by decoding percent-encoded sequences, unifying slashes,
+     * stripping subdirectory `baseURL` prefixes, and removing repeated `index.php` segments.
      *
      * @param string $rawPath Raw request path or route path
      * @return string Clean lowercase path without leading/trailing slashes
      */
     public static function normalizeRoutePath(string $rawPath): string
     {
-        $clean = str_replace('\\', '/', $rawPath);
+        $decoded = $rawPath;
+        for ($i = 0; $i < 3; $i++) {
+            $next = rawurldecode($decoded);
+            if ($next === $decoded) {
+                break;
+            }
+            $decoded = $next;
+        }
+
+        $clean = str_replace('\\', '/', $decoded);
         $clean = (string) preg_replace('#/+#', '/', $clean);
         $clean = strtolower(trim($clean, '/'));
+
+        while ($clean === 'index.php' || str_starts_with($clean, 'index.php/')) {
+            $clean = $clean === 'index.php' ? '' : ltrim(substr($clean, strlen('index.php/')), '/');
+        }
+
+        try {
+            $baseUrl  = function_exists('config') ? (string) (config('App')->baseURL ?? '') : '';
+            $basePath = strtolower(trim((string) (parse_url($baseUrl, PHP_URL_PATH) ?? ''), '/'));
+            if ($basePath !== '' && ($clean === $basePath || str_starts_with($clean, $basePath . '/'))) {
+                $clean = $clean === $basePath ? '' : ltrim(substr($clean, strlen($basePath)), '/');
+            }
+        } catch (\Throwable $e) {
+            // Preserve normalized path when App config is unavailable
+        }
 
         while ($clean === 'index.php' || str_starts_with($clean, 'index.php/')) {
             $clean = $clean === 'index.php' ? '' : ltrim(substr($clean, strlen('index.php/')), '/');
@@ -432,7 +458,10 @@ final class HostProfileLibrary
             return true;
         }
 
-        $clean    = self::normalizeRoutePath($routePath);
+        $clean = self::normalizeRoutePath($routePath);
+        if ($clean === 'menumng/api') {
+            return true;
+        }
         $firstSeg = (string) explode('/', $clean, 2)[0];
         if ($firstSeg === 'preview-page') {
             return ! empty($profile['allowAdmin']);
@@ -489,16 +518,20 @@ final class HostProfileLibrary
             }
         }
 
-        // Map legacy/shared REST API v1 routes cleanly to their owning module
+        // Map legacy/shared REST API v1 routes dynamically to their owning module
         if (str_starts_with($normalized, 'api/v1/')) {
             $rest = substr($normalized, strlen('api/v1/'));
             $seg  = (string) explode('/', $rest, 2)[0];
             if ($seg !== '') {
-                if ($seg === 'rxbiodermakart' || $seg === 'rxcustomer' || str_starts_with($seg, 'rx')) {
-                    return isset($allModules['rx']) ? 'rx' : null;
-                }
                 if (isset($allModules[$seg])) {
                     return $seg;
+                }
+                $modKeys = array_map('strval', array_keys($allModules));
+                usort($modKeys, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
+                foreach ($modKeys as $modKey) {
+                    if ($modKey !== '' && str_starts_with($seg, $modKey)) {
+                        return $modKey;
+                    }
                 }
             }
         }

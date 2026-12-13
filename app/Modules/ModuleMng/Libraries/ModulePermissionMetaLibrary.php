@@ -226,8 +226,8 @@ final class ModulePermissionMetaLibrary
 
             $actor           = (function_exists('auth') && auth()->loggedIn()) ? auth()->user() : null;
             $actorIsSuper    = $actor instanceof User && $actor->inGroup('superadmin');
-            $actorCanUserMng = $actorIsSuper || ($actor instanceof User && $actor->can('usermng.access'));
-            $actorCanRevoke  = $actorIsSuper || ($actor instanceof User && $actor->can('modulemng.action') && $actor->can($permission));
+            $actorCanUserMng = $actor instanceof User && $actor->can('usermng.access');
+            $actorCanRevoke  = $actor instanceof User && $actor->can('modulemng.action') && $actor->can($permission);
 
             $users = [];
             foreach ($rows as $r) {
@@ -249,7 +249,7 @@ final class ModulePermissionMetaLibrary
                     'fullName'  => $fullName,
                     'groups'    => $userGroups,
                     'canRevoke' => $actorCanRevoke && $canManageTarget,
-                    'editUrl'   => ($actorCanUserMng && $canManageTarget) ? ('/usermng/edit/' . $uid . '?tab=permissions') : '',
+                    'editUrl'   => ($actorCanUserMng && $canManageTarget) ? site_url('usermng/edit/' . $uid . '?tab=permissions') : '',
                 ];
             }
 
@@ -273,7 +273,7 @@ final class ModulePermissionMetaLibrary
      * @param string $permission Permission key to revoke
      * @param int    $userId     Target Shield user ID
      *
-     * @return array{success: bool, message: string, remainingCount?: int}
+     * @return array{success: bool, forbidden?: bool, message: string, remainingCount?: int}
      */
     public static function revokeDirectPermissionFromUser(string $permission, int $userId): array
     {
@@ -283,8 +283,8 @@ final class ModulePermissionMetaLibrary
         }
 
         $actor = (function_exists('auth') && auth()->loggedIn()) ? auth()->user() : null;
-        if (! ($actor instanceof User) || (! $actor->inGroup('superadmin') && (! $actor->can('modulemng.action') || ! $actor->can($permission)))) {
-            return ['success' => false, 'message' => lang('RoleMng.no_permission')];
+        if (! ($actor instanceof User) || ! $actor->can('modulemng.action') || ! $actor->can($permission)) {
+            return ['success' => false, 'forbidden' => true, 'message' => lang('ModuleMng.unauthorized')];
         }
 
         try {
@@ -293,10 +293,35 @@ final class ModulePermissionMetaLibrary
                 return ['success' => false, 'message' => lang('ModuleMng.invalid_perm_or_user')];
             }
             if ($targetUser->inGroup('superadmin') && ! $actor->inGroup('superadmin')) {
-                return ['success' => false, 'message' => lang('RoleMng.no_permission')];
+                return ['success' => false, 'forbidden' => true, 'message' => lang('ModuleMng.unauthorized')];
+            }
+
+            if ((int) $actor->id === (int) $targetUser->id && $permission === 'modulemng.action') {
+                $matrix = (array) ((function_exists('setting') ? setting('AuthGroups.matrix') : null) ?? config('AuthGroups')->matrix ?? []);
+                $keptByGroup = false;
+                foreach ($actor->getGroups() as $grp) {
+                    $gPerms = array_map('strval', (array) ($matrix[$grp] ?? []));
+                    if (\CodeIgniter\Shield\Authorization\PermissionMatcher::matches($permission, $gPerms)) {
+                        $keptByGroup = true;
+                        break;
+                    }
+                }
+                if (! $keptByGroup) {
+                    return ['success' => false, 'forbidden' => true, 'message' => lang('ModuleMng.self_revoke_lockout_err')];
+                }
             }
 
             $targetUser->removePermission($permission);
+            if (method_exists($targetUser, 'revokeAllAccessTokens')) {
+                try {
+                    $targetUser->revokeAllAccessTokens();
+                } catch (\Throwable $tokenErr) {
+                    log_message('warning', '[ModulePermissionMetaLibrary] Access token revocation skipped for user #{uid}: {msg}', [
+                        'uid' => $userId,
+                        'msg' => $tokenErr->getMessage(),
+                    ]);
+                }
+            }
 
             $db            = Database::connect();
             $shieldTables  = config('Auth')->tables;

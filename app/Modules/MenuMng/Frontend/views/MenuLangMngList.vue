@@ -18,6 +18,11 @@ import {
   readMenuMngInitState,
   resolveMenuLangLabel
 } from '../utils/menumngApi'
+import {
+  collectAllLangMenuItems,
+  isOppositeLangModeDirty,
+  resolveInitialLangRows
+} from '../utils/menumngTree'
 import { menumngFetchJson, syncMenuMngCsrf } from '../utils/menumngHttp'
 
 const { t, locale } = useI18n()
@@ -41,12 +46,8 @@ const DEFAULT_FALLBACK_LANGS = [
 const canAction = ref(typeof initData.canAction === 'boolean' ? initData.canAction : Boolean(cached.canAction))
 const defaultLanguage = ref(String(initData.defaultLanguage || cached.defaultLanguage || 'tr').toLowerCase())
 const snapshotHash = ref(String(initData.snapshotHash || cached.snapshotHash || ''))
-const menuTree = ref(Array.isArray(initData.menuTree) ? initData.menuTree : (Array.isArray(cached.menuTree) ? cached.menuTree : []))
-const allLanguages = ref(
-  Array.isArray(initData.allLanguages) && initData.allLanguages.length
-    ? normalizeMenuLanguageRows(initData.allLanguages)
-    : (Array.isArray(cached.allLanguages) && cached.allLanguages.length ? normalizeMenuLanguageRows(cached.allLanguages) : DEFAULT_FALLBACK_LANGS)
-)
+const menuTree = ref(Array.isArray(initData.menuTree) ? initData.menuTree : (cached.menuTree || []))
+const allLanguages = ref(resolveInitialLangRows(initData, cached, DEFAULT_FALLBACK_LANGS, normalizeMenuLanguageRows))
 
 const buildEditableSnapshot = () => JSON.stringify({ menuTree: menuTree.value, allLanguages: allLanguages.value })
 const savedSnapshot = ref(buildEditableSnapshot())
@@ -57,6 +58,22 @@ const groupSearch = ref('')
 const activeGroupKey = ref('all')
 const isSubmitting = ref(false)
 const errorMsg = ref('')
+const unsavedModalState = ref({ open: false, detail: '', callback: null })
+
+/** Guards mode switches or navigation when dirty edits exist. @param {string} detail @param {Function} fn @returns {void} */
+const guardUnsavedNav = (detail, fn) => {
+  unsavedModalState.value = { open: true, detail, callback: fn }
+}
+const confirmDiscardChanges = () => {
+  const cb = unsavedModalState.value.callback
+  unsavedModalState.value = { open: false, detail: '', callback: null }
+  if (typeof cb === 'function') {
+    cb()
+  }
+}
+const cancelDiscardChanges = () => {
+  unsavedModalState.value = { open: false, detail: '', callback: null }
+}
 
 /** Checks whether a language row matches locked `Site.defaultLanguage`. @param {Record<string, any>} langRow @returns {boolean} */
 const isDefaultLanguageRow = (langRow) => {
@@ -112,10 +129,35 @@ const displayedMenuItems = computed(() => {
   return rows
 })
 
-/** Switches active sidebar filter group. @param {string} key @returns {void} */
+/** Returns status switch lock tooltip avoiding nested ternaries. @param {Record<string, any>} langRow @returns {string} */
+const languageStatusTooltip = (langRow) => {
+  if (!canAction.value) {
+    return t('MenuMng.readonly_reason')
+  }
+  return isDefaultLanguageRow(langRow) ? t('MenuMng.langmng_default_lang_locked').replace('{0}', defaultLanguage.value.toUpperCase()) : ''
+}
+
+/** Switches active sidebar filter group cleanly while guarding cross-mode dirty edits. @param {string} key @returns {void} */
 const selectGroup = (key) => {
-  activeGroupKey.value = key
-  errorMsg.value = ''
+  const targetGroup = sidebarGroups.value.find((g) => g.key === key)
+  const applySelect = () => {
+    activeGroupKey.value = key
+    errorMsg.value = ''
+  }
+  if (canAction.value && isOppositeLangModeDirty(savedSnapshot.value, menuTree.value, allLanguages.value, activeGroupKey.value, key)) {
+    guardUnsavedNav(targetGroup?.title || '', applySelect)
+    return
+  }
+  applySelect()
+}
+
+/** Navigates back to MenuMng hierarchy while guarding unsaved edits. @returns {void} */
+const goBackToMenuMng = () => {
+  if (isDirty.value) {
+    guardUnsavedNav(t('MenuMng.menu_hierarchy_btn'), () => navigateTo('/menumng'))
+    return
+  }
+  navigateTo('/menumng')
 }
 
 /** Syncs Turkish title updates back into item `title`. @param {Record<string, any>} item @param {string} code @returns {void} */
@@ -217,9 +259,7 @@ const handleSave = async () => {
     : {
         group_key: activeGroupKey.value,
         expected_snapshot_hash: snapshotHash.value,
-        items: displayedMenuItems.value.map((item) => ({
-          id: item.id, title: item.title_lang?.tr || item.title, title_lang: item.title_lang || {}, is_active: item.is_active
-        }))
+        items: collectAllLangMenuItems(menuTree.value)
       }
   try {
     const { data } = await menumngFetchJson(url, { method: 'POST', body })
@@ -257,12 +297,26 @@ const handleBeforeUnload = (event) => {
   }
 }
 
+const handleEscapeKey = (event) => {
+  if (event.key === 'Escape' && unsavedModalState.value.open) {
+    cancelDiscardChanges()
+  }
+}
+
 onMounted(() => {
+  if (initData.flash?.error) {
+    errorMsg.value = String(initData.flash.error)
+    pushToast({ type: 'error', title: t('MenuMng.toast_error_title'), message: String(initData.flash.error) })
+  } else if (initData.flash?.success) {
+    pushToast({ type: 'success', title: t('MenuMng.toast_success_title'), message: String(initData.flash.success) })
+  }
   fetchState()
   window.addEventListener('beforeunload', handleBeforeUnload)
+  document.addEventListener('keydown', handleEscapeKey)
 })
 onUnmounted(() => {
   window.removeEventListener('beforeunload', handleBeforeUnload)
+  document.removeEventListener('keydown', handleEscapeKey)
 })
 </script>
 
@@ -281,7 +335,7 @@ onUnmounted(() => {
           <span v-if="canAction && isDirty" class="badge-warning animate-pulse">
             <span class="w-2 h-2 rounded-full bg-warning"></span><span>{{ t('MenuMng.langmng_unsaved_changes') }}</span>
           </span>
-          <a href="/menumng" @click.prevent="navigateTo('/menumng')" class="btn-outline">
+          <a href="/menumng" @click.prevent="goBackToMenuMng" class="btn-outline">
             <i class="pi pi-bars text-xs text-primary"></i><span>{{ t('MenuMng.menu_hierarchy_btn') }}</span>
           </a>
           <button v-if="canAction && isDirty" type="button" @click="resetChanges" class="btn-outline-sm">
@@ -361,12 +415,12 @@ onUnmounted(() => {
                 <tr v-for="(langRow, idx) in allLanguages" :key="idx" class="table-row align-top">
                   <td class="px-4 py-4 text-center font-mono text-xs text-muted pt-5">{{ idx + 1 }}</td>
                   <td class="px-4 py-4 space-y-1.5">
-                    <input type="text" v-model="langRow.code" :disabled="!canAction || isDefaultLanguageRow(langRow)" maxlength="10" :placeholder="t('MenuMng.langmng_placeholder_lang_code')" :aria-label="t('MenuMng.langmng_col_code')" class="form-control w-full font-mono lowercase text-xs" />
+                    <input type="text" v-model="langRow.code" :disabled="!canAction || isDefaultLanguageRow(langRow)" maxlength="5" :placeholder="t('MenuMng.langmng_placeholder_lang_code')" :aria-label="t('MenuMng.langmng_col_code')" :title="!canAction ? t('MenuMng.readonly_reason') : ''" class="form-control w-full font-mono lowercase text-xs" />
                     <span v-if="isDefaultLanguageRow(langRow)" class="badge-primary"><i class="pi pi-lock text-xs"></i><span>{{ t('MenuMng.langmng_default_badge') }}</span></span>
                   </td>
-                  <td class="px-4 py-4 text-center"><input type="number" v-model.number="langRow.order" :disabled="!canAction" :aria-label="t('MenuMng.langmng_col_order')" class="form-control w-16 text-center font-mono mx-auto text-xs" /></td>
+                  <td class="px-4 py-4 text-center"><input type="number" min="1" max="9999" v-model.number="langRow.order" :disabled="!canAction" :aria-label="t('MenuMng.langmng_col_order')" :title="!canAction ? t('MenuMng.readonly_reason') : ''" class="form-control w-16 text-center font-mono mx-auto text-xs" /></td>
                   <td class="px-4 py-4 text-center pt-4">
-                    <button type="button" role="switch" :aria-checked="Number(langRow.status) === 1" :aria-label="`${langRow.code} — ${t('MenuMng.langmng_col_status')}`" :disabled="!canAction || isDefaultLanguageRow(langRow)" :title="isDefaultLanguageRow(langRow) ? t('MenuMng.langmng_default_lang_locked').replace('{0}', defaultLanguage.toUpperCase()) : ''" @click="toggleLanguageStatus(langRow)" :class="[Number(langRow.status) === 1 ? 'badge-success' : 'badge-neutral', canAction && !isDefaultLanguageRow(langRow) ? 'cursor-pointer' : 'cursor-not-allowed opacity-80']">
+                    <button type="button" role="switch" :aria-checked="Number(langRow.status) === 1" :aria-label="`${langRow.code} — ${t('MenuMng.langmng_col_status')}`" :disabled="!canAction || isDefaultLanguageRow(langRow)" :title="languageStatusTooltip(langRow)" @click="toggleLanguageStatus(langRow)" :class="[Number(langRow.status) === 1 ? 'badge-success' : 'badge-neutral', canAction && !isDefaultLanguageRow(langRow) ? 'cursor-pointer' : 'cursor-not-allowed opacity-80']">
                       <span :class="Number(langRow.status) === 1 ? 'bg-success' : 'bg-darklink'" class="w-1.5 h-1.5 rounded-full"></span>
                       <span>{{ Number(langRow.status) === 1 ? t('App.active') : t('App.passive') }}</span>
                     </button>
@@ -420,7 +474,7 @@ onUnmounted(() => {
                   </td>
                   <td class="px-4 py-4 text-center pt-5"><span :class="Number(item.is_header) === 1 ? 'badge-primary' : 'badge-neutral'">{{ Number(item.is_header) === 1 ? t('MenuMng.level_main_header') : t('MenuMng.level_sub_link') }}</span></td>
                   <td class="px-4 py-4 text-center pt-4">
-                    <button type="button" role="switch" :aria-checked="Number(item.is_active) === 1" :aria-label="`${item.title} — ${t('MenuMng.langmng_col_status')}`" :disabled="!canAction" @click="toggleItemStatus(item)" :class="[Number(item.is_active) === 1 ? 'badge-success' : 'badge-neutral', canAction ? 'cursor-pointer' : 'cursor-default']">
+                    <button type="button" role="switch" :aria-checked="Number(item.is_active) === 1" :aria-label="`${item.title} — ${t('MenuMng.langmng_col_status')}`" :disabled="!canAction" :title="!canAction ? t('MenuMng.readonly_reason') : ''" @click="toggleItemStatus(item)" :class="[Number(item.is_active) === 1 ? 'badge-success' : 'badge-neutral', canAction ? 'cursor-pointer' : 'cursor-default']">
                       <span :class="Number(item.is_active) === 1 ? 'bg-success' : 'bg-darklink'" class="w-1.5 h-1.5 rounded-full"></span>
                       <span>{{ Number(item.is_active) === 1 ? t('App.active') : t('App.passive') }}</span>
                     </button>
@@ -444,5 +498,24 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
+
+    <Teleport to="body">
+      <div v-if="unsavedModalState.open" role="dialog" aria-modal="true" :aria-label="t('MenuMng.unsaved_changes_title')" @click.self="cancelDiscardChanges" class="modal-backdrop">
+        <div class="modal-card max-w-md w-full p-6 space-y-5">
+          <div class="flex items-start gap-4">
+            <div class="section-icon-box-warning w-12 h-12 shrink-0"><i class="pi pi-exclamation-triangle text-xl"></i></div>
+            <div class="flex-1 min-w-0">
+              <h3 class="text-base font-bold text-ld">{{ t('MenuMng.unsaved_changes_title') }}</h3>
+              <p class="mt-1.5 text-xs text-muted leading-relaxed">{{ t('MenuMng.unsaved_changes_desc') }}</p>
+              <p v-if="unsavedModalState.detail" class="mt-2 font-mono text-xs text-primary font-semibold truncate">{{ unsavedModalState.detail }}</p>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="button" @click="cancelDiscardChanges" class="btn-outline"><i class="pi pi-arrow-left text-xs"></i><span>{{ t('MenuMng.stay_on_form') }}</span></button>
+            <button type="button" @click="confirmDiscardChanges" class="btn"><i class="pi pi-check text-xs"></i><span>{{ t('MenuMng.discard_and_continue') }}</span></button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>

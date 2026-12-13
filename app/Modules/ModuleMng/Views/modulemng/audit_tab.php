@@ -9,7 +9,7 @@
  * @var bool|null              $canViewDetails
  * @var bool|null              $canAccessAuditMng
  */
-$canViewDetails    = ! isset($canViewDetails) || ! empty($canViewDetails);
+$canViewDetails    = ! empty($canViewDetails);
 $canAccessAuditMng = ! empty($canAccessAuditMng);
 ?>
 <?php if ($canViewDetails): ?>

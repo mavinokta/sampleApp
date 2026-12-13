@@ -16,6 +16,7 @@
     $allowTheme = $pubCtx['allowTheme'];
     $isLoggedIn = $pubCtx['isLoggedIn'];
     $homeUrl    = $pubCtx['homeUrl'];
+    $refreshUrl = (string) ($pubCtx['refreshUrl'] ?? $homeUrl);
     $errTitle   = $pubCtx['errTitle'];
     $errDesc    = $pubCtx['errDesc'];
     $btnRefresh = $pubCtx['btnRefresh'];
@@ -61,6 +62,8 @@
             }
             if (isDark) {
                 document.documentElement.classList.add('dark');
+            } else {
+                document.documentElement.classList.remove('dark');
             }
         })();
     </script>
@@ -85,14 +88,13 @@
             </p>
 
             <div class="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
-                <button 
-                    type="button" 
-                    onclick="window.location.reload()" 
+                <a
+                    href="<?= esc($refreshUrl, 'attr') ?>"
                     class="w-full sm:w-auto btn-outline text-xs"
                 >
                     <i class="pi pi-refresh text-xs"></i>
                     <span><?= esc($btnRefresh) ?></span>
-                </button>
+                </a>
 
                 <a 
                     href="<?= esc($homeUrl, 'attr') ?>" 

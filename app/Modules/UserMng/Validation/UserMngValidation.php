@@ -97,6 +97,7 @@ final class UserMngValidation
                 ],
                 'errors' => [
                     'required'    => 'UserMng.validation.email.required',
+                    'max_length'  => 'UserMng.validation.email.maxLength',
                     'valid_email' => 'UserMng.validation.email.valid',
                     'is_unique'   => 'UserMng.validation.email.unique',
                 ],
@@ -143,8 +144,11 @@ final class UserMngValidation
                 'errors' => $groupErrors,
             ],
             'active' => [
-                'label' => lang('UserMng.status'),
-                'rules' => ['permit_empty', 'in_list[0,1,true,false]'],
+                'label'  => lang('UserMng.status'),
+                'rules'  => ['permit_empty', 'in_list[0,1,true,false]'],
+                'errors' => [
+                    'in_list' => 'UserMng.validation.status.invalid',
+                ],
             ],
         ];
     }
@@ -180,8 +184,12 @@ final class UserMngValidation
                 ],
             ],
             'phone_country_code' => [
-                'label' => lang('UserMng.phone'),
-                'rules' => ['permit_empty', 'max_length[5]', 'regex_match[/^\+?[0-9]{1,4}$/]'],
+                'label'  => lang('UserMng.phone'),
+                'rules'  => ['permit_empty', 'max_length[5]', 'regex_match[/^\+?[0-9]{1,4}$/]'],
+                'errors' => [
+                    'max_length'  => 'UserMng.validation.phoneCountryCode.invalid',
+                    'regex_match' => 'UserMng.validation.phoneCountryCode.invalid',
+                ],
             ],
             'phone' => [
                 'label'  => lang('UserMng.phone'),
@@ -193,28 +201,49 @@ final class UserMngValidation
                 ],
             ],
             'age' => [
-                'label' => lang('UserMng.age'),
-                'rules' => ['permit_empty', 'integer', 'greater_than[0]', 'less_than[150]'],
+                'label'  => lang('UserMng.age'),
+                'rules'  => ['permit_empty', 'integer', 'greater_than[0]', 'less_than[150]'],
+                'errors' => [
+                    'integer'      => 'UserMng.validation.age.numeric',
+                    'greater_than' => 'UserMng.validation.age.min',
+                    'less_than'    => 'UserMng.validation.age.max',
+                ],
             ],
             'gender' => [
-                'label' => lang('UserMng.gender'),
-                'rules' => ['permit_empty', "in_list[{$genderList}]"],
+                'label'  => lang('UserMng.gender'),
+                'rules'  => ['permit_empty', "in_list[{$genderList}]"],
+                'errors' => [
+                    'in_list' => 'UserMng.validation.gender.invalid',
+                ],
             ],
             'country' => [
-                'label' => lang('UserMng.country'),
-                'rules' => ['permit_empty', 'max_length[8]', 'alpha_numeric'],
+                'label'  => lang('UserMng.country'),
+                'rules'  => ['permit_empty', 'max_length[8]', 'alpha_numeric'],
+                'errors' => [
+                    'max_length'    => 'UserMng.validation.country.invalid',
+                    'alpha_numeric' => 'UserMng.validation.country.invalid',
+                ],
             ],
             'city' => [
-                'label' => lang('UserMng.city'),
-                'rules' => ['permit_empty', 'max_length[20]'],
+                'label'  => lang('UserMng.city'),
+                'rules'  => ['permit_empty', 'max_length[20]'],
+                'errors' => [
+                    'max_length' => 'UserMng.validation.city.maxLength',
+                ],
             ],
             'nationality' => [
-                'label' => lang('UserMng.country'),
-                'rules' => ['permit_empty', 'max_length[50]'],
+                'label'  => lang('UserMng.country'),
+                'rules'  => ['permit_empty', 'max_length[50]'],
+                'errors' => [
+                    'max_length' => 'UserMng.validation.nationality.maxLength',
+                ],
             ],
             'active' => [
-                'label' => lang('UserMng.status'),
-                'rules' => ['permit_empty', 'in_list[0,1,true,false]'],
+                'label'  => lang('UserMng.status'),
+                'rules'  => ['permit_empty', 'in_list[0,1,true,false]'],
+                'errors' => [
+                    'in_list' => 'UserMng.validation.status.invalid',
+                ],
             ],
         ];
     }
@@ -259,8 +288,11 @@ final class UserMngValidation
     {
         return [
             'notes' => [
-                'label' => lang('UserMng.admin_notes_label'),
-                'rules' => ['permit_empty', 'max_length[5000]'],
+                'label'  => lang('UserMng.admin_notes_label'),
+                'rules'  => ['permit_empty', 'max_length[5000]'],
+                'errors' => [
+                    'max_length' => 'UserMng.validation.notes.maxLength',
+                ],
             ],
         ];
     }
@@ -276,13 +308,20 @@ final class UserMngValidation
     {
         return [
             $field => [
-                'label' => lang('UserMng.profile_image.title'),
-                'rules' => [
+                'label'  => lang('UserMng.profile_image.title'),
+                'rules'  => [
                     "uploaded[{$field}]",
                     "is_image[{$field}]",
                     "mime_in[{$field},image/jpg,image/jpeg,image/png,image/webp]",
                     "ext_in[{$field},jpg,jpeg,png,webp]",
                     "max_size[{$field},2048]",
+                ],
+                'errors' => [
+                    'uploaded' => 'UserMng.no_file_uploaded',
+                    'is_image' => 'UserMng.validation.image.invalid',
+                    'mime_in'  => 'UserMng.validation.image.invalid',
+                    'ext_in'   => 'UserMng.validation.image.invalid',
+                    'max_size' => 'UserMng.image_size_exceeded',
                 ],
             ],
         ];

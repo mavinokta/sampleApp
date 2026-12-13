@@ -29,7 +29,7 @@ defineProps({
   },
   canAction: {
     type: Boolean,
-    default: true
+    default: false
   },
   isSuperadmin: {
     type: Boolean,
@@ -75,7 +75,7 @@ const emit = defineEmits([
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5" v-if="tabFormValues[modTab.key]">
           <template v-for="field in (modTab.fields || [])" :key="field.name || field.key">
-            <div v-if="field.type === 'switch' || field.type === 'boolean'" class="md:col-span-2 pt-2 flex items-center justify-between gap-4 border-t border-ld">
+            <div v-if="field.type === 'switch' || field.type === 'boolean'" :title="(!canAction || modTab.canSave === false) ? t('ModuleMng.readonly_reason') : ''" class="md:col-span-2 pt-2 flex items-center justify-between gap-4 border-t border-ld">
               <div class="space-y-0.5" :class="(canAction && modTab.canSave !== false) ? 'cursor-pointer' : ''" @click="(canAction && modTab.canSave !== false) && (tabFormValues[modTab.key][field.name || field.key] = !tabFormValues[modTab.key][field.name || field.key])">
                 <span class="text-xs font-bold text-ld block">{{ field.label }}</span>
                 <p v-if="field.description" class="text-xs text-muted">{{ field.description }}</p>
@@ -84,6 +84,7 @@ const emit = defineEmits([
                 <button
                   type="button"
                   :disabled="!canAction || modTab.canSave === false"
+                  :title="(!canAction || modTab.canSave === false) ? t('ModuleMng.readonly_reason') : ''"
                   :class="tabFormValues[modTab.key][field.name || field.key] ? 'bg-primary' : 'bg-bordergray dark:bg-darkgray'"
                   class="toggle-track"
                 >
@@ -99,13 +100,13 @@ const emit = defineEmits([
             </div>
             <div v-else-if="field.type === 'select'" class="space-y-1.5">
               <label class="form-label mb-0">{{ field.label }}</label>
-              <select v-model="tabFormValues[modTab.key][field.name || field.key]" :disabled="!canAction || modTab.canSave === false" class="form-select" :class="(canAction && modTab.canSave !== false) ? 'cursor-pointer' : 'opacity-70 cursor-not-allowed'">
+              <select v-model="tabFormValues[modTab.key][field.name || field.key]" :disabled="!canAction || modTab.canSave === false" :title="(!canAction || modTab.canSave === false) ? t('ModuleMng.readonly_reason') : ''" class="form-select" :class="(canAction && modTab.canSave !== false) ? 'cursor-pointer' : 'opacity-70 cursor-not-allowed'">
                 <option v-for="opt in (field.options || [])" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
               </select>
             </div>
             <div v-else class="space-y-1.5" :class="Number(field.colSpan || 1) === 2 ? 'md:col-span-2' : ''">
               <label class="form-label mb-0">{{ field.label }}</label>
-              <input type="text" v-model="tabFormValues[modTab.key][field.name || field.key]" :disabled="!canAction || modTab.canSave === false" :placeholder="field.placeholder || ''" class="form-control px-3.5 py-2.5 text-xs disabled:opacity-75">
+              <input type="text" v-model="tabFormValues[modTab.key][field.name || field.key]" maxlength="500" :disabled="!canAction || modTab.canSave === false" :title="(!canAction || modTab.canSave === false) ? t('ModuleMng.readonly_reason') : ''" :placeholder="field.placeholder || ''" class="form-control px-3.5 py-2.5 text-xs disabled:opacity-75">
             </div>
           </template>
         </div>
@@ -120,7 +121,7 @@ const emit = defineEmits([
 
     <!-- UNINSTALL CONFIRMATION MODAL -->
     <Teleport to="body">
-      <div v-if="uninstallModal.open" class="modal-backdrop" @click.self="uninstallModal.open = false">
+      <div v-if="uninstallModal.open" class="modal-backdrop" role="dialog" aria-modal="true" @click.self="uninstallModal.open = false">
         <div class="modal-card w-full max-w-md p-6 space-y-4">
           <div class="flex items-start gap-3">
             <div class="section-icon-box-error"><i class="pi pi-exclamation-triangle text-base"></i></div>
@@ -146,7 +147,7 @@ const emit = defineEmits([
 
     <!-- SUDO PASSWORD VERIFICATION MODAL -->
     <Teleport to="body">
-      <div v-if="sudoModal.open" class="modal-backdrop" @click.self="sudoModal.open = false">
+      <div v-if="sudoModal.open" class="modal-backdrop" role="dialog" aria-modal="true" @click.self="sudoModal.open = false">
         <form @submit.prevent="emit('submit-sudo')" class="modal-card w-full max-w-md p-6 space-y-4">
           <div class="flex items-start gap-3">
             <div class="section-icon-box-warning"><i class="pi pi-lock text-base"></i></div>

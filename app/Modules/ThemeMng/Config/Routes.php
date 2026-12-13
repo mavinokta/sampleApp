@@ -12,15 +12,15 @@ use CodeIgniter\Router\RouteCollection;
  *
  * @var RouteCollection $routes
  */
-$routes->group('', ['namespace' => 'Modules\ThemeMng\Controllers', 'filter' => ['csrf']], static function (RouteCollection $routes): void {
+$routes->group('', ['namespace' => 'Modules\ThemeMng\Controllers'], static function (RouteCollection $routes): void {
     $routes->get('/', 'Home::index');
     $routes->get('landing', 'Home::landing');
     $routes->get('landing/(:segment)', 'Home::landing/$1');
-    $routes->get('preview-page/(:segment)', 'Home::previewPage/$1', ['filter' => 'session']);
-    $routes->get('dashboard', 'Home::index', ['filter' => 'session']);
-    $routes->get('dashboard/csrf', 'Home::csrfRefresh', ['filter' => ['session', 'throttle:30,60,csrf_refresh']]);
-    $routes->post('switch-engine/(:segment)', 'Home::switchEngine/$1', ['filter' => 'session']);
-    $routes->get('switch-engine/(:segment)', 'Home::switchEngine/$1', ['filter' => 'session']);
-    $routes->post('switch-language/(:segment)', 'Home::switchLanguage/$1');
-    $routes->get('switch-language/(:segment)', 'Home::switchLanguage/$1');
+    $routes->get('preview-page/(:segment)', 'Home::previewPage/$1', ['filter' => ['custom_permission:theme.access,theme.view,modulemng.access,settings.access,legalmng.access', 'session', 'throttle:30,60,theme_preview']]);
+    $routes->get('dashboard', 'Home::index', ['filter' => ['custom_permission', 'session']]);
+    $routes->get('dashboard/csrf', 'Home::csrfRefresh', ['filter' => ['custom_permission', 'session', 'throttle:30,60,csrf_refresh']]);
+    $routes->post('switch-engine/(:segment)', 'Home::switchEngine/$1', ['filter' => ['csrf', 'custom_permission', 'session', 'throttle:30,60,engine_switch']]);
+    $routes->get('switch-engine/(:segment)', 'Home::switchEngine/$1', ['filter' => ['custom_permission', 'session', 'throttle:30,60,engine_switch']]);
+    $routes->post('switch-language/(:segment)', 'Home::switchLanguage/$1', ['filter' => ['csrf', 'throttle:30,60,lang_switch']]);
+    $routes->get('switch-language/(:segment)', 'Home::switchLanguage/$1', ['filter' => ['throttle:30,60,lang_switch']]);
 });

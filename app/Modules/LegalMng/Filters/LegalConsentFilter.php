@@ -11,6 +11,7 @@ use CodeIgniter\HTTP\ResponseInterface;
 use Modules\LegalMng\Libraries\LegalRenderer;
 use Modules\LegalMng\Models\LegalPageModel;
 use Modules\ModuleMng\Libraries\ModuleManager;
+use Modules\SettingsMng\Libraries\HostProfileLibrary;
 
 /**
  * LegalConsentFilter (`app/Modules/LegalMng/Filters/LegalConsentFilter.php`)
@@ -79,6 +80,7 @@ final class LegalConsentFilter implements FilterInterface
 
         if ($isAjaxOrJson) {
             return service('response')
+                ->noCache()
                 ->setStatusCode(422)
                 ->setJSON([
                     'success' => false,
@@ -86,7 +88,13 @@ final class LegalConsentFilter implements FilterInterface
                 ]);
         }
 
-        return redirect()->back()->withInput()->with('error', $message);
+        $rawPath  = (string) $request->getUri()->getPath();
+        $cleanUri = class_exists(HostProfileLibrary::class)
+            ? HostProfileLibrary::normalizeRoutePath($rawPath)
+            : trim($rawPath, '/');
+        $targetRoute = str_starts_with($cleanUri, 'auth/google/complete') ? 'auth/google/complete' : 'register';
+
+        return redirect()->to(site_url($targetRoute))->withInput()->with('error', $message);
     }
 
     /**

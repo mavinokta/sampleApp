@@ -79,6 +79,9 @@ final class ThemeMngSelfTest extends BaseCommand
             'Libraries/LayoutViewData.php',
             'Libraries/PublicLayoutContextLibrary.php',
             'Libraries/SidebarThemeLibrary.php',
+            'Libraries/ThemeRedirectGuardLibrary.php',
+            'Libraries/ThemeVueTranslationLibrary.php',
+            'Libraries/ThemeMngSelfTestHelperLibrary.php',
             'Views/layout/tailwind.php',
             'Views/layout/head_assets.php',
             'Views/layout/header.php',
@@ -116,36 +119,16 @@ final class ThemeMngSelfTest extends BaseCommand
         ];
 
         $missingFiles = [];
-        $hygieneFails = [];
         foreach ($requiredFiles as $rel) {
-            $abs = $baseDir . $rel;
-            if (! is_file($abs)) {
+            if (! is_file($baseDir . $rel)) {
                 $missingFiles[] = $rel;
-                continue;
-            }
-            $raw   = (string) file_get_contents($abs);
-            $lines = substr_count($raw, "\n") + 1;
-            $bytes = strlen($raw);
-            if ($lines >= 780 || $bytes >= 44500 || str_contains($raw, "\r\n")) {
-                $hygieneFails[] = "{$rel} ({$lines}L/{$bytes}B)";
             }
         }
-        foreach ($coreShellFiles as $absShell) {
-            if (! is_file($absShell)) {
-                $missingFiles[] = basename($absShell);
-                continue;
-            }
-            $raw = (string) file_get_contents($absShell);
-            if (str_contains($raw, "\r\n")) {
-                $hygieneFails[] = basename($absShell) . ' (CRLF)';
-            }
-        }
+        $budgetScan = \Modules\ThemeMng\Libraries\ThemeMngSelfTestHelperLibrary::scanModuleBudget($baseDir, $coreShellFiles);
         $this->assertCheck(
-            '1. ThemeMng directory, core helpers, size budgets & LF endings verified',
-            empty($missingFiles) && empty($hygieneFails),
-            empty($missingFiles) && empty($hygieneFails)
-                ? 'All ' . (count($requiredFiles) + count($coreShellFiles)) . ' files present, <780L/<44.5KB & LF'
-                : implode('; ', array_merge($missingFiles, $hygieneFails))
+            '1. ThemeMng recursive directory, core helpers, <700L/<40KB budgets & LF endings verified',
+            empty($missingFiles) && $budgetScan['ok'],
+            empty($missingFiles) ? $budgetScan['detail'] : ('Missing: ' . implode(', ', $missingFiles) . ' | ' . $budgetScan['detail'])
         );
 
         // 2. Registrar::AuthGroups(), Pager(), Exceptions(), and All ThemeMng Routes Check
@@ -289,12 +272,13 @@ final class ThemeMngSelfTest extends BaseCommand
             $pagerHtml = service('pager')->makeLinks(2, 10, 45, 'tailwind');
             $domOk     = $trHtml->isOK()
                 && $trHtml->seeElement('#ci4-html-main')
-                && $trHtml->seeXPath('//meta[@name="X-CSRF-TOKEN"]')
+                && $trHtml->seeXPath('//meta[@name="' . csrf_header() . '"]')
                 && $trHtml->see('Access Denied Flash Test')
                 && str_contains($pagerHtml, 'aria-label=')
                 && $trVue->isOK()
                 && $trVue->seeElement('#app')
                 && $trVue->dontSeeElement('#ci4-html-main')
+                && str_contains($vueOut, "window.vueComponent = 'DashboardView'")
                 && str_contains($vueOut, 'Access Denied Flash Test');
 
             $this->assertCheck(
@@ -480,39 +464,13 @@ final class ThemeMngSelfTest extends BaseCommand
                 : 'Mismatch: mid=' . ($midEngine ?? '') . ' after=' . ($afterEngine ?? '') . ' matched=' . (string) $matchedGroupIdx . ' unmatched=' . (string) $unmatchedGroupIdx
         );
 
-        // 12. Redirect normalization (/logout bypass protection, guest auth return) & landing segment logo context
+        // 12. Redirect guard (/logout & CWE-601 protection, prefetch rejection) & landing segment logo context
         $origReqPrev    = service('request');
         $origLocalePrev = service('language')->getLocale();
         $redirectOk     = false;
         $landingSegOk   = false;
         try {
-            $homeController = new \Modules\ThemeMng\Controllers\Home();
-            $mockReq        = \Config\Services::incomingrequest(null, false);
-            $homeController->initController($mockReq, service('response'), service('logger'));
-
-            $resolvePrevMethod = new \ReflectionMethod(\Modules\ThemeMng\Controllers\Home::class, 'resolveSafePreviousUrl');
-            $fallbackTarget    = (function_exists('auth') && auth()->loggedIn()) ? site_url('/dashboard') : site_url('/');
-
-            $blockedUrls = [
-                site_url('logout'),
-                site_url('index.php/index.php/logout'),
-                rtrim(site_url('/'), '/') . '/./logout',
-                site_url('%6c%6f%67%6f%75%74'),
-            ];
-            $allBlocked = true;
-            foreach ($blockedUrls as $badRef) {
-                $mockReq->setHeader('Referer', $badRef);
-                if ($resolvePrevMethod->invoke($homeController) !== $fallbackTarget) {
-                    $allBlocked = false;
-                }
-            }
-
-            $guestAuthOk = true;
-            if (! (function_exists('auth') && auth()->loggedIn())) {
-                $mockReq->setHeader('Referer', site_url('register'));
-                $guestAuthOk = $resolvePrevMethod->invoke($homeController) === site_url('register');
-            }
-            $redirectOk = $allBlocked && $guestAuthOk;
+            $redirectOk = \Modules\ThemeMng\Libraries\ThemeMngSelfTestHelperLibrary::verifyRedirectGuard();
 
             $segReq = \Config\Services::incomingrequest(null, false);
             $segReq->getUri()->setPath('landing/default');
@@ -523,6 +481,7 @@ final class ThemeMngSelfTest extends BaseCommand
             $redirectOk   = false;
             $landingSegOk = false;
         } finally {
+            \Config\Services::resetSingle('uri');
             \Config\Services::injectMock('request', $origReqPrev);
             \Config\Services::resetSingle('security');
             service('language')->setLocale($origLocalePrev);
@@ -530,12 +489,34 @@ final class ThemeMngSelfTest extends BaseCommand
         }
 
         $this->assertCheck(
-            '12. Redirect path normalization, guest auth return preservation & /landing/{theme} segment context verified',
+            '12. Redirect path normalization, prefetch guard & /landing/{theme} segment context verified',
             $redirectOk && $landingSegOk,
             ($redirectOk && $landingSegOk)
-                ? '/logout bypass vectors blocked, guest /register preserved & /landing/default resolved'
+                ? '/logout & external redirect vectors blocked, prefetch rejected & /landing/default resolved'
                 : 'redirectOk=' . ($redirectOk ? '1' : '0') . ' landingSegOk=' . ($landingSegOk ? '1' : '0')
         );
+
+        // 13..17. Behavioral Regression Suite (`ThemeMngSelfTestHelperLibrary`)
+        $csrfCheck = \Modules\ThemeMng\Libraries\ThemeMngSelfTestHelperLibrary::verifyCsrfRefreshContract();
+        $this->assertCheck('13. Home::csrfRefresh() token, dynamic header & no-store contract verified', $csrfCheck['ok'], $csrfCheck['detail']);
+
+        $engineCheck = \Modules\ThemeMng\Libraries\ThemeMngSelfTestHelperLibrary::verifyEngineResolutionAndHybridRestore();
+        $this->assertCheck('14. LayoutViewData::resolveActiveEngine(), null-session hybrid restore & engine lock verified', $engineCheck['ok'], $engineCheck['detail']);
+
+        $previewCheck = \Modules\ThemeMng\Libraries\ThemeMngSelfTestHelperLibrary::verifyPreviewPageAndLayout();
+        $this->assertCheck('15. Home::previewPage(maintenance) TailwindAdmin layout & unknown 404 status verified', $previewCheck['ok'], $previewCheck['detail']);
+
+        $pubCtxCheck = \Modules\ThemeMng\Libraries\ThemeMngSelfTestHelperLibrary::verifyPublicContextGoogleLoginAndCacheClear();
+        $this->assertCheck('16. PublicLayoutContextLibrary Site.allowGoogleLogin & system.cache_cleared verified', $pubCtxCheck['ok'], $pubCtxCheck['detail']);
+
+        $bellDashCheck = \Modules\ThemeMng\Libraries\ThemeMngSelfTestHelperLibrary::verifyNotificationBellAndCustomRoleDashboard();
+        $this->assertCheck('17. Notification bell URL sanitization/ARIA & custom-role Dashboard audit grid verified', $bellDashCheck['ok'], $bellDashCheck['detail']);
+
+        $vueShellCheck = \Modules\ThemeMng\Libraries\ThemeMngSelfTestHelperLibrary::verifyCoreVueShellIntegrity(
+            ROOTPATH . 'frontend/src',
+            ROOTPATH . 'frontend/vite.config.js'
+        );
+        $this->assertCheck('18. Core Vue 3 MPA shell (frontend/src) budgets, security & ARIA parity verified', $vueShellCheck['ok'], $vueShellCheck['detail']);
 
         CLI::write('------------------------------------------------------------------', 'cyan');
         if ($this->failed === 0) {

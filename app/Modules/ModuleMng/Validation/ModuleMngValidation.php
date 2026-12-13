@@ -13,6 +13,94 @@ namespace Modules\ModuleMng\Validation;
 final class ModuleMngValidation
 {
     /**
+     * Normalizes incoming scalar strings by trimming whitespace and clearing `"null"` / `"undefined"` literals.
+     *
+     * @param array<string, mixed> $input Raw request payload
+     *
+     * @return array<string, mixed>
+     */
+    public static function normalizeInput(array $input): array
+    {
+        $normalized = [];
+        foreach ($input as $key => $val) {
+            if (is_array($val)) {
+                $normalized[(string) $key] = self::normalizeInput($val);
+                continue;
+            }
+            if (is_bool($val) || is_int($val) || is_float($val)) {
+                $normalized[(string) $key] = $val;
+                continue;
+            }
+            $str   = is_scalar($val) ? trim((string) $val) : '';
+            $lower = strtolower($str);
+            $normalized[(string) $key] = ($lower === 'null' || $lower === 'undefined') ? '' : $str;
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * Parses mixed request boolean representations into strict boolean.
+     *
+     * @param mixed $raw Raw field value
+     *
+     * @return bool
+     */
+    public static function parseLooseBool(mixed $raw): bool
+    {
+        return ! empty($raw) && ($raw === true || $raw === 'true' || $raw === 1 || $raw === '1' || $raw === 'on');
+    }
+
+    /**
+     * Builds normalized input payload for `POST /modulemng/update-module-info/{key}`.
+     *
+     * @param string               $moduleKey Target module key
+     * @param array<string, mixed> $input     Normalized request payload
+     *
+     * @return array<string, string>
+     */
+    public static function buildUpdateInfoInput(string $moduleKey, array $input): array
+    {
+        return [
+            'moduleKey'         => trim($moduleKey),
+            'moduleTitle'       => trim((string) ($input['moduleTitle'] ?? '')),
+            'moduleDescription' => trim((string) ($input['moduleDescription'] ?? '')),
+            'moduleIcon'        => trim((string) ($input['moduleIcon'] ?? 'pi pi-box')),
+            'moduleColor'       => trim((string) ($input['moduleColor'] ?? 'brand')),
+            'moduleSiteTitle'   => trim((string) ($input['moduleSiteTitle'] ?? '')),
+            'moduleSiteSlogan'  => trim((string) ($input['moduleSiteSlogan'] ?? '')),
+            'expectedUpdatedAt' => trim((string) ($input['expectedUpdatedAt'] ?? '')),
+        ];
+    }
+
+    /**
+     * Returns validation rules for querying users directly assigned to a permission (`GET /modulemng/permission-users`).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function permissionUsersRules(): array
+    {
+        return [
+            'permission' => [
+                'label'  => lang('ModuleMng.col_rbac'),
+                'rules'  => ['required', 'string', 'max_length[120]', 'regex_match[/^[a-zA-Z0-9._\-]+$/]'],
+                'errors' => [
+                    'required'    => 'ModuleMng.validation.permission_required',
+                    'max_length'  => 'ModuleMng.validation.permission_max_length',
+                    'regex_match' => 'ModuleMng.validation.permission_regex',
+                ],
+            ],
+            'search' => [
+                'label'  => lang('ModuleMng.perm_users_title'),
+                'rules'  => ['permit_empty', 'string', 'max_length[120]'],
+                'errors' => [
+                    'max_length' => 'ModuleMng.validation.search_max_length',
+                ],
+            ],
+        ];
+    }
+
+    /**
      * Returns validation rules for toggling a module's status or installing/uninstalling/updating a module.
      *
      * @return array<string, array<string, mixed>>
@@ -109,7 +197,7 @@ final class ModuleMngValidation
             ],
             'moduleIcon' => [
                 'label'  => lang('ModuleMng.val_module_icon'),
-                'rules'  => ['permit_empty', 'string', 'max_length[64]', 'regex_match[/^[a-z0-9\-\s]+$/i]'],
+                'rules'  => ['permit_empty', 'string', 'max_length[64]', 'regex_match[/^(?:pi\s+pi-[a-z0-9-]+|pi-[a-z0-9-]+|[a-z0-9-]+)$/i]'],
                 'errors' => [
                     'max_length'  => 'ModuleMng.validation.module_icon_max_length',
                     'regex_match' => 'ModuleMng.validation.module_icon_regex',

@@ -15,6 +15,7 @@ use Modules\Profile\Libraries\GoogleOAuthLibrary;
 use Modules\Profile\Libraries\ProfileAuditAndIdentityLibrary;
 use Modules\Profile\Libraries\ProfileImageStorage;
 use Modules\Profile\Libraries\ProfileViewPayloadLibrary;
+use Modules\Profile\Libraries\UserDeviceTracker;
 use Modules\Profile\Models\ProfileModel;
 use Modules\Profile\Models\UserEmailVerificationModel;
 use Modules\Profile\Services\LocationService;
@@ -236,7 +237,8 @@ final class ProfileSelfTest extends BaseCommand
                 && in_array('device_guard', array_keys((array) ($filtersConfig->filters ?? [])), true)
                 && in_array('ip_guard', $globalsBefore, true)
                 && in_array('csp_guard', $globalsBefore, true)
-                && str_contains($routesSrc, "custom_permission:profile.view")
+                && str_contains($routesSrc, "'custom_permission:profile.view', 'session'")
+                && str_contains($routesSrc, "'custom_permission:profile.action', 'session'")
                 && str_contains($routesSrc, "throttle:20,60,profile_write")
         );
 
@@ -267,6 +269,7 @@ final class ProfileSelfTest extends BaseCommand
         $vueMain  = (string) file_get_contents(APPPATH . 'Modules/Profile/Frontend/views/UserProfile.vue');
         $htmlMod  = (string) file_get_contents(APPPATH . 'Modules/Profile/Views/profile/profile/modals.php');
         $htmlScp  = (string) file_get_contents(APPPATH . 'Modules/Profile/Views/profile/profile/script.php');
+        $htmlHlp  = (string) file_get_contents(APPPATH . 'Modules/Profile/Views/profile/profile/helpers_script.php');
         $this->check(
             'Dual-Engine Frontend/Views follow createHttpClient, useToast, sub-tab-bar & __syncCsrfTokenDom',
             str_contains($httpJs, 'createHttpClient')
@@ -276,7 +279,8 @@ final class ProfileSelfTest extends BaseCommand
                 && str_contains($vueMod, 'sub-tab-bar')
                 && ! str_contains($vueMod, 'border-b-2')
                 && str_contains($htmlMod, 'sub-tab-bar')
-                && str_contains($htmlScp, '__syncCsrfTokenDom')
+                && str_contains($htmlScp, '__profileUiHelpers')
+                && str_contains($htmlHlp, '__syncCsrfTokenDom')
         );
 
         // 12) Recursive TR/EN language key & order parity
@@ -365,6 +369,141 @@ final class ProfileSelfTest extends BaseCommand
         } finally {
             $prevEngine === null ? session()->remove('frontend_engine') : session()->set('frontend_engine', $prevEngine);
             Services::injectMock('request', $origReq);
+            Services::resetSingle('security');
+            Services::resetSingle('renderer');
+        }
+
+        // 15) Email verification 5-attempt brute-force lockout persists outside transaction rollback (CWE-307)
+        $tempUid = 999999991;
+        $tempId  = 0;
+        try {
+            $created = $vm->createVerification($tempUid, 'old-selftest@example.com', 'new-selftest@example.com');
+            $row     = $vm->where('user_id', $tempUid)->orderBy('id', 'DESC')->first();
+            $tempId  = (int) ($row->id ?? 0);
+            $beforeOk = $tempId > 0 && ($created['code'] ?? '') !== '';
+            for ($attempt = 1; $attempt <= 4; $attempt++) {
+                $beforeOk = $beforeOk && $vm->verifyAndApplyCode($tempUid, '000000') === null;
+            }
+            $stillExistsBefore5th = $vm->find($tempId) !== null;
+            $fifthResult          = $vm->verifyAndApplyCode($tempUid, '000000');
+            $deletedAfter5th      = $vm->find($tempId) === null;
+            $this->check(
+                'Email OTP 5-attempt brute-force lockout deletes row outside rollback (CWE-307)',
+                $beforeOk && $stillExistsBefore5th && $fifthResult === null && $deletedAfter5th
+            );
+        } catch (\Throwable $e) {
+            $this->check('Email OTP 5-attempt brute-force lockout deletes row outside rollback (CWE-307)', false, $e->getMessage());
+        } finally {
+            if ($tempId > 0) {
+                cache()->delete('email_verify_attempts_' . $tempId);
+            }
+            $vm->where('user_id', $tempUid)->delete();
+        }
+
+        // 16) LocationService hyphenated locale (`zh-CN`) query safety & `getCityName` fallback
+        $langSvc = service('language');
+        $origLoc = $langSvc->getLocale();
+        try {
+            $langSvc->setLocale('zh');
+            $zhCountries = $ls->getCountries('Tur', false);
+            $langSvc->setLocale($origLoc);
+            $lsFallback = new LocationService();
+            $statesProp = new \ReflectionProperty(LocationService::class, 'statesReady');
+            $statesProp->setValue($lsFallback, false);
+            $cityTr34 = $lsFallback->getCityName('TR', '34');
+            $this->check(
+                'LocationService handles hyphenated JSON locales (zh-CN) & resolves city fallback',
+                is_array($zhCountries) && ($cityTr34->text ?? '') !== ''
+            );
+        } catch (\Throwable $e) {
+            $langSvc->setLocale($origLoc);
+            $this->check('LocationService handles hyphenated JSON locales (zh-CN) & resolves city fallback', false, $e->getMessage());
+        }
+
+        // 17) DeviceSessionFilter path normalization & UserDeviceTracker fail-closed revocation
+        try {
+            $dsf      = new DeviceSessionFilter();
+            $normRef  = new \ReflectionMethod(DeviceSessionFilter::class, 'normalizePath');
+            $skipRef  = new \ReflectionMethod(DeviceSessionFilter::class, 'shouldSkipPath');
+            $normPath = $normRef->invoke($dsf, '/index.php/%2Flogin');
+            $skipOk   = $skipRef->invoke($dsf, $normPath)
+                && $skipRef->invoke($dsf, 'support/contact')
+                && ! $skipRef->invoke($dsf, 'profile');
+            $unknownRevoke = UserDeviceTracker::revokeSingleDevice(999999991, 'dev_0123456789abcdef');
+            $this->check(
+                'DeviceSessionFilter decodes/skips auth & contact paths and unknown device revocation fails closed',
+                $normPath === 'login' && $skipOk && $unknownRevoke === false
+            );
+        } catch (\Throwable $e) {
+            $this->check('DeviceSessionFilter decodes/skips auth & contact paths', false, $e->getMessage());
+        }
+
+        // 18) Zero optional-module leakage in Language files & zero service()/config() calls in Views
+        $trRaw      = strtolower((string) file_get_contents(APPPATH . 'Modules/Profile/Language/tr/Profile.php'));
+        $enRaw      = strtolower((string) file_get_contents(APPPATH . 'Modules/Profile/Language/en/Profile.php'));
+        $cleanLang  = ! str_contains($trRaw, 'pharmacy') && ! str_contains($trRaw, 'eczane')
+            && ! str_contains($enRaw, 'pharmacy') && ! str_contains($enRaw, 'eczane');
+        $viewCalls  = false;
+        $viewIt     = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(APPPATH . 'Modules/Profile/Views', \FilesystemIterator::SKIP_DOTS));
+        foreach ($viewIt as $vf) {
+            if ($vf->isFile() && preg_match('/\b(service|config|db_connect|model)\s*\(/', (string) file_get_contents($vf->getPathname())) === 1) {
+                $viewCalls = true;
+            }
+        }
+        $this->check(
+            'Profile Language files have zero optional-module leakage and Views contain zero service()/config() calls',
+            $cleanLang && ! $viewCalls
+        );
+
+        // 19) Read-only (`canAction=false`) & passwordless OAuth (`hasLocalPassword=false`, `flash`) Dual-Engine DOM parity
+        $prevEng2 = session()->get('frontend_engine');
+        $origReq2 = service('request');
+        try {
+            Services::injectMock('request', Services::incomingrequest(null, false));
+            Services::resetSingle('security');
+            $oauthMock = [
+                'viewFolder'            => 'profile',
+                'subViewFolder'         => 'profile',
+                'siteTitle'             => 'Test',
+                'profile'               => (object) ['first_name' => 'OAuth', 'last_name' => 'User', 'updated_at' => ''],
+                'user'                  => (object) ['id' => 1, 'email' => 'oauth@example.com'],
+                'userData'              => ['id' => 1, 'username' => 'oauthuser', 'email' => 'oauth@example.com', 'active' => true],
+                'userEmail'             => 'oauth@example.com',
+                'profileThumbUrl'       => '',
+                'moduleProfileTabs'     => [],
+                'yxlOptions'            => [],
+                'allCountries'          => [],
+                'cities'                => [],
+                'phoneCodes'            => [],
+                'googleData'            => ['connected' => true, 'email' => 'oauth@example.com'],
+                'canAction'             => true,
+                'canViewDetails'        => true,
+                'isSuperAdmin'          => false,
+                'hasLocalPassword'      => false,
+                'googleOAuthConfigured' => true,
+                'activeLocale'          => 'tr',
+                'loginHistory'          => [],
+                'auditHistory'          => [],
+                'activeDevices'         => [],
+                'marketingConsent'      => false,
+                'rememberTokenCount'    => 0,
+            ];
+            session()->set('frontend_engine', 'html');
+            $htmlOAuth    = view('Modules\\Profile\\Views\\profile\\profile\\index', array_merge($oauthMock, ['frontendEngine' => 'html', 'canAction' => false]), ['saveData' => false]);
+            $htmlOAuthAct = view('Modules\\Profile\\Views\\profile\\profile\\index', array_merge($oauthMock, ['frontendEngine' => 'html', 'canAction' => true]), ['saveData' => false]);
+            session()->set('frontend_engine', 'vue');
+            $vueOAuth = view('Modules\\Profile\\Views\\profile\\profile\\index', array_merge($oauthMock, ['frontendEngine' => 'vue']), ['saveData' => false]);
+            $parityOk = str_contains($htmlOAuth, lang('Profile.readonly_badge'))
+                && str_contains($htmlOAuthAct, 'name="confirmIdentity"')
+                && str_contains($htmlOAuthAct, lang('Profile.profile_page.set_initial_password_hint'))
+                && str_contains($vueOAuth, '"hasLocalPassword":false')
+                && str_contains($vueOAuth, '"flash":{');
+            $this->check('Read-only & passwordless OAuth Dual-Engine DOM parity verified', $parityOk);
+        } catch (\Throwable $e) {
+            $this->check('Read-only & passwordless OAuth Dual-Engine DOM parity verified', false, $e->getMessage());
+        } finally {
+            $prevEng2 === null ? session()->remove('frontend_engine') : session()->set('frontend_engine', $prevEng2);
+            Services::injectMock('request', $origReq2);
             Services::resetSingle('security');
             Services::resetSingle('renderer');
         }

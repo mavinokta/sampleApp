@@ -84,7 +84,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
 
         <p x-show="errorMessage !== ''" x-text="errorMessage" class="form-error mt-0!"></p>
 
-        <nav class="sub-tab-bar overflow-x-auto flex-nowrap" role="tablist">
+        <nav class="sub-tab-bar overflow-x-auto flex-nowrap" role="tablist" aria-label="<?= esc(lang('App.header.notifications'), 'attr') ?>">
             <?php foreach ($userMenuTabs as $umTab):
                 $tKey    = (string) ($umTab['key'] ?? '');
                 $tUnread = (int) ($umTab['unreadCount'] ?? 0);
@@ -92,6 +92,8 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
             <button
                 type="button"
                 role="tab"
+                id="bell-tab-<?= esc($tKey, 'attr') ?>"
+                aria-controls="bell-panel-<?= esc($tKey, 'attr') ?>"
                 @click.stop="activeBellTab = '<?= esc($tKey, 'js') ?>'"
                 :aria-selected="activeBellTab === '<?= esc($tKey, 'js') ?>'"
                 :class="activeBellTab === '<?= esc($tKey, 'js') ?>' ? 'sub-tab-item-active' : ''"
@@ -109,41 +111,74 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
             <?php endforeach; ?>
         </nav>
 
-        <?php foreach ($userMenuTabs as $umTab):
-            $tabKey     = (string) ($umTab['key'] ?? '');
-            $tabUnread  = (int) ($umTab['unreadCount'] ?? 0);
-            $markAllUrl = trim((string) ($umTab['markAllUrl'] ?? ''));
-            $viewAllUrl = trim((string) ($umTab['viewAllUrl'] ?? ''));
+        <?php
+        $sanitizeBellUrl = static function (string $raw, bool $allowExternal = true): string {
+            $clean = trim($raw);
+            if ($clean === '' || $clean === '#') {
+                return '#';
+            }
+            if (preg_match('/[\x00-\x1f\x7f\\\\]/', $clean) || str_starts_with($clean, '//')) {
+                return '#';
+            }
+            if (preg_match('#^https?://#i', $clean)) {
+                return $allowExternal ? $clean : '#';
+            }
+            if (preg_match('#^[a-z][a-z0-9+.\-]*:#i', $clean)) {
+                return '#';
+            }
+            if (str_starts_with($clean, '/') || preg_match('#^[a-z0-9][a-z0-9/_\-?&=.%]*$#i', $clean)) {
+                return $clean;
+            }
+
+            return '#';
+        };
+        foreach ($userMenuTabs as $umTab):
+            $tabKey        = (string) ($umTab['key'] ?? '');
+            $tabUnread     = (int) ($umTab['unreadCount'] ?? 0);
+            $rawMarkAll    = $sanitizeBellUrl((string) ($umTab['markAllUrl'] ?? ''), false);
+            $markAllUrl    = ($rawMarkAll !== '#' && ! preg_match('#^https?://#i', $rawMarkAll)) ? $rawMarkAll : '';
+            $rawViewAll    = $sanitizeBellUrl((string) ($umTab['viewAllUrl'] ?? ''), false);
+            $viewAllUrl    = ($rawViewAll !== '#' && ! preg_match('#^https?://#i', $rawViewAll)) ? $rawViewAll : '';
         ?>
-        <div x-show="activeBellTab === '<?= esc($tabKey, 'js') ?>'" class="space-y-1.5">
+        <div
+            role="tabpanel"
+            id="bell-panel-<?= esc($tabKey, 'attr') ?>"
+            aria-labelledby="bell-tab-<?= esc($tabKey, 'attr') ?>"
+            x-show="activeBellTab === '<?= esc($tabKey, 'js') ?>'"
+            class="space-y-1.5"
+        >
             <?php if (! empty($umTab['items'])): ?>
             <div x-show="remainingTabUnread('<?= esc($tabKey, 'js') ?>', <?= (int) $tabUnread ?>) > 0" class="space-y-1.5 max-h-64 overflow-y-auto pr-0.5">
                 <?php foreach ((array) $umTab['items'] as $idx => $alertItem):
                     $alertId        = (string) ($alertItem['id'] ?? $idx);
                     $alertUniqueKey = $tabKey . ':' . $alertId;
-                    $markReadApiUrl = trim((string) ($alertItem['markReadApiUrl'] ?? ''));
-                    $rawDest        = trim((string) ($alertItem['readUrl'] ?? $alertItem['url'] ?? '/dashboard'));
-                    $isExternalDest = (bool) preg_match('#^https?://#i', $rawDest);
+                    $safeReadApi    = $sanitizeBellUrl((string) ($alertItem['markReadApiUrl'] ?? ''), false);
+                    $safeReadPost   = $sanitizeBellUrl((string) ($alertItem['readPostUrl'] ?? ''), false);
+                    $safeDest       = $sanitizeBellUrl((string) ($alertItem['readUrl'] ?? $alertItem['url'] ?? '/dashboard'), true);
+                    $isExternalDest = (bool) preg_match('#^https?://#i', $safeDest);
                     if ($isExternalDest) {
-                        $resolvedHref = $rawDest;
-                    } elseif ($rawDest === '' || $rawDest === '#') {
+                        $resolvedHref = $safeDest;
+                    } elseif ($safeDest === '#') {
                         $resolvedHref = '#';
                     } else {
-                        $resolvedHref = site_url($rawDest);
+                        $resolvedHref = site_url($safeDest);
                     }
-                    $resolvedApiUrl = $markReadApiUrl !== '' ? site_url($markReadApiUrl) : '';
+                    $resolvedApiUrl  = $safeReadApi !== '#' ? site_url($safeReadApi) : '';
+                    $resolvedPostUrl = $safeReadPost !== '#' ? site_url($safeReadPost) : '';
                 ?>
-                <?php if (! empty($alertItem['readPostUrl'])): ?>
+                <?php if ($resolvedPostUrl !== ''): ?>
                 <form
                     x-show="!isAlertDismissed('<?= esc($tabKey, 'js') ?>', '<?= esc($alertUniqueKey, 'js') ?>')"
                     method="post"
-                    action="<?= esc(site_url((string) $alertItem['readPostUrl']), 'attr') ?>"
+                    action="<?= esc($resolvedPostUrl, 'attr') ?>"
+                    @submit="if (submittingPostKey === '<?= esc($alertUniqueKey, 'js') ?>') { $event.preventDefault(); return; } submittingPostKey = '<?= esc($alertUniqueKey, 'js') ?>'"
                     class="block"
                 >
                     <?= csrf_field() ?>
                     <button
                         type="submit"
-                        class="w-full text-left block p-2.5 rounded-md bg-lightwarning/70 dark:bg-darkwarning/40 hover:bg-lightwarning dark:hover:bg-darkwarning border border-warning/30 transition cursor-pointer"
+                        :disabled="submittingPostKey === '<?= esc($alertUniqueKey, 'js') ?>'"
+                        class="w-full text-left block p-2.5 rounded-md bg-lightwarning/70 dark:bg-darkwarning/40 hover:bg-lightwarning dark:hover:bg-darkwarning border border-warning/30 transition cursor-pointer disabled:opacity-60"
                     >
                         <div class="flex items-start justify-between gap-2">
                             <span class="text-xs font-bold text-ld leading-snug"><?= esc((string) ($alertItem['title'] ?? '')) ?></span>
@@ -260,6 +295,7 @@ function headerNotificationBellController(defaultTabKey, initialTotalUnread) {
         serverTotalUnread: null,
         serverTabCounts: {},
         processingKey: '',
+        submittingPostKey: '',
         markingAll: false,
         errorMessage: '',
         csrfUrl: <?= json_encode(site_url('/dashboard/csrf'), $jsonFlags) ?>,
@@ -343,6 +379,73 @@ function headerNotificationBellController(defaultTabKey, initialTotalUnread) {
         },
 
         /**
+         * Resolves the active CSRF HTTP header name from site settings.
+         *
+         * @returns {string}
+         */
+        csrfHeaderName() {
+            return (window.__SITE_SETTINGS__ && window.__SITE_SETTINGS__.csrfHeaderName) || 'X-CSRF-TOKEN';
+        },
+
+        /**
+         * Validates that a notification navigation target uses a safe path or HTTP(S) scheme.
+         *
+         * @param {string|null|undefined} rawUrl Candidate destination URL
+         * @returns {boolean}
+         */
+        isSafeNavUrl(rawUrl) {
+            const clean = String(rawUrl || '').trim();
+            return clean !== '' && clean !== '#' && (/^\/(?!\/)/.test(clean) || /^https?:\/\//i.test(clean));
+        },
+
+        /**
+         * Returns true when an HTTP 403 JSON payload represents an RBAC or business denial rather than CSRF expiration.
+         *
+         * @param {Object|null} data Parsed JSON payload
+         * @returns {boolean}
+         */
+        isPermissionOrBusiness403(data) {
+            if (!data || typeof data !== 'object') {
+                return false;
+            }
+            if (data.error_code === 'FORBIDDEN' || data.code === 'FORBIDDEN' || data.forbidden === true || data.permissionDenied === true) {
+                return true;
+            }
+            if (data.success === false || data.status === 'error') {
+                const msg = String(data.message || data.error || data.type || '');
+                return !/csrf|disallowed|securityexception/i.test(msg);
+            }
+            return false;
+        },
+
+        /**
+         * Redirects the browser when an API response returns 401 or redirects to login/pending action screens.
+         *
+         * @param {Response} res Fetch response
+         * @param {Object|null} data Optional parsed JSON payload
+         * @returns {boolean} True when browser navigation was triggered
+         */
+        handleAuthRedirect(res, data) {
+            const target = data && typeof data.redirect === 'string' ? data.redirect.trim() : '';
+            if (res.status === 401) {
+                window.location.assign(target || '/login');
+                return true;
+            }
+            if (res.redirected && res.url) {
+                try {
+                    const p = new URL(res.url, window.location.origin).pathname;
+                    if (p === '/login' || p.startsWith('/login/') || p.startsWith('/auth/a/')) {
+                        window.location.assign(res.url);
+                        return true;
+                    }
+                } catch (e) {
+                    // Ignore malformed URL
+                }
+            }
+            return false;
+        },
+
+        /**
          * Sends an authenticated POST request with `<meta>` CSRF synchronization and 403 retry.
          *
          * @param {string} url Target POST endpoint
@@ -350,36 +453,43 @@ function headerNotificationBellController(defaultTabKey, initialTotalUnread) {
          * @returns {Promise<Object>} Parsed JSON payload
          */
         async postWithCsrf(url, payload) {
-            const meta = document.querySelector('meta[name="X-CSRF-TOKEN"]');
+            const csrfHeader = this.csrfHeaderName();
+            const meta = document.querySelector('meta[name="' + csrfHeader + '"]') || document.querySelector('meta[name="X-CSRF-TOKEN"]');
             const sendReq = async (tok) => fetch(url, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'X-Requested-With': 'XMLHttpRequest',
-                    'X-CSRF-TOKEN': tok || ''
+                    [csrfHeader]: tok || ''
                 },
                 body: JSON.stringify(payload || {})
             });
 
             let res = await sendReq(meta ? meta.getAttribute('content') : '');
             if (res.status === 403) {
-                const csrfRes = await fetch(this.csrfUrl, {
-                    headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' }
-                });
-                if (csrfRes.ok) {
-                    const csrfJson = await csrfRes.json().catch(() => ({}));
-                    if (csrfJson && csrfJson.csrfHash) {
-                        if (typeof window.__syncCsrfTokenDom === 'function') {
-                            window.__syncCsrfTokenDom(csrfJson.csrfHash);
-                        } else if (meta) {
-                            meta.setAttribute('content', csrfJson.csrfHash);
+                const errData = await res.clone().json().catch(() => null);
+                if (!this.isPermissionOrBusiness403(errData)) {
+                    const csrfRes = await fetch(this.csrfUrl, {
+                        headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' }
+                    });
+                    if (this.handleAuthRedirect(csrfRes, null)) {
+                        return { __authRedirected: true };
+                    }
+                    if (csrfRes.ok) {
+                        const csrfJson = await csrfRes.json().catch(() => ({}));
+                        if (csrfJson && csrfJson.csrfHash) {
+                            if (typeof window.__syncCsrfTokenDom === 'function') {
+                                window.__syncCsrfTokenDom(csrfJson.csrfHash);
+                            } else if (meta) {
+                                meta.setAttribute('content', csrfJson.csrfHash);
+                            }
+                            res = await sendReq(csrfJson.csrfHash);
                         }
-                        res = await sendReq(csrfJson.csrfHash);
                     }
                 }
             }
 
-            const hdrToken = res.headers.get('X-CSRF-TOKEN') || res.headers.get('x-csrf-token');
+            const hdrToken = res.headers.get(csrfHeader) || res.headers.get('X-CSRF-TOKEN') || res.headers.get('x-csrf-token');
             const json = await res.json().catch(() => ({}));
             const nextToken = hdrToken || (json && json.csrfHash) || '';
             if (nextToken) {
@@ -388,6 +498,9 @@ function headerNotificationBellController(defaultTabKey, initialTotalUnread) {
                 } else if (meta) {
                     meta.setAttribute('content', nextToken);
                 }
+            }
+            if (this.handleAuthRedirect(res, json)) {
+                return { __authRedirected: true };
             }
             if (!res.ok || (json && json.status === 'error')) {
                 throw new Error('Notification action failed');
@@ -452,12 +565,15 @@ function headerNotificationBellController(defaultTabKey, initialTotalUnread) {
             this.processingKey = alertKey;
             try {
                 const json = await this.postWithCsrf(apiUrl, { alertId: alertId });
+                if (json && json.__authRedirected) {
+                    return;
+                }
                 this.dismissedKeys = { ...this.dismissedKeys, [alertKey]: true };
                 this.tabOffsets = { ...this.tabOffsets, [tabKey]: Number(this.tabOffsets[tabKey] || 0) + 1 };
                 this.totalOffset = Number(this.totalOffset || 0) + 1;
                 this.emitSyncEvent(json, tabKey, alertId);
                 this.bellOpen = false;
-                if (targetUrl && targetUrl !== '#') {
+                if (this.isSafeNavUrl(targetUrl)) {
                     if (isExternal) {
                         window.open(targetUrl, '_blank', 'noopener,noreferrer');
                     } else {
@@ -489,6 +605,9 @@ function headerNotificationBellController(defaultTabKey, initialTotalUnread) {
             this.markingAll = true;
             try {
                 const json = await this.postWithCsrf(markAllApiUrl, {});
+                if (json && json.__authRedirected) {
+                    return;
+                }
                 const remaining = this.remainingTabUnread(tabKey, initialCount);
                 this.clearedTabs = { ...this.clearedTabs, [tabKey]: true };
                 this.totalOffset = Number(this.totalOffset || 0) + remaining;

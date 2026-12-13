@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\UserMng\Config;
 
+use Modules\UserMng\Filters\ActiveAccountAuthFilter;
 use Modules\UserMng\Libraries\ComplexityValidator;
 use Modules\UserMng\Models\UserModel;
 
@@ -12,7 +13,7 @@ use Modules\UserMng\Models\UserModel;
  *
  * Automatically registers `usermng.*` permissions into `Config\AuthGroups`,
  * Shield authentication views/validators/userProvider into `Config\Auth`,
- * and CSRF before-filters for authentication routes into `Config\Filters`.
+ * and CSRF/active-account/rate-limit filters for authentication routes into `Config\Filters`.
  */
 final class Registrar
 {
@@ -62,38 +63,63 @@ final class Registrar
     }
 
     /**
-     * Registers CSRF, rate-limit, and Honeypot filter protection for Shield authentication routes via `Config\Filters::$filters`.
+     * Registers filter aliases plus CSRF, active-account, rate-limit, and Honeypot filter protection for Shield authentication routes via `Config\Filters`.
      *
-     * @return array{filters: array{csrf: array{before: list<string>}, auth-rates: array{before: list<string>}, honeypot: array{before: list<string>, after: list<string>}}}
+     * @return array{aliases: array<string, class-string>, filters: array{csrf: array{before: list<string>}, active_account_auth: array{before: list<string>}, auth-rates: array{before: list<string>}, honeypot: array{before: list<string>, after: list<string>}}}
      */
     public static function Filters(): array
     {
-        $authFormRoutes = [
+        // Registration endpoints use LegalMng's `legal_register_guard` multi-class alias
+        // so CSRF executes strictly once prior to LegalConsentFilter without key collisions.
+        $csrfAuthRoutes = [
             'login',
             'login/*',
-            'register',
             'auth/a/*',
             'forgot-password',
             'sifremi-unuttum',
         ];
 
+        $honeypotAuthRoutes = [
+            'login',
+            'login/*',
+            'register',
+            'register/*',
+            'auth/a/*',
+            'forgot-password',
+            'sifremi-unuttum',
+        ];
+
+        $authAccountRoutes = [
+            'login',
+            'login/*',
+            'forgot-password',
+            'sifremi-unuttum',
+        ];
+
         return [
+            'aliases' => [
+                'active_account_auth' => ActiveAccountAuthFilter::class,
+            ],
             'filters' => [
                 'csrf' => [
-                    'before' => $authFormRoutes,
+                    'before' => $csrfAuthRoutes,
+                ],
+                'active_account_auth' => [
+                    'before' => $authAccountRoutes,
                 ],
                 'auth-rates' => [
                     'before' => [
                         'login*',
                         'register',
-                        'auth/*',
+                        'register/*',
+                        'auth/a/*',
                         'forgot-password',
                         'sifremi-unuttum',
                     ],
                 ],
                 'honeypot' => [
-                    'before' => $authFormRoutes,
-                    'after'  => $authFormRoutes,
+                    'before' => $honeypotAuthRoutes,
+                    'after'  => $honeypotAuthRoutes,
                 ],
             ],
         ];

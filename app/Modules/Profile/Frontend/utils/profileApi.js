@@ -193,6 +193,8 @@ export function syncProfileMemoryCache(refs) {
     canViewDetails: refs.canViewDetails ? refs.canViewDetails.value : true,
     isSuperAdmin: refs.isSuperAdmin.value,
     isMagicLogin: refs.isMagicLogin ? refs.isMagicLogin.value : false,
+    hasLocalPassword: refs.hasLocalPassword ? refs.hasLocalPassword.value : true,
+    googleOAuthConfigured: refs.googleOAuthConfigured ? refs.googleOAuthConfigured.value : true,
     pendingVerifyToken: refs.pendingVerifyToken ? refs.pendingVerifyToken.value : ''
   }
 }
@@ -262,6 +264,12 @@ export function applyProfileApiData(refs, data, options = {}) {
   }
   if (data.isMagicLogin !== undefined && refs.isMagicLogin) {
     refs.isMagicLogin.value = Boolean(data.isMagicLogin)
+  }
+  if (data.hasLocalPassword !== undefined && refs.hasLocalPassword) {
+    refs.hasLocalPassword.value = Boolean(data.hasLocalPassword)
+  }
+  if (data.googleOAuthConfigured !== undefined && refs.googleOAuthConfigured) {
+    refs.googleOAuthConfigured.value = Boolean(data.googleOAuthConfigured)
   }
   if (data.pendingVerifyToken && refs.pendingVerifyToken && !refs.pendingVerifyToken.value) {
     refs.pendingVerifyToken.value = String(data.pendingVerifyToken)
@@ -491,7 +499,7 @@ export function createProfileCameraController(refs, nextTick, profileHttp, t, on
   }
 
   const takeSnapshot = () => {
-    if (!refs.videoRef.value || !refs.faceDetected.value) {
+    if (!refs.videoRef.value || !refs.isCameraActive.value) {
       return
     }
     refs.capturedImage.value = captureMirroredVideoSnapshot(refs.videoRef.value, (blob) => {

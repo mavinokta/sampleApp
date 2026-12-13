@@ -7,7 +7,6 @@ namespace Modules\SettingsMng\Controllers;
 use App\Controllers\BaseController;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
-use Modules\ModuleMng\Models\SystemActivityLogModel;
 use Modules\SettingsMng\Libraries\SettingsStateLibrary;
 use Modules\SettingsMng\Libraries\TelegramAlertLibrary;
 use Modules\SettingsMng\Validation\SettingsValidation;
@@ -92,17 +91,13 @@ final class SettingsTelegramController extends BaseController
             ], 422);
         }
 
-        $saved = TelegramAlertLibrary::saveConfig($validationData + $payload);
+        $oldCfg = TelegramAlertLibrary::getConfig();
+        $saved  = TelegramAlertLibrary::saveConfig($validationData + $payload);
 
-        if (class_exists(SystemActivityLogModel::class)) {
-            SystemActivityLogModel::recordModuleActivity('settings', 'update', 0, [
-                'action_type'   => 'telegram_alert_config',
-                'enabled'       => $saved['enabled'],
-                'login_mode'    => $saved['loginMode'],
-                'cooldown'      => $saved['cooldownMinutes'],
-                'imap_interval' => $saved['imapIntervalMinutes'],
-            ]);
-        }
+        SettingsStateLibrary::logSettingsDiff(
+            $this->buildAuditSnapshot($oldCfg),
+            $this->buildAuditSnapshot($saved)
+        );
 
         return $this->jsonResponse([
             'success'      => true,
@@ -192,5 +187,31 @@ final class SettingsTelegramController extends BaseController
             ->noCache()
             ->setHeader(csrf_header(), $hash)
             ->setJSON($payload);
+    }
+
+    /**
+     * Flattens Telegram configuration into a masked snapshot dictionary for structured audit diffs.
+     *
+     * @param array<string, mixed> $cfg Telegram configuration map
+     *
+     * @return array<string, mixed>
+     */
+    private function buildAuditSnapshot(array $cfg): array
+    {
+        $rawChatId = (string) ($cfg['chatId'] ?? '');
+        $flat      = [
+            'telegram.enabled'              => ! empty($cfg['enabled']),
+            'telegram.chatId'               => $rawChatId !== '' ? TelegramAlertLibrary::maskIdentifier($rawChatId) : '',
+            'telegram.cooldownMinutes'      => (int) ($cfg['cooldownMinutes'] ?? 5),
+            'telegram.failedLoginThreshold' => (int) ($cfg['failedLoginThreshold'] ?? 3),
+            'telegram.loginMode'            => (string) ($cfg['loginMode'] ?? 'admin_only'),
+            'telegram.imapIntervalMinutes'  => (int) ($cfg['imapIntervalMinutes'] ?? 120),
+        ];
+
+        foreach ((array) ($cfg['events'] ?? []) as $evKey => $evState) {
+            $flat['telegram.events.' . (string) $evKey] = ! empty($evState);
+        }
+
+        return $flat;
     }
 }

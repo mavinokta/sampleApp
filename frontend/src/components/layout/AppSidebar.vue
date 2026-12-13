@@ -23,6 +23,7 @@ const { isMobileOpen } = useSidebar()
 const { currentPath: reactiveCurrentPath } = usePageRouter()
 
 const openGroups = ref({})
+const siteCfg = ref(typeof window !== 'undefined' ? (window.__SITE_SETTINGS__ || {}) : {})
 
 /**
  * Checks whether a sidebar route path matches the current location.
@@ -34,7 +35,9 @@ const isActive = (path) => {
   if (path === null || path === undefined || path === '#') {
     return false
   }
-  const currentPath = (reactiveCurrentPath.value || window.location.pathname).replace(/\/$/, '')
+  const currentPath = (reactiveCurrentPath.value || window.location.pathname)
+    .replace(/^\/index\.php(?=\/|$)/i, '')
+    .replace(/\/$/, '')
   const checkPath = String(path).replace(/\/$/, '')
 
   if (currentPath === checkPath) {
@@ -213,7 +216,7 @@ const toggleGroup = (index) => {
 const loadDynamicMenu = async () => {
   try {
     const { data } = await httpClient.get('/menumng/api')
-    if (data?.success && Array.isArray(data.menuGroups) && data.menuGroups.length > 0) {
+    if (data?.success && Array.isArray(data.menuGroups)) {
       rawMenuGroups.value = normalizeMenuGroups(data.menuGroups)
       window.__MENU_GROUPS__ = data.menuGroups
     }
@@ -225,12 +228,24 @@ const loadDynamicMenu = async () => {
 }
 
 /**
+ * Synchronizes reactive sidebar brand title and icon when `site-settings-updated` fires.
+ *
+ * @param {CustomEvent} event Browser custom event carrying updated site settings
+ * @returns {void}
+ */
+const handleSiteSettingsUpdated = (event) => {
+  if (event?.detail && typeof event.detail === 'object') {
+    siteCfg.value = { ...siteCfg.value, ...event.detail }
+  }
+}
+
+/**
  * Resolves the active landing or host-profile site title from global layout settings.
  *
  * @returns {string} Active project title
  */
 const sidebarSiteTitle = computed(() => {
-  const cfgTitle = typeof window !== 'undefined' ? String(window.__SITE_SETTINGS__?.siteTitle || '').trim() : ''
+  const cfgTitle = String(siteCfg.value?.siteTitle || '').trim()
   return cfgTitle !== '' ? cfgTitle : t('App.fallback_brand.title')
 })
 
@@ -240,7 +255,7 @@ const sidebarSiteTitle = computed(() => {
  * @returns {string} PrimeIcons class string
  */
 const sidebarBrandIcon = computed(() => {
-  const rawIcon = typeof window !== 'undefined' ? window.__SITE_SETTINGS__?.brandIcon : ''
+  const rawIcon = siteCfg.value?.brandIcon || ''
   return mapToPrimeIcon(rawIcon, 'pi pi-th-large')
 })
 
@@ -250,10 +265,12 @@ onMounted(() => {
     loadDynamicMenu()
   }
   window.addEventListener('menu-tree-updated', loadDynamicMenu)
+  window.addEventListener('site-settings-updated', handleSiteSettingsUpdated)
 })
 
 onUnmounted(() => {
   window.removeEventListener('menu-tree-updated', loadDynamicMenu)
+  window.removeEventListener('site-settings-updated', handleSiteSettingsUpdated)
 })
 </script>
 
@@ -341,6 +358,7 @@ onUnmounted(() => {
         <div v-else>
           <a
             href="/dashboard"
+            :aria-current="isActive('/dashboard') ? 'page' : undefined"
             @click.prevent="navigateTo('/dashboard')"
             :class="[
               'group flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-all duration-200 ease-in-out',

@@ -77,6 +77,10 @@ final class ModuleSelfTestAll extends BaseCommand
             } catch (\Throwable $e) {
                 $exitCode = EXIT_ERROR;
                 CLI::error("  [HATA] {$cmd}: " . $e->getMessage());
+            } finally {
+                \Config\Services::resetSingle('validation');
+                \Config\Services::resetSingle('renderer');
+                \Config\Services::resetSingle('security');
             }
 
             $elapsedMs = (microtime(true) - $t0) * 1000;

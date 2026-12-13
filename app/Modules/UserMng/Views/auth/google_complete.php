@@ -56,7 +56,7 @@ $authRegisterFormHtml = (string) ($authRegisterFormHtml ?? view_cell('Modules\Th
             </div>
         <?php endif ?>
 
-        <form action="<?= esc(site_url('auth/google/complete'), 'attr') ?>" method="post" x-data="{ submitting: false }" @submit="submitting = true" class="space-y-4">
+        <form action="<?= esc(site_url('auth/google/complete'), 'attr') ?>" method="post" x-data="{ submitting: false }" @submit="if (submitting) { $event.preventDefault(); return; } submitting = true" class="space-y-4">
             <?= csrf_field() ?>
 
             <!-- Verified Google Email (Readonly Display) -->
@@ -100,6 +100,7 @@ $authRegisterFormHtml = (string) ($authRegisterFormHtml ?? view_cell('Modules\Th
                         autocomplete="username"
                         minlength="3"
                         maxlength="30"
+                        pattern="[a-zA-Z0-9\.]+"
                         required
                         class="form-control pl-10 py-2.5 text-sm"
                     >

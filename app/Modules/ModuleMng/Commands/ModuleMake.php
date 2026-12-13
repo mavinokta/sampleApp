@@ -59,8 +59,8 @@ final class ModuleMake extends BaseCommand
         }
 
         $moduleName = ucfirst(preg_replace('/[^a-zA-Z0-9]/', '', $rawName) ?? '');
-        if ($moduleName === '') {
-            CLI::error('A valid PascalCase module name is required.');
+        if ($moduleName === '' || ! preg_match('/^[A-Z][a-zA-Z0-9]{1,39}$/', $moduleName)) {
+            CLI::error('A valid PascalCase module name (starting with a letter, 2-40 alphanumeric characters) is required.');
 
             return EXIT_ERROR;
         }

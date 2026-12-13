@@ -5,26 +5,33 @@
  * - Included By : `app/Modules/UserMng/Views/usermng/edit/index.php` (when `$currentEngine === 'vue'`)
  * - Hydrates    : `app/Modules/UserMng/Frontend/views/UserMngEdit.vue`
  *
- * @var \CodeIgniter\View\View           $this
- * @var string|null                      $activeTab
- * @var object|null                      $user
- * @var object|null                      $profile
- * @var array<string, mixed>|null        $yxlOptions
- * @var list<array<string, mixed>>|null  $allCountries
- * @var list<array<string, mixed>>|null  $phoneCodes
- * @var array<string, mixed>|object|null $groups
- * @var list<array<string, mixed>>|null  $cities
- * @var array<string, mixed>|object|null $shieldAllGroups
- * @var list<string>|null                $shieldUserGroups
- * @var array<string, mixed>|object|null $shieldPermissionGroups
- * @var list<array<string, mixed>>|null  $shieldUserPermissions
- * @var array<string, mixed>|object|null $shieldMatrix
- * @var array<string, mixed>|object|null $shieldCategoryMeta
- * @var list<array<string, mixed>>|null  $moduleProfileTabs
- * @var list<array<string, mixed>>|null  $auditHistory
- * @var bool|null                        $canEditUser
+ * @var \CodeIgniter\View\View            $this
+ * @var string|null                       $activeTab
+ * @var object|null                       $user
+ * @var object|null                       $profile
+ * @var array<string, mixed>|null         $yxlOptions
+ * @var list<array<string, mixed>>|null   $allCountries
+ * @var list<array<string, mixed>>|null   $phoneCodes
+ * @var array<string, mixed>|object|null  $groups
+ * @var list<array<string, mixed>>|null   $cities
+ * @var array<string, mixed>|object|null  $shieldAllGroups
+ * @var list<string>|null                 $shieldUserGroups
+ * @var array<string, mixed>|object|null  $shieldPermissionGroups
+ * @var list<array<string, mixed>>|null   $shieldUserPermissions
+ * @var array<string, mixed>|object|null  $shieldMatrix
+ * @var array<string, mixed>|object|null  $shieldCategoryMeta
+ * @var list<array<string, mixed>>|null   $moduleProfileTabs
+ * @var list<array<string, mixed>>|null   $auditHistory
+ * @var bool|null                         $canEditUser
+ * @var string|null                       $csrfHeaderName
  */
-$jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+$jsonFlags    = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+$flashSuccess = (string) (session()->getFlashdata('status') ?? session()->getFlashdata('success') ?? '');
+$flashError   = (string) (session()->getFlashdata('error') ?? '');
+$flashErrors  = session()->getFlashdata('errors');
+if ($flashError === '' && is_array($flashErrors) && $flashErrors !== []) {
+    $flashError = implode(' ', $flashErrors);
+}
 ?>
 <script>
     window.vueModule = 'usermng';
@@ -32,7 +39,11 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     window.usermngCsrf = {
         tokenName: <?= json_encode(csrf_token(), $jsonFlags) ?>,
         hash: <?= json_encode(csrf_hash(), $jsonFlags) ?>,
-        headerName: <?= json_encode(config('Security')->headerName ?? 'X-CSRF-TOKEN', $jsonFlags) ?>
+        headerName: <?= json_encode((string) ($csrfHeaderName ?? 'X-CSRF-TOKEN'), $jsonFlags) ?>
+    };
+    window.vueFlash = {
+        success: <?= json_encode($flashSuccess, $jsonFlags) ?>,
+        error: <?= json_encode($flashError, $jsonFlags) ?>
     };
     window.vueActiveTab = <?= json_encode($activeTab ?? '', $jsonFlags) ?>;
     window.vueData = {

@@ -49,21 +49,13 @@ final class UserDetailPayloadLibrary
         if ($canMaskNotes) {
             $profile->notes = '';
         }
+        self::hydrateSplitNameFromFullName($profile);
         if ($activeTab === 'permissions' && ! $canManagePerms) {
             $activeTab = 'profile';
         }
 
         $userEmail = $userModel->resolveUserEmailById((int) $user->id);
-        $userObj   = (object) [
-            'id'                     => (int) $user->id,
-            'username'               => (string) ($user->username ?? ''),
-            'email'                  => $userEmail,
-            'active'                 => (bool) $user->active,
-            'is_self'                => ((int) $user->id === (int) (auth()->id() ?? 0)),
-            'can_edit'               => $canEditUser,
-            'is_readonly'            => ! $canEditUser,
-            'can_manage_permissions' => $canManagePerms,
-        ];
+        $userObj   = self::buildClientUserSummary($user, $userEmail, $canEditUser, $canManagePerms);
 
         $countryCode = (string) ($profile->country ?? '');
         $countryName = '';
@@ -151,6 +143,7 @@ final class UserDetailPayloadLibrary
             'shieldCategoryMeta'     => ModuleManager::getPermissionCategoryMeta(),
             'auditHistory'           => $auditHistory,
             'canEditUser'            => $canEditUser,
+            'csrfHeaderName'         => (string) (config('Security')->headerName ?? 'X-CSRF-TOKEN'),
         ];
     }
 
@@ -340,5 +333,96 @@ final class UserDetailPayloadLibrary
             'inactive'     => $inactive,
             'direct_perms' => $directPerms,
         ];
+    }
+
+    /**
+     * Prefills `first_name` and `last_name` from `full_name` in memory when an existing profile
+     * (such as legacy Google OAuth registrations) only has `full_name` populated.
+     *
+     * @param object $profile Profile entity or stdClass row
+     *
+     * @return void
+     */
+    public static function hydrateSplitNameFromFullName(object $profile): void
+    {
+        $firstName = trim((string) ($profile->first_name ?? ''));
+        $fullName  = trim((string) preg_replace('/\s+/u', ' ', (string) ($profile->full_name ?? '')));
+        if ($firstName !== '' || $fullName === '') {
+            return;
+        }
+
+        $parts = preg_split('/\s+/u', $fullName) ?: [];
+        if (count($parts) >= 2) {
+            $profile->last_name  = mb_substr((string) array_pop($parts), 0, 50);
+            $profile->first_name = mb_substr(implode(' ', $parts), 0, 50);
+        } elseif (isset($parts[0])) {
+            $profile->first_name = mb_substr((string) $parts[0], 0, 50);
+        }
+    }
+
+    /**
+     * Builds the client-safe user summary object shared by `buildDetailPayload()` and `updateProfile()`.
+     *
+     * @param ShieldUser $user                   Target Shield user entity
+     * @param string     $email                  Resolved email address
+     * @param bool       $canEditUser            Whether the actor can edit the target user
+     * @param bool       $canManagePermissions   Whether the actor can manage target permissions
+     *
+     * @return object
+     */
+    public static function buildClientUserSummary(
+        ShieldUser $user,
+        string $email,
+        bool $canEditUser,
+        bool $canManagePermissions
+    ): object {
+        return (object) [
+            'id'                     => (int) $user->id,
+            'username'               => (string) ($user->username ?? ''),
+            'email'                  => $email,
+            'active'                 => (bool) $user->active,
+            'is_self'                => ((int) $user->id === (int) (auth()->id() ?? 0)),
+            'can_edit'               => $canEditUser,
+            'is_readonly'            => ! $canEditUser,
+            'can_manage_permissions' => $canManagePermissions,
+        ];
+    }
+
+    /**
+     * Extracts normalized profile columns ready for `ProfileModel::update()`.
+     *
+     * @param array<string, mixed> $input        Normalized request input
+     * @param string|null          $newImageName Newly uploaded avatar filename, if any
+     *
+     * @return array<string, mixed>
+     */
+    public static function extractProfileUpdateData(array $input, ?string $newImageName): array
+    {
+        $nationality = (string) ($input['nationality'] ?? '');
+        if ($nationality === '') {
+            $nationality = (string) ($input['country'] ?? '');
+        }
+
+        $firstName = (string) ($input['first_name'] ?? '');
+        $lastName  = (string) ($input['last_name'] ?? '');
+
+        $data = [
+            'first_name'         => $firstName,
+            'last_name'          => $lastName,
+            'full_name'          => trim($firstName . ' ' . $lastName),
+            'phone_country_code' => ($input['phone_country_code'] ?? '') !== '' ? $input['phone_country_code'] : null,
+            'phone'              => ($input['phone'] ?? '') !== '' ? $input['phone'] : null,
+            'age'                => ($input['age'] ?? '') !== '' ? (int) $input['age'] : null,
+            'gender'             => ($input['gender'] ?? '') !== '' ? $input['gender'] : null,
+            'country'            => ($input['country'] ?? '') !== '' ? $input['country'] : null,
+            'city'               => ($input['city'] ?? '') !== '' ? $input['city'] : null,
+            'nationality'        => $nationality !== '' ? $nationality : null,
+        ];
+
+        if ($newImageName !== null) {
+            $data['image'] = $newImageName;
+        }
+
+        return $data;
     }
 }

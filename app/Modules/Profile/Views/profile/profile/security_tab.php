@@ -12,20 +12,17 @@
  * @var bool|null                  $canViewDetails
  * @var bool|null                  $isSuperAdmin
  * @var bool|null                  $isMagicLogin
+ * @var bool|null                  $hasLocalPassword
+ * @var bool|null                  $googleOAuthConfigured
  * @var list<array<string, mixed>> $loginHistory
  */
-$canAct  = ! isset($canAction) || (bool) $canAction;
-$canView = ! isset($canViewDetails) || (bool) $canViewDetails;
+$canAct      = ! isset($canAction) || (bool) $canAction;
+$canView     = ! isset($canViewDetails) || (bool) $canViewDetails;
+$hasLocalPwd = ! isset($hasLocalPassword) || (bool) $hasLocalPassword;
+$oauthReady  = ! isset($googleOAuthConfigured) || (bool) $googleOAuthConfigured;
 ?>
 <div x-show="activeTab === 'security'" x-cloak>
  <div class="space-y-6">
-  <?php if (! $canAct): ?>
-  <div class="alert-info items-center text-xs font-semibold">
-   <i class="pi pi-info-circle text-base shrink-0"></i>
-   <span><?= esc(lang('Profile.readonly_notice')) ?></span>
-  </div>
-  <?php endif; ?>
-
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
    <!-- Left Column: Password Change Form -->
    <div class="card p-5 space-y-4">
@@ -33,22 +30,28 @@ $canView = ! isset($canViewDetails) || (bool) $canViewDetails;
      <h4 class="text-sm font-bold text-ld flex items-center gap-2"><i class="pi pi-lock text-primary text-sm"></i><span><?= esc(lang('Profile.profile_page.password_title')) ?></span></h4>
      <p class="text-xs text-muted mt-0.5"><?= esc(lang('Profile.profile_page.tab_security')) ?></p>
     </div>
-    <form action="<?= esc(site_url('/profile/changePassword'), 'attr') ?>" method="post" class="space-y-4">
+    <?php if (! $hasLocalPwd): ?>
+    <div class="alert-info items-center text-xs font-semibold">
+     <i class="pi pi-info-circle text-sm shrink-0"></i>
+     <span><?= esc(lang('Profile.profile_page.set_initial_password_hint')) ?></span>
+    </div>
+    <?php endif; ?>
+    <form action="<?= esc(site_url('/profile/changePassword'), 'attr') ?>" method="post" @submit="if (passwordSubmitting) { $event.preventDefault(); return; } passwordSubmitting = true" class="space-y-4">
      <?= csrf_field(); ?>
      <?php
      $pwFields = [
-         ['new_password', lang('Profile.profile_page.new_password'), 'showNewPassword', 'newPasswordInput'],
-         ['new_password_confirm', lang('Profile.profile_page.new_password_confirm'), 'showConfirmPassword', 'confirmPasswordInput'],
+         ['new_password', lang('Profile.profile_page.new_password'), 'showNewPassword', 'newPasswordInput', 8],
+         ['new_password_confirm', lang('Profile.profile_page.new_password_confirm'), 'showConfirmPassword', 'confirmPasswordInput', 8],
      ];
-     if (empty($isMagicLogin)) {
-         array_unshift($pwFields, ['current_password', lang('Profile.profile_page.current_password'), 'showCurrentPassword', '']);
+     if (empty($isMagicLogin) && $hasLocalPwd) {
+         array_unshift($pwFields, ['current_password', lang('Profile.profile_page.current_password'), 'showCurrentPassword', '', 1]);
      }
-     foreach ($pwFields as [$pwKey, $pwLabel, $pwToggleVar, $pwModelVar]):
+     foreach ($pwFields as [$pwKey, $pwLabel, $pwToggleVar, $pwModelVar, $pwMinLen]):
      ?>
      <div class="space-y-1">
       <label class="form-label text-xs"><?= esc($pwLabel) ?></label>
       <div class="relative">
-       <input :type="<?= esc($pwToggleVar, 'attr') ?> ? 'text' : 'password'" name="<?= esc($pwKey, 'attr') ?>" <?= $pwModelVar !== '' ? 'x-model="' . esc($pwModelVar, 'attr') . '"' : '' ?> <?= $canAct ? '' : 'disabled' ?> class="form-control pr-10 disabled:opacity-60" required />
+       <input :type="<?= esc($pwToggleVar, 'attr') ?> ? 'text' : 'password'" name="<?= esc($pwKey, 'attr') ?>" <?= $pwMinLen > 1 ? 'minlength="' . $pwMinLen . '"' : '' ?> maxlength="255" <?= $pwModelVar !== '' ? 'x-model="' . esc($pwModelVar, 'attr') . '"' : '' ?> <?= $canAct ? '' : 'disabled' ?> class="form-control pr-10 disabled:opacity-60" required />
        <button type="button" @click="<?= esc($pwToggleVar, 'attr') ?> = !<?= esc($pwToggleVar, 'attr') ?>" class="input-icon-right cursor-pointer hover:text-primary" aria-label="Toggle password visibility">
         <i :class="<?= esc($pwToggleVar, 'attr') ?> ? 'pi pi-eye-slash' : 'pi pi-eye'"></i>
        </button>
@@ -61,7 +64,7 @@ $canView = ! isset($canViewDetails) || (bool) $canViewDetails;
      </div>
      <?php endforeach; ?>
      <div class="flex justify-end pt-2 border-t border-ld">
-      <button type="submit" :disabled="<?= $canAct ? 'passwordsMismatch' : 'true' ?>" class="btn disabled:opacity-50"><i class="pi pi-lock text-xs"></i><span><?= esc(lang('Profile.profile_page.change_password')) ?></span></button>
+      <button type="submit" :disabled="<?= $canAct ? '(passwordsMismatch || passwordSubmitting)' : 'true' ?>" class="btn disabled:opacity-50"><i :class="passwordSubmitting ? 'pi pi-spin pi-spinner' : 'pi pi-lock'" class="text-xs"></i><span><?= esc(lang('Profile.profile_page.change_password')) ?></span></button>
      </div>
     </form>
    </div>
@@ -88,20 +91,23 @@ $canView = ! isset($canViewDetails) || (bool) $canViewDetails;
       </div>
      </div>
      <?php if ($canAct): ?>
-     <div class="pt-2 border-t border-ld flex justify-end">
+     <div class="pt-2 border-t border-ld flex flex-col items-end gap-2">
       <?php if (! empty($googleData['connected'])): ?>
-      <form action="<?= esc(site_url('/profile/google/disconnect'), 'attr') ?>" method="post" x-data="{ confirmUnlink: false }" class="flex items-center gap-2">
+      <form action="<?= esc(site_url('/profile/google/disconnect'), 'attr') ?>" method="post" x-data="{ confirmUnlink: false }" @submit="if (googleUnlinking) { $event.preventDefault(); return; } googleUnlinking = true" class="flex items-center gap-2">
        <?= csrf_field() ?>
        <button type="button" x-show="!confirmUnlink" @click="confirmUnlink = true" class="btn-light-error shrink-0"><i class="pi pi-times-circle text-xs"></i><span><?= esc(lang('Profile.profile_page.unlink_google')) ?></span></button>
        <template x-if="confirmUnlink">
         <div class="flex items-center gap-1.5">
          <button type="button" @click="confirmUnlink = false" class="btn-outline text-xs"><?= esc(lang('App.action.cancel')) ?></button>
-         <button type="submit" class="btn-error text-xs"><i class="pi pi-check text-xs"></i><span><?= esc(lang('Profile.profile_page.unlink_google')) ?></span></button>
+         <button type="submit" :disabled="googleUnlinking" class="btn-error text-xs disabled:opacity-50"><i :class="googleUnlinking ? 'pi pi-spin pi-spinner' : 'pi pi-check'" class="text-xs"></i><span><?= esc(lang('Profile.profile_page.unlink_google')) ?></span></button>
         </div>
        </template>
       </form>
-      <?php else: ?>
+      <?php elseif ($oauthReady): ?>
       <a href="<?= esc(site_url('/profile/google/connect'), 'attr') ?>" class="btn-outline text-xs font-bold"><i class="pi pi-google text-xs text-primary"></i><span><?= esc(lang('Profile.profile_page.connect_with_google')) ?></span></a>
+      <?php else: ?>
+      <button type="button" disabled class="btn-outline text-xs font-bold opacity-50 cursor-not-allowed"><i class="pi pi-google text-xs"></i><span><?= esc(lang('Profile.profile_page.connect_with_google')) ?></span></button>
+      <p class="text-xs text-muted w-full text-right"><?= esc(lang('Profile.google_oauth_missing')) ?></p>
       <?php endif; ?>
      </div>
      <?php endif; ?>
@@ -122,9 +128,8 @@ $canView = ! isset($canViewDetails) || (bool) $canViewDetails;
      </div>
      <div @click="<?= $canAct ? 'toggleMarketingConsent()' : '' ?>" class="card p-4 hover:border-primary/50 flex items-center justify-between gap-4 cursor-pointer">
       <span class="text-xs text-ld leading-relaxed"><?= esc(lang('Profile.profile_page.etk_label')) ?></span>
-      <button type="button" :disabled="<?= $canAct ? 'marketingSaving' : 'true' ?>" :class="marketingConsent ? 'bg-success hover:bg-successemphasis text-white' : 'bg-lightgray dark:bg-darkgray/50 text-ld'" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-md text-xs font-bold cursor-pointer shrink-0 disabled:opacity-50"><i :class="marketingConsent ? 'pi pi-check' : 'pi pi-times'" class="text-xs"></i><span x-text="marketingConsent ? '<?= esc(lang('Profile.profile_page.consent_active'), 'js') ?>' : '<?= esc(lang('Profile.profile_page.consent_passive'), 'js') ?>'"></span></button>
+      <button type="button" @click.stop="<?= $canAct ? 'toggleMarketingConsent()' : '' ?>" :disabled="<?= $canAct ? 'marketingSaving' : 'true' ?>" :class="marketingConsent ? 'bg-success hover:bg-successemphasis text-white' : 'bg-lightgray dark:bg-darkgray/50 text-ld'" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-md text-xs font-bold cursor-pointer shrink-0 disabled:opacity-50"><i :class="marketingConsent ? 'pi pi-check' : 'pi pi-times'" class="text-xs"></i><span x-text="marketingConsent ? '<?= esc(lang('Profile.profile_page.consent_active'), 'js') ?>' : '<?= esc(lang('Profile.profile_page.consent_passive'), 'js') ?>'"></span></button>
      </div>
-     <div x-show="liveToastMsg !== ''" x-transition class="alert-success items-center p-2.5 text-xs font-semibold"><i class="pi pi-check-circle text-xs shrink-0"></i><span x-text="liveToastMsg"></span></div>
     </div>
 
     <!-- Data Portability & Account Closure -->
@@ -147,14 +152,18 @@ $canView = ! isset($canViewDetails) || (bool) $canViewDetails;
       <?php if (! empty($isSuperAdmin)): ?>
       <div class="alert-warning p-2.5 text-xs font-semibold"><?= esc(lang('Profile.profile_page.superadmin_delete_blocked')) ?></div>
       <?php else: ?>
-      <form action="<?= esc(site_url('/profile/deleteAccount'), 'attr') ?>" method="post" x-data="{ confirmDel: false }" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+      <form action="<?= esc(site_url('/profile/deleteAccount'), 'attr') ?>" method="post" x-data="{ confirmDel: false }" @submit="if (deleteSubmitting) { $event.preventDefault(); return; } deleteSubmitting = true" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
        <?= csrf_field() ?>
-       <input type="password" name="currentPassword" required placeholder="<?= esc(lang('Profile.profile_page.delete_password_placeholder'), 'attr') ?>" class="form-control flex-1 text-xs border-error/40 focus:border-error" />
+       <?php if ($hasLocalPwd): ?>
+       <input type="password" name="currentPassword" maxlength="255" required placeholder="<?= esc(lang('Profile.profile_page.delete_password_placeholder'), 'attr') ?>" class="form-control flex-1 text-xs border-error/40 focus:border-error" />
+       <?php else: ?>
+       <input type="text" name="confirmIdentity" maxlength="254" required placeholder="<?= esc(lang('Profile.profile_page.delete_identity_placeholder'), 'attr') ?>" class="form-control flex-1 text-xs border-error/40 focus:border-error" />
+       <?php endif; ?>
        <button type="button" x-show="!confirmDel" @click="confirmDel = true" class="btn-error text-xs shrink-0"><i class="pi pi-trash text-xs"></i><span><?= esc(lang('Profile.profile_page.delete_account_btn')) ?></span></button>
        <template x-if="confirmDel">
         <div class="flex items-center gap-1.5 shrink-0">
          <button type="button" @click="confirmDel = false" class="btn-outline text-xs"><?= esc(lang('App.action.cancel')) ?></button>
-         <button type="submit" class="btn-error text-xs"><i class="pi pi-check text-xs"></i><span><?= esc(lang('Profile.profile_page.delete_account_btn')) ?></span></button>
+         <button type="submit" :disabled="deleteSubmitting" class="btn-error text-xs disabled:opacity-50"><i :class="deleteSubmitting ? 'pi pi-spin pi-spinner' : 'pi pi-check'" class="text-xs"></i><span><?= esc(lang('Profile.profile_page.delete_account_btn')) ?></span></button>
         </div>
        </template>
       </form>

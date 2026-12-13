@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Modules\SettingsMng\Libraries;
 
+use ArrayObject;
+use CodeIgniter\Events\Events;
+
 /**
  * CspPolicyLibrary — Configurable Dual-Mode Content-Security-Policy (CSP) Policy & Violation Collector.
  *
  * Emits either an enforced `Content-Security-Policy` header or a monitoring
  * `Content-Security-Policy-Report-Only` header calibrated for Dual-Engine SSR HTML + Alpine.js,
- * Vue 3 + PrimeVue 4, Google Fonts, Google OAuth, MediaPipe WASM, and Medlax WebSocket signaling.
+ * Vue 3 + PrimeVue 4, Google Fonts, Google OAuth, and optional module `csp.connect_sources` listeners.
  */
 final class CspPolicyLibrary
 {
@@ -81,16 +84,16 @@ final class CspPolicyLibrary
     }
 
     /**
-     * Builds the associative CSP directive map including dynamic Medlax WebSocket signaling origins.
+     * Builds the associative CSP directive map including dynamic module `csp.connect_sources` origins.
      *
      * @return array<string, string> Map of CSP directive names to source expressions
      */
     public static function buildDirectives(): array
     {
-        $sigOrigin  = self::resolveSignalingOrigin();
-        $connectSrc = "'self' https://cdn.jsdelivr.net https://storage.googleapis.com";
-        if ($sigOrigin !== '') {
-            $connectSrc .= ' ' . $sigOrigin;
+        $extraOrigins = self::resolveDynamicConnectOrigins();
+        $connectSrc   = "'self' https://cdn.jsdelivr.net https://storage.googleapis.com";
+        if ($extraOrigins !== []) {
+            $connectSrc .= ' ' . implode(' ', $extraOrigins);
         }
 
         return [
@@ -170,24 +173,20 @@ final class CspPolicyLibrary
     }
 
     /**
-     * Resolves and validates the scheme/host/port origin for `Medlax.signalingServerUrl`.
+     * Validates and normalizes an external `connect-src` scheme/host/port origin.
      *
-     * @return string Normalized signaling origin (e.g. `wss://signal.medlax.com.tr`) or empty string
+     * @param string $rawUrl Raw URL or origin candidate
+     *
+     * @return string Normalized origin or empty string when invalid
      */
-    private static function resolveSignalingOrigin(): string
+    public static function normalizeConnectOrigin(string $rawUrl): string
     {
-        $rawUrl = 'wss://signal.medlax.com.tr';
-        try {
-            helper('setting');
-            $cfgUrl = trim((string) (setting('Medlax.signalingServerUrl') ?? ''));
-            if ($cfgUrl !== '') {
-                $rawUrl = $cfgUrl;
-            }
-        } catch (\Throwable $e) {
-            // Keep safe production fallback when settings storage is unavailable
+        $trimmed = trim($rawUrl);
+        if ($trimmed === '') {
+            return '';
         }
 
-        $parsed = parse_url($rawUrl);
+        $parsed = parse_url($trimmed);
         if (! is_array($parsed) || empty($parsed['host'])) {
             return '';
         }
@@ -208,6 +207,48 @@ final class CspPolicyLibrary
             : '';
 
         return "{$scheme}://{$host}{$port}";
+    }
+
+    /**
+     * Collects validated dynamic `connect-src` origins from installed modules (`csp.connect_sources`)
+     * and optional `.env` `CSP_EXTRA_CONNECT_SRC` overrides without hardcoding optional module hosts.
+     *
+     * @return list<string>
+     */
+    private static function resolveDynamicConnectOrigins(): array
+    {
+        $candidates = [];
+
+        try {
+            if (class_exists(Events::class)) {
+                $payload = new ArrayObject(['sources' => []]);
+                Events::trigger('csp.connect_sources', $payload);
+                if (is_array($payload['sources'] ?? null)) {
+                    foreach ($payload['sources'] as $src) {
+                        $candidates[] = (string) $src;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            // Keep baseline CSP directives intact when module event listeners fail
+        }
+
+        $envExtra = function_exists('env') ? trim((string) env('CSP_EXTRA_CONNECT_SRC', '')) : '';
+        if ($envExtra !== '') {
+            foreach (preg_split('/[\s,;]+/', $envExtra) ?: [] as $item) {
+                $candidates[] = (string) $item;
+            }
+        }
+
+        $origins = [];
+        foreach ($candidates as $candidate) {
+            $norm = self::normalizeConnectOrigin((string) $candidate);
+            if ($norm !== '' && ! in_array($norm, $origins, true)) {
+                $origins[] = $norm;
+            }
+        }
+
+        return $origins;
     }
 
     /**

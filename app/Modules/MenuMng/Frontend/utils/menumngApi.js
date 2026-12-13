@@ -483,7 +483,8 @@ export function matchesMenuTreeSearch(item, query) {
   if (!q) {
     return true
   }
-  return `${item.title || ''} ${item.route_path || ''} ${item.permission_name || ''}`.toLocaleLowerCase('tr').includes(q)
+  const localizedTitles = Object.values(item.title_lang || {}).join(' ')
+  return `${item.title || ''} ${localizedTitles} ${item.route_path || ''} ${item.permission_name || ''}`.toLocaleLowerCase('tr').includes(q)
 }
 
 /**

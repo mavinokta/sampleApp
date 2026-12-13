@@ -67,19 +67,18 @@ final class LegalMngController extends BaseController
     /**
      * Resolves granular RBAC and host capability flags for the active authenticated user.
      *
-     * @return array{userId: int, canView: bool, canAction: bool, canHostPreview: bool}
+     * @return array{canView: bool, canAction: bool, canHostPreview: bool}
      */
     private function resolveActorPermissions(): array
     {
         $user           = auth()->user();
-        $userId         = (int) ($user->id ?? 0);
-        $canAction      = (bool) $user?->can('legalmng.action');
-        $canView        = $canAction || (bool) $user?->can('legalmng.view');
+        $isSuperadmin   = $user !== null && $user->inGroup('superadmin');
+        $canAction      = $isSuperadmin || ($user !== null && $user->can('legalmng.action'));
+        $canView        = $canAction || ($user !== null && $user->can('legalmng.view'));
         $canHostPreview = ! class_exists(HostProfileLibrary::class)
             || HostProfileLibrary::isModuleAllowedForHost('legalmng');
 
         return [
-            'userId'         => $userId,
             'canView'        => $canView,
             'canAction'      => $canAction,
             'canHostPreview' => $canHostPreview,
@@ -113,20 +112,20 @@ final class LegalMngController extends BaseController
     /**
      * Records a tamper-evident HMAC audit entry for a LegalMng administrative action.
      *
-     * @param string               $action  Audit event identifier
-     * @param int                  $actorId Authenticated actor user ID
-     * @param array<string, mixed> $details Structured change details
+     * @param string               $action   Audit event identifier
+     * @param int                  $recordId Target `legalpages` primary key (`0` for policy/imprint/seed)
+     * @param array<string, mixed> $details  Structured change details
      *
      * @return void
      */
-    private function recordAudit(string $action, int $actorId, array $details): void
+    private function recordAudit(string $action, int $recordId, array $details): void
     {
         if (! class_exists(SystemActivityLogModel::class)) {
             return;
         }
 
         try {
-            SystemActivityLogModel::recordModuleActivity('legalmng', $action, $actorId, $details);
+            SystemActivityLogModel::recordModuleActivity('legalmng', $action, $recordId, $details);
         } catch (\Throwable $e) {
             log_message('error', '[LegalMng] Audit log write failed: ' . $e->getMessage());
         }
@@ -166,12 +165,10 @@ final class LegalMngController extends BaseController
      */
     public function csrf(): ResponseInterface
     {
-        $secConfig = config('Security');
-
         return $this->jsonResponse([
             'success'    => true,
             'tokenName'  => csrf_token(),
-            'headerName' => $secConfig->headerName ?? 'X-CSRF-TOKEN',
+            'headerName' => csrf_header(),
             'hash'       => csrf_hash(),
         ]);
     }
@@ -272,6 +269,36 @@ final class LegalMngController extends BaseController
     }
 
     /**
+     * Returns a standardized HTTP 422 JSON payload with both `message` and field `errors`.
+     *
+     * @param array<string, string> $errors Validation error map
+     *
+     * @return ResponseInterface
+     */
+    private function validationErrorJson(array $errors): ResponseInterface
+    {
+        return $this->jsonResponse([
+            'success' => false,
+            'message' => implode(' ', array_filter($errors)),
+            'errors'  => $errors,
+        ], 422);
+    }
+
+    /**
+     * Checks whether a `DatabaseException` represents a unique-key constraint conflict (`1062` / `UNIQUE`).
+     *
+     * @param DatabaseException $e Caught database exception
+     *
+     * @return bool
+     */
+    private function isDuplicateKeyException(DatabaseException $e): bool
+    {
+        return (int) $e->getCode() === 1062
+            || stripos($e->getMessage(), 'Duplicate') !== false
+            || stripos($e->getMessage(), 'UNIQUE') !== false;
+    }
+
+    /**
      * Creates a new legal page (`POST /legalmng/save`).
      *
      * @return ResponseInterface
@@ -283,17 +310,12 @@ final class LegalMngController extends BaseController
             return $this->forbiddenJson();
         }
 
-        $payload         = $this->readPayload();
-        $payload['slug'] = strtolower(trim((string) ($payload['slug'] ?? '')));
-
+        $payload = LegalMngValidation::normalizeInput($this->readPayload());
         if (! $this->validateData($payload, LegalMngValidation::saveRules())) {
-            return $this->jsonResponse([
-                'success' => false,
-                'errors'  => $this->validator->getErrors(),
-            ], 422);
+            return $this->validationErrorJson($this->validator->getErrors());
         }
 
-        $slug = (string) $payload['slug'];
+        $slug = (string) ($payload['slug'] ?? '');
         if ($this->legalModel->slugExists($slug)) {
             $dupMsg = lang('LegalMng.msg_duplicate_slug');
 
@@ -308,17 +330,24 @@ final class LegalMngController extends BaseController
             $recordId = (int) $this->legalModel->insert($this->buildPageData($payload), true);
         } catch (DatabaseException $e) {
             log_message('error', '[LegalMng] Insert conflict/error: ' . $e->getMessage());
-            $dupMsg = lang('LegalMng.msg_duplicate_slug');
+            if ($this->isDuplicateKeyException($e)) {
+                $dupMsg = lang('LegalMng.msg_duplicate_slug');
+
+                return $this->jsonResponse([
+                    'success' => false,
+                    'message' => $dupMsg,
+                    'errors'  => ['slug' => $dupMsg],
+                ], 422);
+            }
 
             return $this->jsonResponse([
                 'success' => false,
-                'message' => $dupMsg,
-                'errors'  => ['slug' => $dupMsg],
-            ], 422);
+                'message' => lang('LegalMng.msg_error'),
+            ], 500);
         }
 
         LegalPageModel::clearResolvedCache();
-        $this->recordAudit('legal_created', $perms['userId'], [
+        $this->recordAudit('legal_created', $recordId, [
             'pageId'   => $recordId,
             'slug'     => $slug,
             'titleTr'  => mb_substr(trim((string) ($payload['title_tr'] ?? '')), 0, 120),
@@ -352,17 +381,12 @@ final class LegalMngController extends BaseController
             return $this->notFoundJson();
         }
 
-        $payload         = $this->readPayload();
-        $payload['slug'] = strtolower(trim((string) ($payload['slug'] ?? '')));
-
+        $payload = LegalMngValidation::normalizeInput($this->readPayload());
         if (! $this->validateData($payload, LegalMngValidation::saveRules())) {
-            return $this->jsonResponse([
-                'success' => false,
-                'errors'  => $this->validator->getErrors(),
-            ], 422);
+            return $this->validationErrorJson($this->validator->getErrors());
         }
 
-        $slug = (string) $payload['slug'];
+        $slug = (string) ($payload['slug'] ?? '');
         if ($this->legalModel->slugExists($slug, $id)) {
             $dupMsg = lang('LegalMng.msg_duplicate_slug');
 
@@ -388,17 +412,24 @@ final class LegalMngController extends BaseController
             $this->legalModel->update($id, $this->buildPageData($payload));
         } catch (DatabaseException $e) {
             log_message('error', '[LegalMng] Update conflict/error: ' . $e->getMessage());
-            $dupMsg = lang('LegalMng.msg_duplicate_slug');
+            if ($this->isDuplicateKeyException($e)) {
+                $dupMsg = lang('LegalMng.msg_duplicate_slug');
+
+                return $this->jsonResponse([
+                    'success' => false,
+                    'message' => $dupMsg,
+                    'errors'  => ['slug' => $dupMsg],
+                ], 422);
+            }
 
             return $this->jsonResponse([
                 'success' => false,
-                'message' => $dupMsg,
-                'errors'  => ['slug' => $dupMsg],
-            ], 422);
+                'message' => lang('LegalMng.msg_error'),
+            ], 500);
         }
 
         LegalPageModel::clearResolvedCache();
-        $this->recordAudit('legal_updated', $perms['userId'], [
+        $this->recordAudit('legal_updated', $id, [
             'pageId'       => $id,
             'previousSlug' => (string) ($existing['slug'] ?? ''),
             'slug'         => $slug,
@@ -438,7 +469,7 @@ final class LegalMngController extends BaseController
         $this->legalModel->update($id, ['is_active' => $next]);
         LegalPageModel::clearResolvedCache();
 
-        $this->recordAudit('legal_status_toggled', $perms['userId'], [
+        $this->recordAudit('legal_status_toggled', $id, [
             'pageId'    => $id,
             'slug'      => (string) ($row['slug'] ?? ''),
             'oldStatus' => $prev,
@@ -467,14 +498,11 @@ final class LegalMngController extends BaseController
             return $this->forbiddenJson();
         }
 
-        $payload   = $this->readPayload();
+        $payload   = LegalMngValidation::normalizeInput($this->readPayload());
         $direction = (string) ($payload['direction'] ?? 'up');
 
         if (! $this->validateData(['direction' => $direction], LegalMngValidation::reorderRules())) {
-            return $this->jsonResponse([
-                'success' => false,
-                'errors'  => $this->validator->getErrors(),
-            ], 422);
+            return $this->validationErrorJson($this->validator->getErrors());
         }
 
         $row = $this->legalModel->find($id);
@@ -483,7 +511,7 @@ final class LegalMngController extends BaseController
         }
 
         $this->legalModel->swapSortOrder($id, $direction);
-        $this->recordAudit('legal_reordered', $perms['userId'], [
+        $this->recordAudit('legal_reordered', $id, [
             'pageId'    => $id,
             'slug'      => (string) ($row['slug'] ?? ''),
             'direction' => $direction,
@@ -524,7 +552,7 @@ final class LegalMngController extends BaseController
         $this->legalModel->delete($id);
         LegalPageModel::clearResolvedCache();
 
-        $this->recordAudit('legal_deleted', $perms['userId'], [
+        $this->recordAudit('legal_deleted', $id, [
             'pageId'  => $id,
             'slug'    => (string) ($row['slug'] ?? ''),
             'titleTr' => mb_substr((string) ($row['title_tr'] ?? ''), 0, 120),
@@ -550,14 +578,11 @@ final class LegalMngController extends BaseController
             return $this->forbiddenJson();
         }
 
-        $payload = $this->readPayload();
-        $key     = trim((string) ($payload['settingKey'] ?? ''));
+        $payload = LegalMngValidation::normalizeInput($this->readPayload());
+        $key     = (string) ($payload['settingKey'] ?? '');
 
         if (! $this->validateData(['settingKey' => $key], LegalMngValidation::toggleSettingRules())) {
-            return $this->jsonResponse([
-                'success' => false,
-                'errors'  => $this->validator->getErrors(),
-            ], 422);
+            return $this->validationErrorJson($this->validator->getErrors());
         }
 
         $currentPolicies = $this->legalModel->getPolicySettings();
@@ -570,7 +595,7 @@ final class LegalMngController extends BaseController
         }
 
         $newVal = $this->legalModel->togglePolicySetting($key);
-        $this->recordAudit('legal_policy_toggled', $perms['userId'], [
+        $this->recordAudit('legal_policy_toggled', 0, [
             'settingKey' => $key,
             'oldValue'   => $wasEnabled,
             'newValue'   => $newVal,
@@ -595,19 +620,21 @@ final class LegalMngController extends BaseController
             return $this->forbiddenJson();
         }
 
-        $payload = $this->readPayload();
+        $payload = LegalMngValidation::normalizeInput($this->readPayload());
         if (! $this->validateData($payload, LegalMngValidation::imprintRules())) {
-            return $this->jsonResponse([
-                'success' => false,
-                'errors'  => $this->validator->getErrors(),
-            ], 422);
+            return $this->validationErrorJson($this->validator->getErrors());
         }
 
-        $imprint = $this->legalModel->saveCompanyImprint($payload);
-        $this->recordAudit('legal_imprint_updated', $perms['userId'], [
-            'companyName'  => (string) ($imprint['companyName'] ?? ''),
-            'companyEmail' => (string) ($imprint['companyEmail'] ?? ''),
-        ]);
+        $beforeImprint = LegalPageModel::getCompanyImprint(true);
+        $imprint       = $this->legalModel->saveCompanyImprint($payload);
+        $changedFields = [];
+        foreach ($imprint as $k => $newVal) {
+            if ((string) ($beforeImprint[$k] ?? '') !== (string) $newVal) {
+                $changedFields[] = $k;
+            }
+        }
+
+        $this->recordAudit('legal_imprint_updated', 0, ['updatedFields' => $changedFields]);
 
         return $this->jsonResponse([
             'success'        => true,
@@ -633,9 +660,7 @@ final class LegalMngController extends BaseController
         $inserted = $this->legalModel->countGlobalPages() - $before;
         LegalPageModel::clearResolvedCache();
 
-        $this->recordAudit('legal_defaults_seeded', $perms['userId'], [
-            'inserted' => max(0, $inserted),
-        ]);
+        $this->recordAudit('legal_defaults_seeded', 0, ['inserted' => max(0, $inserted)]);
 
         return $this->jsonResponse([
             'success'    => true,
@@ -655,15 +680,14 @@ final class LegalMngController extends BaseController
      */
     protected function jsonResponse(array $payload, int $statusCode = 200): ResponseInterface
     {
-        $hash                = csrf_hash();
-        $payload['csrfName'] = csrf_token();
-        $payload['csrfHash'] = $hash;
+        $hash                 = csrf_hash();
+        $payload['csrfName']  = csrf_token();
+        $payload['csrfHash']  = $hash;
+        $payload['csrfToken'] = $hash;
 
         $this->response->noCache();
-        $this->response->setHeader('X-CSRF-TOKEN', $hash);
+        $this->response->setHeader(csrf_header(), $hash);
 
-        return $this->response
-            ->setStatusCode($statusCode)
-            ->setJSON($payload);
+        return $this->response->setStatusCode($statusCode)->setJSON($payload);
     }
 }

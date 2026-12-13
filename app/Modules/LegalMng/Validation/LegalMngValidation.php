@@ -13,6 +13,54 @@ namespace Modules\LegalMng\Validation;
 final class LegalMngValidation
 {
     /**
+     * Trims scalar inputs, strips literal `"null"`/`"undefined"` markers, lowercases `slug`,
+     * and normalizes boolean flags (`0`/`1`) before `$this->validateData()`.
+     *
+     * @param array<string, mixed> $input Raw JSON or POST request payload
+     *
+     * @return array<string, mixed>
+     */
+    public static function normalizeInput(array $input): array
+    {
+        $out      = [];
+        $flagKeys = ['show_in_footer', 'show_in_register', 'is_active'];
+
+        foreach ($input as $key => $value) {
+            if (is_bool($value)) {
+                $out[$key] = in_array($key, $flagKeys, true) ? ($value ? '1' : '0') : ($value ? '1' : '');
+
+                continue;
+            }
+
+            if (! is_scalar($value) && $value !== null) {
+                $out[$key] = $value;
+
+                continue;
+            }
+
+            $str = trim((string) ($value ?? ''));
+            if (strtolower($str) === 'null' || strtolower($str) === 'undefined') {
+                $str = '';
+            }
+
+            if ($key === 'slug') {
+                $str = strtolower($str);
+            } elseif (in_array($key, $flagKeys, true) && $str !== '') {
+                $lower = strtolower($str);
+                if (in_array($lower, ['1', 'true', 'on', 'yes'], true)) {
+                    $str = '1';
+                } elseif (in_array($lower, ['0', 'false', 'off', 'no'], true)) {
+                    $str = '0';
+                }
+            }
+
+            $out[$key] = $str;
+        }
+
+        return $out;
+    }
+
+    /**
      * Returns validation rules for creating or updating a legal page.
      *
      * @return array<string, array<string, mixed>>
@@ -57,15 +105,17 @@ final class LegalMngValidation
             ],
             'title_en' => [
                 'label'  => lang('LegalMng.field_title_en'),
-                'rules'  => ['permit_empty', 'max_length[255]'],
+                'rules'  => ['permit_empty', 'min_length[2]', 'max_length[255]'],
                 'errors' => [
+                    'min_length' => 'LegalMng.val_title_en_min',
                     'max_length' => 'LegalMng.val_title_max',
                 ],
             ],
             'content_en' => [
                 'label'  => lang('LegalMng.field_content_en'),
-                'rules'  => ['permit_empty', 'max_length[200000]'],
+                'rules'  => ['permit_empty', 'min_length[10]', 'max_length[200000]'],
                 'errors' => [
+                    'min_length' => 'LegalMng.val_content_en_min',
                     'max_length' => 'LegalMng.val_content_max',
                 ],
             ],

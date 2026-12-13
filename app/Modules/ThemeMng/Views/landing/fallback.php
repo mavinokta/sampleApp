@@ -29,8 +29,12 @@ $hasViteCss   = ! empty($viteAssets['hasCss']);
     data-color-theme="<?= esc($siteColorTheme, 'attr') ?>"
     class="h-full scroll-smooth"
     x-data="{
+        allowTheme: <?= $allowTheme ? 'true' : 'false' ?>,
         darkMode: document.documentElement.classList.contains('dark'),
         toggleTheme() {
+            if (!this.allowTheme) {
+                return;
+            }
             this.darkMode = !this.darkMode;
             document.documentElement.classList.toggle('dark', this.darkMode);
             localStorage.setItem('theme', this.darkMode ? 'dark' : 'light');

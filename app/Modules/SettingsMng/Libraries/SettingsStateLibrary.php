@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\SettingsMng\Libraries;
 
 use CodeIgniter\Events\Events;
+use CodeIgniter\HTTP\IncomingRequest;
+use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\Shield\Authentication\Actions\Email2FA;
 use Modules\MenuMng\Models\MenuModel;
 use Modules\ModuleMng\Libraries\ModuleManager;
@@ -52,6 +54,77 @@ final class SettingsStateLibrary
         }
 
         return strtolower(trim((string) (setting('Site.defaultLanguage') ?? 'tr'))) ?: 'tr';
+    }
+
+    /**
+     * Synchronizes the CodeIgniter Language service cleanly before rendering localized strings in
+     * global filters, CLI tasks, or event listeners that execute prior to `BaseController::initController()`.
+     * Never starts a PHP session on cookie-less guest requests.
+     *
+     * @param RequestInterface|null $request Optional HTTP request instance
+     *
+     * @return string Active synchronized locale code
+     */
+    public static function syncRuntimeLocale(?RequestInterface $request = null): string
+    {
+        $defaultLang = 'tr';
+        $allowLangSw = true;
+        $supported   = ['tr', 'en'];
+
+        try {
+            if (function_exists('setting')) {
+                $rawDefault = strtolower(trim((string) (setting('Site.defaultLanguage') ?? 'tr')));
+                if ($rawDefault !== '') {
+                    $defaultLang = $rawDefault;
+                }
+                $allowLangSw = (bool) (setting('Site.allowLanguageSwitch') ?? true);
+                $rawSup      = (array) (setting('Site.supportedLanguages') ?? ['tr', 'en']);
+                $cleanSup    = array_values(array_unique(array_filter(array_map(
+                    static fn (mixed $v): string => strtolower(trim((string) $v)),
+                    $rawSup
+                ))));
+                if ($cleanSup !== []) {
+                    $supported = $cleanSup;
+                }
+            }
+        } catch (\Throwable $e) {
+            // Preserve safe defaults during early bootstrap outages
+        }
+
+        $resolved = $defaultLang;
+        if (! is_cli() && $allowLangSw) {
+            $sessionLang   = '';
+            $cookieLang    = '';
+            $sessionCookie = '';
+            try {
+                $sessionCookie = (string) (config('Session')->cookieName ?? 'ci_session');
+                $hasSession    = session_status() === PHP_SESSION_ACTIVE
+                    || ($request instanceof IncomingRequest && $sessionCookie !== '' && $request->getCookie($sessionCookie) !== null);
+                if ($hasSession) {
+                    $sessionLang = strtolower(trim((string) (session()->get('lang') ?? session()->get('language') ?? '')));
+                }
+                if ($request instanceof IncomingRequest) {
+                    $cookieLang = strtolower(trim((string) ($request->getCookie('language') ?? '')));
+                }
+            } catch (\Throwable $e) {
+                $sessionLang = '';
+            }
+
+            $candidate = $sessionLang !== '' ? $sessionLang : $cookieLang;
+            if ($candidate !== '' && in_array($candidate, $supported, true)) {
+                $resolved = $candidate;
+            }
+        }
+
+        try {
+            if (function_exists('service')) {
+                service('language')->setLocale($resolved);
+            }
+        } catch (\Throwable $e) {
+            // Keep resolved locale string even if language service is unavailable
+        }
+
+        return $resolved;
     }
 
     /**
@@ -139,6 +212,21 @@ final class SettingsStateLibrary
     }
 
     /**
+     * Computes a deterministic SHA-256 snapshot hash for operational security policy optimistic locking.
+     *
+     * @param array<string, mixed> $policy Security policy threshold map
+     *
+     * @return string
+     */
+    public static function computeSecurityPolicyHash(array $policy): string
+    {
+        $copy = $policy;
+        ksort($copy);
+
+        return hash('sha256', (string) json_encode($copy, JSON_UNESCAPED_UNICODE));
+    }
+
+    /**
      * Resolves active system and menu languages dynamically from MenuMng with safe `tr`/`en` fallback.
      *
      * @return list<array{code: string, label: string, flag: string, flagSvg: string}>
@@ -147,19 +235,9 @@ final class SettingsStateLibrary
     {
         $activeLocale = self::resolveActiveLocale();
         $flags        = [
-            'tr' => '🇹🇷',
-            'en' => '🇬🇧',
-            'de' => '🇩🇪',
-            'fr' => '🇫🇷',
-            'es' => '🇪🇸',
-            'it' => '🇮🇹',
-            'ru' => '🇷🇺',
-            'ar' => '🇸🇦',
-            'nl' => '🇳🇱',
-            'pt' => '🇵🇹',
-            'az' => '🇦🇿',
-            'pl' => '🇵🇱',
-            'uk' => '🇺🇦',
+            'tr' => '🇹🇷', 'en' => '🇬🇧', 'de' => '🇩🇪', 'fr' => '🇫🇷', 'es' => '🇪🇸',
+            'it' => '🇮🇹', 'ru' => '🇷🇺', 'ar' => '🇸🇦', 'nl' => '🇳🇱', 'pt' => '🇵🇹',
+            'az' => '🇦🇿', 'pl' => '🇵🇱', 'uk' => '🇺🇦',
         ];
 
         $rawLangs = [];
@@ -189,11 +267,14 @@ final class SettingsStateLibrary
             $names       = is_array($langItem['name'] ?? null) ? $langItem['name'] : [];
             $label       = trim((string) ($names[$activeLocale] ?? $names[$code] ?? $names['tr'] ?? $names['en'] ?? strtoupper($code)));
 
+            $svg = LangFlagSvgLibrary::getSvg($code);
+
             $result[] = [
-                'code'    => $code,
-                'label'   => $label !== '' ? $label : strtoupper($code),
-                'flag'    => $flags[$code] ?? '🌐',
-                'flagSvg' => LangFlagSvgLibrary::getSvg($code),
+                'code'        => $code,
+                'label'       => $label !== '' ? $label : strtoupper($code),
+                'flag'        => $flags[$code] ?? '🌐',
+                'flagSvg'     => $svg,
+                'flagDataUri' => 'data:image/svg+xml;utf8,' . rawurlencode($svg),
             ];
         }
 
@@ -291,17 +372,9 @@ final class SettingsStateLibrary
         $settingsService = service('settings');
 
         $stringFields = [
-            'siteTitle',
-            'siteSlogan',
-            'siteEmail',
-            'sitePhone',
-            'siteAddress',
-            'siteFooter',
-            'defaultEngine',
-            'defaultLanguage',
-            'defaultTheme',
-            'defaultColorTheme',
-            'defaultLandingTheme',
+            'siteTitle', 'siteSlogan', 'siteEmail', 'sitePhone', 'siteAddress',
+            'siteFooter', 'defaultEngine', 'defaultLanguage', 'defaultTheme',
+            'defaultColorTheme', 'defaultLandingTheme',
         ];
 
         foreach ($stringFields as $field) {
@@ -323,23 +396,28 @@ final class SettingsStateLibrary
         $settingsService->set('Site.supportedLanguages', $invariants['supportedLanguages']);
         $settingsService->set('Site.supportedEngines', $invariants['supportedEngines']);
 
-        session()->set('frontend_engine', $invariants['defaultEngine']);
-        session()->set('language', $invariants['defaultLanguage']);
-        session()->set('lang', $invariants['defaultLanguage']);
-        try {
-            service('language')->setLocale($invariants['defaultLanguage']);
-        } catch (\Throwable $e) {
-            // Keep session locale intact even if language service is mocked
+        $allowEngineSw = self::toBoolFlag($data['allowEngineSwitch'] ?? false);
+        $allowLangSw   = self::toBoolFlag($data['allowLanguageSwitch'] ?? false);
+        $curEngine     = strtolower(trim((string) (session()->get('frontend_engine') ?? '')));
+        $curLang       = strtolower(trim((string) (session()->get('lang') ?? session()->get('language') ?? '')));
+
+        if ($curEngine === '' || ! $allowEngineSw || ! in_array($curEngine, $invariants['supportedEngines'], true) || (string) ($oldSettings['defaultEngine'] ?? '') !== $invariants['defaultEngine']) {
+            session()->set('frontend_engine', $invariants['defaultEngine']);
+        }
+
+        if ($curLang === '' || ! $allowLangSw || ! in_array($curLang, $invariants['supportedLanguages'], true) || (string) ($oldSettings['defaultLanguage'] ?? '') !== $invariants['defaultLanguage']) {
+            session()->set('language', $invariants['defaultLanguage']);
+            session()->set('lang', $invariants['defaultLanguage']);
+            try {
+                service('language')->setLocale($invariants['defaultLanguage']);
+            } catch (\Throwable $e) {
+                // Keep session locale intact even if language service is mocked
+            }
         }
 
         $boolFields = [
-            'allowRegistration',
-            'allowGoogleLogin',
-            'force2FA',
-            'maintenanceMode',
-            'allowEngineSwitch',
-            'allowLanguageSwitch',
-            'allowThemeSwitch',
+            'allowRegistration', 'allowGoogleLogin', 'force2FA', 'maintenanceMode',
+            'allowEngineSwitch', 'allowLanguageSwitch', 'allowThemeSwitch',
         ];
         foreach ($boolFields as $field) {
             $val = self::toBoolFlag($data[$field] ?? false);
@@ -385,11 +463,17 @@ final class SettingsStateLibrary
      */
     public static function flushAllSystemCaches(): void
     {
+        $preservedBans = IpStrikeBoxLibrary::getBlockedIps();
+        $imapUidSnap   = SupportImapReaderLibrary::snapshotLastSeenUid();
+
         try {
             cache()->clean();
         } catch (\Throwable $e) {
             // Ignore cache driver notice
         }
+
+        IpStrikeBoxLibrary::restorePreservedBans($preservedBans);
+        SupportImapReaderLibrary::restoreLastSeenUid($imapUidSnap);
 
         ModuleManager::clearCache();
         HostProfileLibrary::clearCache();

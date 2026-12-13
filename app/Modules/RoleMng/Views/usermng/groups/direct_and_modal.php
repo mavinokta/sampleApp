@@ -39,21 +39,27 @@
                     <i class="pi pi-times"></i>
                 </button>
             </div>
-            <nav class="sub-tab-bar">
+            <nav class="sub-tab-bar" role="tablist">
                 <button
                     type="button"
+                    role="tab"
+                    :aria-selected="directFilterMode === 'all'"
                     @click="directFilterMode = 'all'"
                     :class="directFilterMode === 'all' ? 'sub-tab-item-active' : ''"
                     class="sub-tab-item"
                 ><?= esc(lang('RoleMng.filter_all')) ?></button>
                 <button
                     type="button"
+                    role="tab"
+                    :aria-selected="directFilterMode === 'extra'"
                     @click="directFilterMode = 'extra'"
                     :class="directFilterMode === 'extra' ? 'sub-tab-item-active' : ''"
                     class="sub-tab-item"
                 ><?= esc(lang('RoleMng.filter_extra_only')) ?></button>
                 <button
                     type="button"
+                    role="tab"
+                    :aria-selected="directFilterMode === 'redundant'"
                     @click="directFilterMode = 'redundant'"
                     :class="directFilterMode === 'redundant' ? 'sub-tab-item-active' : ''"
                     class="sub-tab-item"
@@ -187,7 +193,7 @@
 
 <!-- Group Members Modal -->
 <template x-teleport="body">
-    <div x-show="membersModal.open" x-cloak @keydown.escape.window="!confirmModal.open && (membersModal.open = false)" @click.self="membersModal.open = false" class="modal-backdrop">
+    <div x-show="membersModal.open" x-cloak role="dialog" aria-modal="true" @keydown.escape.window="!confirmModal.open && (membersModal.open = false)" @click.self="membersModal.open = false" class="modal-backdrop">
         <div class="modal-card max-w-3xl w-full p-6 space-y-4">
             <div class="page-header border-b border-ld pb-3">
                 <div class="flex items-center gap-3 min-w-0">
@@ -275,7 +281,7 @@
 
 <!-- Confirmation Modal -->
 <template x-teleport="body">
-    <div x-show="confirmModal.open" x-cloak @keydown.escape.window="confirmModal.open && !confirmModal.busy && (confirmModal.open = false)" @click.self="!confirmModal.busy && (confirmModal.open = false)" class="modal-backdrop">
+    <div x-show="confirmModal.open" x-cloak role="dialog" aria-modal="true" @keydown.escape.window="confirmModal.open && !confirmModal.busy && (confirmModal.open = false)" @click.self="!confirmModal.busy && (confirmModal.open = false)" class="modal-backdrop">
         <div class="modal-card max-w-md w-full p-6 space-y-4">
             <div class="flex items-start gap-3">
                 <div class="section-icon-box-error shrink-0"><i class="pi pi-exclamation-triangle text-base"></i></div>

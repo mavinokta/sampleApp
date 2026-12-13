@@ -33,7 +33,7 @@ const props = defineProps({
   },
   canAction: {
     type: Boolean,
-    default: true
+    default: false
   },
   isSuperadmin: {
     type: Boolean,
@@ -82,11 +82,13 @@ const emit = defineEmits([
         <span class="badge-success self-start sm:self-auto">{{ modulesList.length }} {{ t('ModuleMng.discovered_count') }}</span>
       </div>
 
-      <nav class="sub-tab-bar">
+      <nav class="sub-tab-bar" role="tablist">
         <button
           v-for="st in subTabs"
           :key="st.id"
           type="button"
+          role="tab"
+          :aria-selected="moduleSubTab === st.id"
           @click="emit('set-subtab', st.id)"
           :class="moduleSubTab === st.id ? 'sub-tab-item-active' : ''"
           class="sub-tab-item"
@@ -184,6 +186,7 @@ const emit = defineEmits([
                     <span
                       v-else-if="!mod.isCore"
                       :class="mod.enabled ? 'bg-lightsuccess dark:bg-darksuccess text-successemphasis dark:text-success border-success/30' : 'bg-lightgray dark:bg-darkgray text-muted border-ld'"
+                      :title="t('ModuleMng.readonly_reason')"
                       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold border"
                     >
                       <span class="w-1.5 h-1.5 rounded-full" :class="mod.enabled ? 'bg-success' : 'bg-darklink'"></span>
@@ -207,7 +210,7 @@ const emit = defineEmits([
                     <button
                       type="button"
                       @click.stop="emit('open-edit', mod, 'info')"
-                      class="btn-light-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-bold transition cursor-pointer"
+                      class="bg-lightprimary text-primary border border-primary/20 hover:bg-primary hover:text-white inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-bold transition cursor-pointer"
                       :title="t('ModuleMng.edit_info_hint')"
                     >
                       <i class="pi pi-sliders-h text-xs"></i>

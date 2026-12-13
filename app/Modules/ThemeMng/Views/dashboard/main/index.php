@@ -22,6 +22,8 @@
  * @var string|null                   $siteTitle
  * @var string|null                   $siteSlogan
  * @var bool|null                     $isAdmin
+ * @var bool|null                     $canViewSystemStatus
+ * @var bool|null                     $engineLocked
  * @var array<string, bool>|null      $adminShortcuts
  * @var array<string, mixed>|null     $userSummary
  * @var array<string, mixed>|null     $stats
@@ -33,7 +35,7 @@
  * @var string|null                   $flashError
  * @var string|null                   $flashSuccess
  */
-$currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html');
+$currentEngine = (string) ($frontendEngine ?? 'html');
 ?>
 <?php if ($currentEngine === 'vue'): ?>
     <?= $this->include("Modules\\ThemeMng\\Views\\{$viewFolder}\\{$subViewFolder}\\content"); ?>
@@ -42,13 +44,15 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
     $brandKey  = $activeBrand ?? 'default';
     $colorKey  = $brandColor ?? 'brand';
     $pageBrand = $siteTitle ?? lang('App.fallback_brand.title');
-    $adminFlag = $isAdmin ?? false;
-    $shortcuts = $adminShortcuts ?? [
-        'users'    => $adminFlag,
-        'roles'    => $adminFlag,
-        'modules'  => $adminFlag,
-        'menus'    => $adminFlag,
-        'settings' => $adminFlag,
+    $adminFlag        = (bool) ($isAdmin ?? false);
+    $showSystemStatus = (bool) ($canViewSystemStatus ?? $adminFlag);
+    $isEngineLocked   = (bool) ($engineLocked ?? false);
+    $shortcuts        = $adminShortcuts ?? [
+        'users'    => false,
+        'roles'    => false,
+        'modules'  => false,
+        'menus'    => false,
+        'settings' => false,
         'audit'    => false,
     ];
     $uSummary = $userSummary ?? [
@@ -154,10 +158,12 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
 
         <?php if (! empty($dashTabs)): ?>
             <!-- Dynamic Dashboard Tabs (`Config/Module.php` dashboardTabs + `Views/addtabs/dashboard/`) -->
-            <nav class="tab-bar" role="tablist">
+            <nav class="tab-bar" role="tablist" aria-label="<?= esc(lang('App.dashboard_page.title'), 'attr') ?>">
                 <button
                     type="button"
                     role="tab"
+                    id="dash-tab-overview"
+                    aria-controls="dash-panel-overview"
                     :aria-selected="activeDashTab === 'overview'"
                     @click="setDashTab('overview')"
                     :class="activeDashTab === 'overview' ? 'tab-item-active' : ''"
@@ -171,6 +177,8 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                     <button
                         type="button"
                         role="tab"
+                        id="dash-tab-<?= esc($dKey, 'attr') ?>"
+                        aria-controls="dash-panel-<?= esc($dKey, 'attr') ?>"
                         :aria-selected="activeDashTab === '<?= esc($dKey, 'js') ?>'"
                         @click="setDashTab('<?= esc($dKey, 'js') ?>')"
                         :class="activeDashTab === '<?= esc($dKey, 'js') ?>' ? 'tab-item-active' : ''"
@@ -187,7 +195,13 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
 
             <?php foreach ($dashTabs as $dTab): ?>
                 <?php $dKey = (string) ($dTab['key'] ?? ''); ?>
-                <div x-show="activeDashTab === '<?= esc($dKey, 'js') ?>'" x-cloak>
+                <div
+                    role="tabpanel"
+                    id="dash-panel-<?= esc($dKey, 'attr') ?>"
+                    aria-labelledby="dash-tab-<?= esc($dKey, 'attr') ?>"
+                    x-show="activeDashTab === '<?= esc($dKey, 'js') ?>'"
+                    x-cloak
+                >
                     <?php if (! empty($dTab['view'])): ?>
                         <?= $this->setData(['tab' => $dTab])->include((string) $dTab['view']) ?>
                     <?php endif; ?>
@@ -195,7 +209,13 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
             <?php endforeach; ?>
         <?php endif; ?>
 
-        <div x-show="activeDashTab === 'overview'" class="space-y-6">
+        <div
+            role="tabpanel"
+            id="dash-panel-overview"
+            <?= ! empty($dashTabs) ? 'aria-labelledby="dash-tab-overview"' : '' ?>
+            x-show="activeDashTab === 'overview'"
+            class="space-y-6"
+        >
             <?php if (! $adminFlag): ?>
                 <!-- Standard User Welcome & Quick Access Card -->
                 <div class="card card-body">
@@ -317,9 +337,10 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                 </div>
             <?php endif; ?>
 
-            <?php if ($adminFlag): ?>
+            <?php if ($showSystemStatus || ! empty($shortcuts['audit'])): ?>
                 <!-- Admin System Status & Recent Activity (Audit Trail) -->
                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <?php if ($showSystemStatus): ?>
                     <div class="<?= ! empty($shortcuts['audit']) ? 'lg:col-span-4' : 'lg:col-span-12' ?> card card-body flex flex-col justify-between">
                         <div>
                             <div class="flex items-center justify-between mb-4">
@@ -334,7 +355,15 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                             <div class="space-y-3 text-xs">
                                 <div class="flex items-center justify-between py-2 border-b border-ld">
                                     <span class="text-muted"><?= esc(lang('App.dashboard_page.active_frontend_engine')) ?></span>
-                                    <span class="badge-primary uppercase font-bold"><?= esc($sysStatus['engine'] ?? 'html') ?></span>
+                                    <span
+                                        class="badge-primary uppercase font-bold inline-flex items-center gap-1"
+                                        <?= $isEngineLocked ? 'title="' . esc(lang('App.dashboard_page.engine_locked_hint'), 'attr') . '"' : '' ?>
+                                    >
+                                        <?php if ($isEngineLocked): ?>
+                                            <i class="pi pi-lock text-xs" aria-hidden="true"></i>
+                                        <?php endif; ?>
+                                        <span><?= esc($sysStatus['engine'] ?? 'html') ?></span>
+                                    </span>
                                 </div>
                                 <div class="flex items-center justify-between py-2 border-b border-ld">
                                     <span class="text-muted"><?= esc(lang('App.dashboard_page.active_platform_theme')) ?></span>
@@ -359,9 +388,10 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                             </div>
                         </div>
                     </div>
+                    <?php endif; ?>
 
                     <?php if (! empty($shortcuts['audit'])): ?>
-                    <div class="lg:col-span-8 card card-body">
+                    <div class="<?= $showSystemStatus ? 'lg:col-span-8' : 'lg:col-span-12' ?> card card-body">
                         <div class="flex items-center justify-between mb-4">
                             <h3 class="text-sm font-bold text-ld flex items-center gap-2">
                                 <i class="pi pi-history text-secondary"></i>

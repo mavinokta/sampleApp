@@ -44,25 +44,25 @@
             <span x-text="secPolicyError"></span>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+        <div @input="secPolicyDirty = true" @change="secPolicyDirty = true" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
             <div>
                 <label class="form-label flex items-center gap-1.5">
                     <span><?= esc(lang('Settings.sec_policy.auto_ban_minutes')) ?> (1–1440)</span>
-                    <button type="button" @click="focusSecPolicyHelp('auto_ban')" class="text-muted hover:text-primary transition-colors cursor-pointer" title="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>"><i class="pi pi-question-circle text-xs"></i></button>
+                    <button type="button" @click="focusSecPolicyHelp('auto_ban')" aria-label="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>" class="text-muted hover:text-primary transition-colors cursor-pointer" title="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>"><i class="pi pi-question-circle text-xs"></i></button>
                 </label>
                 <input type="number" min="1" max="1440" x-model.number="securityPolicy.autoBanMinutes" :disabled="!(canAction && isSuperadmin)" class="form-control text-xs">
             </div>
             <div>
                 <label class="form-label flex items-center gap-1.5">
                     <span><?= esc(lang('Settings.sec_policy.global_get_limit')) ?> (60–1000)</span>
-                    <button type="button" @click="focusSecPolicyHelp('global_get')" class="text-muted hover:text-primary transition-colors cursor-pointer" title="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>"><i class="pi pi-question-circle text-xs"></i></button>
+                    <button type="button" @click="focusSecPolicyHelp('global_get')" aria-label="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>" class="text-muted hover:text-primary transition-colors cursor-pointer" title="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>"><i class="pi pi-question-circle text-xs"></i></button>
                 </label>
                 <input type="number" min="60" max="1000" x-model.number="securityPolicy.globalGetLimitPerMinute" :disabled="!(canAction && isSuperadmin)" class="form-control text-xs">
             </div>
             <div>
                 <label class="form-label flex items-center gap-1.5">
                     <span><?= esc(lang('Settings.sec_policy.csp_mode')) ?></span>
-                    <button type="button" @click="focusSecPolicyHelp('csp_mode')" class="text-muted hover:text-primary transition-colors cursor-pointer" title="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>"><i class="pi pi-question-circle text-xs"></i></button>
+                    <button type="button" @click="focusSecPolicyHelp('csp_mode')" aria-label="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>" class="text-muted hover:text-primary transition-colors cursor-pointer" title="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>"><i class="pi pi-question-circle text-xs"></i></button>
                 </label>
                 <select x-model="securityPolicy.cspMode" :disabled="!(canAction && isSuperadmin)" class="form-select text-xs cursor-pointer">
                     <option value="enforce"><?= esc(lang('Settings.sec_policy.csp_enforce')) ?></option>
@@ -72,42 +72,42 @@
             <div>
                 <label class="form-label flex items-center gap-1.5">
                     <span><?= esc(lang('Settings.sec_policy.strike_honeypot')) ?> (1–10)</span>
-                    <button type="button" @click="focusSecPolicyHelp('honeypot')" class="text-muted hover:text-primary transition-colors cursor-pointer" title="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>"><i class="pi pi-question-circle text-xs"></i></button>
+                    <button type="button" @click="focusSecPolicyHelp('honeypot')" aria-label="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>" class="text-muted hover:text-primary transition-colors cursor-pointer" title="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>"><i class="pi pi-question-circle text-xs"></i></button>
                 </label>
                 <input type="number" min="1" max="10" x-model.number="securityPolicy.strikeHoneypot" :disabled="!(canAction && isSuperadmin)" class="form-control text-xs">
             </div>
             <div>
                 <label class="form-label flex items-center gap-1.5">
                     <span><?= esc(lang('Settings.sec_policy.strike_host_scope')) ?> (3–50)</span>
-                    <button type="button" @click="focusSecPolicyHelp('host_scope')" class="text-muted hover:text-primary transition-colors cursor-pointer" title="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>"><i class="pi pi-question-circle text-xs"></i></button>
+                    <button type="button" @click="focusSecPolicyHelp('host_scope')" aria-label="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>" class="text-muted hover:text-primary transition-colors cursor-pointer" title="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>"><i class="pi pi-question-circle text-xs"></i></button>
                 </label>
                 <input type="number" min="3" max="50" x-model.number="securityPolicy.strikeHostScope" :disabled="!(canAction && isSuperadmin)" class="form-control text-xs">
             </div>
             <div>
                 <label class="form-label flex items-center gap-1.5">
                     <span><?= esc(lang('Settings.sec_policy.strike_403')) ?> (5–50)</span>
-                    <button type="button" @click="focusSecPolicyHelp('http_403')" class="text-muted hover:text-primary transition-colors cursor-pointer" title="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>"><i class="pi pi-question-circle text-xs"></i></button>
+                    <button type="button" @click="focusSecPolicyHelp('http_403')" aria-label="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>" class="text-muted hover:text-primary transition-colors cursor-pointer" title="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>"><i class="pi pi-question-circle text-xs"></i></button>
                 </label>
                 <input type="number" min="5" max="50" x-model.number="securityPolicy.strikeHttp403" :disabled="!(canAction && isSuperadmin)" class="form-control text-xs">
             </div>
             <div>
                 <label class="form-label flex items-center gap-1.5">
                     <span><?= esc(lang('Settings.sec_policy.strike_404')) ?> (10–100)</span>
-                    <button type="button" @click="focusSecPolicyHelp('http_404')" class="text-muted hover:text-primary transition-colors cursor-pointer" title="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>"><i class="pi pi-question-circle text-xs"></i></button>
+                    <button type="button" @click="focusSecPolicyHelp('http_404')" aria-label="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>" class="text-muted hover:text-primary transition-colors cursor-pointer" title="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>"><i class="pi pi-question-circle text-xs"></i></button>
                 </label>
                 <input type="number" min="10" max="100" x-model.number="securityPolicy.strikeHttp404" :disabled="!(canAction && isSuperadmin)" class="form-control text-xs">
             </div>
             <div>
                 <label class="form-label flex items-center gap-1.5">
                     <span><?= esc(lang('Settings.sec_policy.sudo_ttl_minutes')) ?> (5–60)</span>
-                    <button type="button" @click="focusSecPolicyHelp('sudo_ttl')" class="text-muted hover:text-primary transition-colors cursor-pointer" title="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>"><i class="pi pi-question-circle text-xs"></i></button>
+                    <button type="button" @click="focusSecPolicyHelp('sudo_ttl')" aria-label="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>" class="text-muted hover:text-primary transition-colors cursor-pointer" title="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>"><i class="pi pi-question-circle text-xs"></i></button>
                 </label>
                 <input type="number" min="5" max="60" x-model.number="securityPolicy.sudoTtlMinutes" :disabled="!(canAction && isSuperadmin)" class="form-control text-xs">
             </div>
             <div>
                 <label class="form-label flex items-center gap-1.5">
                     <span><?= esc(lang('Settings.sec_policy.audit_retention_days')) ?> (30–3650)</span>
-                    <button type="button" @click="focusSecPolicyHelp('audit_retention')" class="text-muted hover:text-primary transition-colors cursor-pointer" title="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>"><i class="pi pi-question-circle text-xs"></i></button>
+                    <button type="button" @click="focusSecPolicyHelp('audit_retention')" aria-label="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>" class="text-muted hover:text-primary transition-colors cursor-pointer" title="<?= esc(lang('Settings.sec_policy.help_tooltip'), 'attr') ?>"><i class="pi pi-question-circle text-xs"></i></button>
                 </label>
                 <input type="number" min="30" max="3650" x-model.number="securityPolicy.auditRetentionDays" :disabled="!(canAction && isSuperadmin)" class="form-control text-xs">
             </div>

@@ -105,8 +105,61 @@ final class Ci4AuditCoreChecksLibrary
 
         return array_merge(
             $configViolations,
+            self::auditCrossModuleFilterCollisions($modules),
             Ci4AuditSecurityAndParityLibrary::auditCoreOptionalBoundaries($modulesDir, $modules)
         );
+    }
+
+    /**
+     * Prevents cross-module 2D array overwrites in `Config\Filters` (`globals`, `methods`,
+     * and identical keys in `filters`) caused by CI4's shallow `BaseConfig::registerProperties()` merge.
+     *
+     * @param list<string> $modules Discovered module directory names
+     *
+     * @return list<string> List of collision violation messages
+     */
+    private static function auditCrossModuleFilterCollisions(array $modules): array
+    {
+        $failures       = [];
+        $globalsOwners  = [];
+        $methodOwners   = [];
+        $filterOwners   = [];
+
+        foreach ($modules as $mod) {
+            $regClass = "Modules\\{$mod}\\Config\\Registrar";
+            if (! class_exists($regClass) || ! method_exists($regClass, 'Filters')) {
+                continue;
+            }
+
+            $filterData = (array) $regClass::Filters();
+            if (! empty($filterData['globals'])) {
+                $globalsOwners[] = $mod;
+            }
+
+            foreach (array_keys((array) ($filterData['methods'] ?? [])) as $httpMethod) {
+                $methodOwners[(string) $httpMethod][] = $mod;
+            }
+
+            foreach (array_keys((array) ($filterData['filters'] ?? [])) as $filterAlias) {
+                $filterOwners[(string) $filterAlias][] = $mod;
+            }
+        }
+
+        if (count($globalsOwners) > 1) {
+            $failures[] = 'Filters() globals çakışması (' . implode(', ', $globalsOwners) . '): Yalnızca SettingsMng globals tanımlayabilir';
+        }
+        foreach ($methodOwners as $methodKey => $owners) {
+            if (count($owners) > 1) {
+                $failures[] = "Filters() methods['{$methodKey}'] çakışması (" . implode(', ', $owners) . '): Modüller aynı HTTP method anahtarını paylaşamaz';
+            }
+        }
+        foreach ($filterOwners as $aliasKey => $owners) {
+            if (count($owners) > 1) {
+                $failures[] = "Filters() filters['{$aliasKey}'] çakışması (" . implode(', ', $owners) . '): İkinci modül birincisini ezer; çoklu sınıf alias veya ayrı alias kullanılmalı';
+            }
+        }
+
+        return $failures;
     }
 
     /**

@@ -314,23 +314,31 @@ final class ProfileAuditAndIdentityLibrary
     public static function getGoogleIdentityData(BaseConnection $db, object $user): array
     {
         $identitiesTable = config('Auth')->tables['identities'] ?? 'shield_auth_identities';
-        $googleIdentity  = method_exists($user, 'getIdentity')
-            ? $user->getIdentity('google')
-            : ($db->tableExists($identitiesTable)
-                ? $db->table($identitiesTable)
-                    ->where('user_id', $user->id)
-                    ->where('type', 'google')
-                    ->get()
-                    ->getRow()
-                : null);
+        $googleIdentity  = null;
+
+        if (method_exists($user, 'getIdentity')) {
+            $googleIdentity = $user->getIdentity('google');
+        } elseif ($db->tableExists($identitiesTable)) {
+            $googleIdentity = $db->table($identitiesTable)
+                ->where('user_id', $user->id)
+                ->where('type', 'google')
+                ->get()
+                ->getRow();
+        }
 
         if ($googleIdentity) {
             $extra = json_decode((string) ($googleIdentity->extra ?? '{}'), true) ?: [];
+            $resolvedEmail = null;
+            if (isset($extra['email'])) {
+                $resolvedEmail = (string) $extra['email'];
+            } elseif (isset($googleIdentity->secret)) {
+                $resolvedEmail = (string) $googleIdentity->secret;
+            }
 
             return [
                 'connected' => true,
                 'name'      => (string) ($googleIdentity->name ?: ($extra['name'] ?? lang('Profile.google_account'))),
-                'email'     => isset($extra['email']) ? (string) $extra['email'] : (isset($googleIdentity->secret) ? (string) $googleIdentity->secret : null),
+                'email'     => $resolvedEmail,
                 'picture'   => isset($extra['picture']) ? (string) $extra['picture'] : null,
                 'linked_at' => isset($googleIdentity->created_at) ? (string) $googleIdentity->created_at : null,
             ];
@@ -418,8 +426,18 @@ final class ProfileAuditAndIdentityLibrary
         }
 
         return $db->table('activity_logs')
-            ->where('user_id', $userId)
-            ->whereIn('module', ['legalmng', 'legal_consent'])
+            ->groupStart()
+                ->where('module', 'legal_consent')
+                ->where('user_id', $userId)
+            ->groupEnd()
+            ->orGroupStart()
+                ->where('module', 'legalmng')
+                ->where('action', 'legal_consent')
+                ->groupStart()
+                    ->where('user_id', $userId)
+                    ->orWhere('record_id', $userId)
+                ->groupEnd()
+            ->groupEnd()
             ->orderBy('created_at', 'DESC')
             ->limit(max(1, min(100, $limit)))
             ->get()

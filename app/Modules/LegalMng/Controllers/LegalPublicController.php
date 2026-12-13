@@ -66,10 +66,13 @@ final class LegalPublicController extends BaseController
         $siteTitle      = LegalPolicyAndTemplateLibrary::resolveSiteTitle();
         $pages          = $this->legalModel->getResolvedPages('global', $locale, $siteTitle);
         $policySettings = $this->legalModel->getPolicySettings();
-        $isLoggedIn     = auth()->loggedIn();
-        $isHostAllowed  = ! class_exists(HostProfileLibrary::class)
+        $isLoggedIn    = auth()->loggedIn();
+        $user          = $isLoggedIn ? auth()->user() : null;
+        $isHostAllowed = ! class_exists(HostProfileLibrary::class)
             || HostProfileLibrary::isModuleAllowedForHost('legalmng');
-        $canManage      = $isLoggedIn && $isHostAllowed && (bool) auth()->user()?->can('legalmng.access');
+        $canManage = $user !== null
+            && $isHostAllowed
+            && ($user->inGroup('superadmin') || $user->can('legalmng.access'));
 
         return [
             'locale'         => $locale,

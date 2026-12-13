@@ -29,7 +29,7 @@
  */
 $currentEngine     = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html');
 $canAction         = ! empty($canAction);
-$canViewDetails    = ! isset($canViewDetails) || ! empty($canViewDetails);
+$canViewDetails    = ! empty($canViewDetails);
 $isSuperadmin      = ! empty($isSuperadmin);
 $canAccessAuditMng = ! empty($canAccessAuditMng);
 $auditHistory      = is_array($auditHistory ?? null) ? $auditHistory : [];
@@ -70,7 +70,7 @@ $auditHistory      = is_array($auditHistory ?? null) ? $auditHistory : [];
    </div>
    <div class="flex items-center gap-2">
     <?php if (! $canAction): ?>
-     <span class="badge-warning"><i class="pi pi-eye text-xs"></i> <?= esc(lang('ModuleMng.readonly_badge')) ?></span>
+     <span class="badge-warning" title="<?= esc(lang('ModuleMng.readonly_reason'), 'attr') ?>"><i class="pi pi-eye text-xs"></i> <?= esc(lang('ModuleMng.readonly_badge')) ?></span>
     <?php endif; ?>
     <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-lightsuccess dark:bg-darksuccess text-successemphasis dark:text-success border border-success/30"><span class="w-2 h-2 rounded-full bg-success animate-pulse"></span><?= esc(lang('ModuleMng.core_active_badge')) ?></span>
    </div>
@@ -87,19 +87,19 @@ $auditHistory      = is_array($auditHistory ?? null) ? $auditHistory : [];
     <i :class="actionBanner.type === 'error' ? 'pi pi-exclamation-triangle text-error' : 'pi pi-check-circle text-success'" class="text-base shrink-0"></i>
     <span class="font-semibold" x-text="actionBanner.text"></span>
    </div>
-   <button type="button" @click="actionBanner.text = ''" class="hover:opacity-75 cursor-pointer"><i class="pi pi-times text-xs"></i></button>
+   <button type="button" @click="actionBanner.text = ''" aria-label="<?= esc(lang('ModuleMng.close_btn'), 'attr') ?>" class="hover:opacity-75 cursor-pointer"><i class="pi pi-times text-xs"></i></button>
   </div>
 
   <!-- TailwindAdmin Navigation Tabs -->
-  <nav class="tab-bar">
-   <button type="button" @click="setActiveTab('modules')" :class="activeTab === 'modules' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-box text-xs"></i><span><?= esc(lang('ModuleMng.tab_installed')) ?></span></button>
+  <nav class="tab-bar" role="tablist">
+   <button type="button" role="tab" :aria-selected="activeTab === 'modules'" @click="setActiveTab('modules')" :class="activeTab === 'modules' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-box text-xs"></i><span><?= esc(lang('ModuleMng.tab_installed')) ?></span></button>
    <?php foreach (($moduleSettingsTabs ?? []) as $modTab):
     $tabShowByDefault = (! isset($modTab['moduleEnabled']) || $modTab['moduleEnabled']) && (! isset($modTab['settingsActive']) || $modTab['settingsActive']);
    ?>
-    <button type="button" x-show="<?= $tabShowByDefault ? 'true' : "activeTab === '" . esc($modTab['key'], 'js') . "'" ?>" @click="setActiveTab('<?= esc($modTab['key'], 'js') ?>')" :class="activeTab === '<?= esc($modTab['key'], 'js') ?>' ? 'tab-item-active' : ''" class="tab-item"><i class="<?= esc($modTab['icon'] ?? 'pi pi-cog', 'attr') ?> text-xs"></i><span><?= esc($modTab['title']) ?></span></button>
+    <button type="button" role="tab" :aria-selected="activeTab === '<?= esc($modTab['key'], 'js') ?>'" x-show="<?= $tabShowByDefault ? 'true' : "activeTab === '" . esc($modTab['key'], 'js') . "'" ?>" @click="setActiveTab('<?= esc($modTab['key'], 'js') ?>')" :class="activeTab === '<?= esc($modTab['key'], 'js') ?>' ? 'tab-item-active' : ''" class="tab-item"><i class="<?= esc($modTab['icon'] ?? 'pi pi-cog', 'attr') ?> text-xs"></i><span><?= esc($modTab['title']) ?></span></button>
    <?php endforeach; ?>
    <?php if ($canViewDetails): ?>
-    <button type="button" @click="setActiveTab('audit')" :class="activeTab === 'audit' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-history text-xs"></i><span><?= esc(lang('ModuleMng.tab_audit')) ?></span></button>
+    <button type="button" role="tab" :aria-selected="activeTab === 'audit'" @click="setActiveTab('audit')" :class="activeTab === 'audit' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-history text-xs"></i><span><?= esc(lang('ModuleMng.tab_audit')) ?></span></button>
    <?php endif; ?>
   </nav>
 
@@ -145,40 +145,6 @@ $auditHistory      = is_array($auditHistory ?? null) ? $auditHistory : [];
         $dbReady       = ! empty($mod['dbStatus']['ready']);
         $totalTbls     = (int) ($mod['dbStatus']['totalTables'] ?? 0);
         $installedTbls = (int) ($mod['dbStatus']['installedTables'] ?? 0);
-        $caps          = is_array($mod['capabilities'] ?? null) ? $mod['capabilities'] : [];
-        $feats         = is_array($mod['features'] ?? null) ? $mod['features'] : [];
-        $landingActive = ($feats['landingActive'] ?? true) !== false;
-        $addTabCount   = (! empty($caps['hasDashboardTab']) ? 1 : 0) + (! empty($caps['hasProfileTab']) ? 1 : 0) + (! empty($caps['hasUsermngTab']) ? 1 : 0) + (! empty($caps['hasUsermenuTab']) ? 1 : 0) + (! empty($caps['hasSettingsTab']) ? 1 : 0);
-        $rowBadges     = [];
-        if (! empty($caps['hasLanding'])) {
-            $rowBadges[] = ['icon' => 'pi pi-desktop', 'text' => lang('ModuleMng.col_landing'), 'cls' => $landingActive ? 'bg-lightsecondary text-secondary border-secondary/30' : 'bg-lightgray text-muted border-ld dark:bg-darkgray'];
-        }
-        if (! empty($caps['hasUserPages'])) {
-            $rowBadges[] = ['icon' => 'pi pi-compass', 'text' => ((int) ($caps['userPageCount'] ?? 0)) . ' ' . lang('ModuleMng.page_unit'), 'cls' => 'bg-lightprimary text-primary border-primary/20'];
-        }
-        if ($addTabCount > 0) {
-            $rowBadges[] = ['icon' => 'pi pi-clone', 'text' => $addTabCount . ' AddTab', 'cls' => 'bg-lightsecondary text-secondary border-secondary/30'];
-        }
-        if (! empty($caps['hasMenu'])) {
-            $rowBadges[] = ['icon' => 'pi pi-list', 'text' => ((int) ($caps['menuCount'] ?? 0)) . ' ' . lang('ModuleMng.menu_unit'), 'cls' => 'bg-lightinfo dark:bg-darkinfo text-info border-info/30'];
-        }
-        if (! empty($caps['hasPermissions'])) {
-            $rowBadges[] = ['icon' => 'pi pi-shield', 'text' => ((int) ($caps['permissionCount'] ?? 0)) . ' ' . lang('ModuleMng.perm_unit'), 'cls' => 'bg-lightsuccess dark:bg-darksuccess text-successemphasis dark:text-success border-success/30'];
-        }
-        foreach (['requires' => ['pi pi-link', lang('ModuleMng.requires_label'), 'bg-lightwarning dark:bg-darkwarning text-warningemphasis dark:text-warning border-warning/30'], 'requiredBy' => ['pi pi-share-alt', lang('ModuleMng.required_by_label'), 'bg-lighterror dark:bg-darkerror text-erroremphasis dark:text-error border-error/30']] as $depKey => $depMeta) {
-            if (! empty($caps[$depKey]) && is_array($caps[$depKey])) {
-                $depLabels = [];
-                foreach ($caps[$depKey] as $depItem) {
-                    $depLabel = is_array($depItem) ? trim((string) ($depItem['title'] ?? $depItem['name'] ?? $depItem['key'] ?? '')) : trim((string) $depItem);
-                    if ($depLabel !== '') {
-                        $depLabels[] = $depLabel;
-                    }
-                }
-                if ($depLabels !== []) {
-                    $rowBadges[] = ['icon' => $depMeta[0], 'text' => $depMeta[1] . ': ' . implode(', ', $depLabels), 'cls' => $depMeta[2]];
-                }
-            }
-        }
        ?>
         <tr x-show="getModuleCategory('<?= esc($modKey, 'js') ?>') === moduleSubTab" :class="getModule('<?= esc($modKey, 'js') ?>').enabled ? 'table-row bg-white dark:bg-dark' : 'table-row opacity-75 bg-lightgray/30 dark:bg-dark/40'" class="table-row <?= ! $isEnabled ? 'opacity-75 bg-lightgray/30 dark:bg-dark/40' : 'bg-white dark:bg-dark' ?>">
          <td class="py-4 px-4 align-middle">
@@ -202,9 +168,9 @@ $auditHistory      = is_array($auditHistory ?? null) ? $auditHistory : [];
          </td>
          <td class="py-4 px-4 align-middle">
           <div class="flex items-center flex-wrap gap-1.5">
-           <?php foreach ($rowBadges as $b): ?>
-            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold border <?= esc($b['cls'], 'attr') ?>"><i class="<?= esc($b['icon'], 'attr') ?> text-xs"></i><span><?= esc($b['text']) ?></span></span>
-           <?php endforeach; ?>
+           <template x-for="b in getScopeBadges('<?= esc($modKey, 'js') ?>')" :key="b.key">
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold border" :class="b.cls"><i :class="b.icon + ' text-xs'"></i><span x-text="b.text"></span></span>
+           </template>
           </div>
          </td>
          <td class="py-4 px-4 text-center align-middle whitespace-nowrap">
@@ -228,7 +194,7 @@ $auditHistory      = is_array($auditHistory ?? null) ? $auditHistory : [];
            <?php if ($canAction): ?>
             <button type="button" x-show="getModule('<?= esc($modKey, 'js') ?>').installed !== false && getModule('<?= esc($modKey, 'js') ?>').hasUpdate" x-cloak @click.stop="window.updateModuleSetup('<?= esc($modKey, 'js') ?>', $el)" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-bold bg-warning hover:bg-warningemphasis text-white transition cursor-pointer disabled:opacity-50" title="<?= esc(lang('ModuleMng.update_hint'), 'attr') ?>"><i class="pi pi-arrow-circle-up text-xs"></i><span><?= esc(lang('ModuleMng.update_btn')) ?></span></button>
            <?php endif; ?>
-           <button type="button" x-show="getModule('<?= esc($modKey, 'js') ?>').installed !== false" @click.stop="openEditModal(getModule('<?= esc($modKey, 'js') ?>'), 'info')" class="btn-light-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-bold transition cursor-pointer" title="<?= esc(lang('ModuleMng.edit_info_hint'), 'attr') ?>"><i class="pi pi-sliders-h text-xs"></i><span><?= esc(lang('ModuleMng.manage_edit_btn')) ?></span></button>
+           <button type="button" x-show="getModule('<?= esc($modKey, 'js') ?>').installed !== false" @click.stop="openEditModal(getModule('<?= esc($modKey, 'js') ?>'), 'info')" class="bg-lightprimary text-primary border border-primary/20 hover:bg-primary hover:text-white inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-bold transition cursor-pointer" title="<?= esc(lang('ModuleMng.edit_info_hint'), 'attr') ?>"><i class="pi pi-sliders-h text-xs"></i><span><?= esc(lang('ModuleMng.manage_edit_btn')) ?></span></button>
            <?php if (! $isCore && $canAction): ?>
             <button type="button" x-show="getModule('<?= esc($modKey, 'js') ?>').installed !== false && !getModule('<?= esc($modKey, 'js') ?>').enabled && canControlProtected('<?= esc($modKey, 'js') ?>')" x-cloak @click.stop="window.uninstallModuleSetup('<?= esc($modKey, 'js') ?>', $el)" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold bg-lighterror dark:bg-darkerror hover:bg-error text-erroremphasis dark:text-error hover:text-white border border-error/30 transition cursor-pointer disabled:opacity-50" title="<?= esc(lang('ModuleMng.uninstall_hint'), 'attr') ?>"><i class="pi pi-trash text-xs"></i><span><?= esc(lang('ModuleMng.uninstall_btn')) ?></span></button>
            <?php endif; ?>
@@ -265,33 +231,33 @@ $auditHistory      = is_array($auditHistory ?? null) ? $auditHistory : [];
       </div>
       <span class="badge-primary"><?= esc($modTab['badge'] ?? $modTab['moduleTitle']) ?></span>
      </div>
-     <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+     <div class="grid grid-cols-1 md:grid-cols-2 gap-5" x-show="Boolean(tabValues['<?= esc($tabKey, 'js') ?>'])">
       <?php foreach (($modTab['fields'] ?? []) as $field): ?>
        <?php if (($field['type'] ?? 'text') === 'switch' || ($field['type'] ?? 'text') === 'boolean'): ?>
-        <div class="md:col-span-2 pt-2 flex items-center justify-between gap-4 border-t border-ld" x-data="{ swVal: <?= ! empty($field['value']) ? 'true' : 'false' ?> }">
-         <input type="hidden" name="<?= esc($field['name'], 'attr') ?>" :value="swVal ? 1 : 0">
-         <div class="space-y-0.5 <?= $tabCanSave ? 'cursor-pointer' : '' ?>" @click="<?= $tabCanSave ? 'swVal = !swVal' : '' ?>">
+        <div class="md:col-span-2 pt-2 flex items-center justify-between gap-4 border-t border-ld" title="<?= ! $tabCanSave ? esc(lang('ModuleMng.readonly_reason'), 'attr') : '' ?>">
+         <input type="hidden" name="<?= esc($field['name'], 'attr') ?>" :value="tabValues['<?= esc($tabKey, 'js') ?>']['<?= esc((string) ($field['name'] ?? ''), 'js') ?>'] ? 1 : 0">
+         <div class="space-y-0.5 <?= $tabCanSave ? 'cursor-pointer' : '' ?>" @click="<?= $tabCanSave ? "tabValues['" . esc($tabKey, 'js') . "']['" . esc((string) ($field['name'] ?? ''), 'js') . "'] = !tabValues['" . esc($tabKey, 'js') . "']['" . esc((string) ($field['name'] ?? ''), 'js') . "']" : '' ?>">
           <span class="text-xs font-bold text-ld block"><?= esc($field['label']) ?></span>
           <?php if (! empty($field['description'])): ?><p class="text-xs text-muted"><?= esc($field['description']) ?></p><?php endif; ?>
          </div>
-         <div class="inline-flex items-center gap-2.5 <?= $tabCanSave ? 'cursor-pointer' : 'opacity-70' ?>" @click="<?= $tabCanSave ? 'swVal = !swVal' : '' ?>">
-          <button type="button" <?= ! $tabCanSave ? 'disabled' : '' ?> :class="swVal ? 'bg-primary' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track"><span :class="swVal ? 'ml-5' : 'ml-0'" class="toggle-thumb"></span></button>
-          <span class="text-xs font-semibold w-12 text-left transition-colors" :class="swVal ? 'text-primary' : 'text-muted'" x-text="swVal ? '<?= esc(lang('ModuleMng.active'), 'js') ?>' : '<?= esc(lang('ModuleMng.passive'), 'js') ?>'"></span>
+         <div class="inline-flex items-center gap-2.5 <?= $tabCanSave ? 'cursor-pointer' : 'opacity-70' ?>" @click="<?= $tabCanSave ? "tabValues['" . esc($tabKey, 'js') . "']['" . esc((string) ($field['name'] ?? ''), 'js') . "'] = !tabValues['" . esc($tabKey, 'js') . "']['" . esc((string) ($field['name'] ?? ''), 'js') . "']" : '' ?>">
+          <button type="button" <?= ! $tabCanSave ? 'disabled title="' . esc(lang('ModuleMng.readonly_reason'), 'attr') . '"' : '' ?> :class="tabValues['<?= esc($tabKey, 'js') ?>']['<?= esc((string) ($field['name'] ?? ''), 'js') ?>'] ? 'bg-primary' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track"><span :class="tabValues['<?= esc($tabKey, 'js') ?>']['<?= esc((string) ($field['name'] ?? ''), 'js') ?>'] ? 'ml-5' : 'ml-0'" class="toggle-thumb"></span></button>
+          <span class="text-xs font-semibold w-12 text-left transition-colors" :class="tabValues['<?= esc($tabKey, 'js') ?>']['<?= esc((string) ($field['name'] ?? ''), 'js') ?>'] ? 'text-primary' : 'text-muted'" x-text="tabValues['<?= esc($tabKey, 'js') ?>']['<?= esc((string) ($field['name'] ?? ''), 'js') ?>'] ? '<?= esc(lang('ModuleMng.active'), 'js') ?>' : '<?= esc(lang('ModuleMng.passive'), 'js') ?>'"></span>
          </div>
         </div>
        <?php elseif (($field['type'] ?? 'text') === 'select'): ?>
         <div class="space-y-1.5">
          <label class="form-label mb-0"><?= esc($field['label']) ?></label>
-         <select name="<?= esc($field['name'], 'attr') ?>" <?= ! $tabCanSave ? 'disabled' : '' ?> class="form-select <?= $tabCanSave ? 'cursor-pointer' : 'opacity-70 cursor-not-allowed' ?>">
+         <select name="<?= esc($field['name'], 'attr') ?>" x-model="tabValues['<?= esc($tabKey, 'js') ?>']['<?= esc((string) ($field['name'] ?? ''), 'js') ?>']" <?= ! $tabCanSave ? 'disabled title="' . esc(lang('ModuleMng.readonly_reason'), 'attr') . '"' : '' ?> class="form-select <?= $tabCanSave ? 'cursor-pointer' : 'opacity-70 cursor-not-allowed' ?>">
           <?php foreach (($field['options'] ?? []) as $opt): ?>
-           <option value="<?= esc($opt['value'], 'attr') ?>" <?= ((string) ($field['value'] ?? '')) === ((string) $opt['value']) ? 'selected' : '' ?>><?= esc($opt['label']) ?></option>
+           <option value="<?= esc($opt['value'], 'attr') ?>"><?= esc($opt['label']) ?></option>
           <?php endforeach; ?>
          </select>
         </div>
        <?php else: ?>
         <div class="space-y-1.5 <?= ((int) ($field['colSpan'] ?? 1)) === 2 ? 'md:col-span-2' : '' ?>">
          <label class="form-label mb-0"><?= esc($field['label']) ?></label>
-         <input type="text" name="<?= esc($field['name'], 'attr') ?>" <?= ! $tabCanSave ? 'disabled' : '' ?> value="<?= esc((string) ($field['value'] ?? ''), 'attr') ?>" placeholder="<?= esc($field['placeholder'] ?? '', 'attr') ?>" class="form-control text-xs<?= ! $tabCanSave ? ' opacity-75' : '' ?>">
+         <input type="text" name="<?= esc($field['name'], 'attr') ?>" x-model="tabValues['<?= esc($tabKey, 'js') ?>']['<?= esc((string) ($field['name'] ?? ''), 'js') ?>']" maxlength="500" <?= ! $tabCanSave ? 'disabled title="' . esc(lang('ModuleMng.readonly_reason'), 'attr') . '"' : '' ?> placeholder="<?= esc($field['placeholder'] ?? '', 'attr') ?>" class="form-control text-xs<?= ! $tabCanSave ? ' opacity-75' : '' ?>">
         </div>
        <?php endif; ?>
       <?php endforeach; ?>
@@ -307,7 +273,7 @@ $auditHistory      = is_array($auditHistory ?? null) ? $auditHistory : [];
 
   <!-- Uninstall Confirmation Modal (100% Vue Parity) -->
   <template x-teleport="body">
-   <div x-show="uninstallModal.open" x-cloak @keydown.escape.window="uninstallModal.open = false" class="modal-backdrop" @click.self="uninstallModal.open = false">
+   <div x-show="uninstallModal.open" x-cloak @keydown.escape.window="uninstallModal.open = false" class="modal-backdrop" role="dialog" aria-modal="true" @click.self="uninstallModal.open = false">
     <div class="modal-card max-w-md w-full p-6 space-y-5">
      <div class="flex items-start gap-4">
       <div class="section-icon-box-error w-12 h-12 text-xl shrink-0"><i class="pi pi-exclamation-triangle"></i></div>
@@ -335,7 +301,7 @@ $auditHistory      = is_array($auditHistory ?? null) ? $auditHistory : [];
 
   <!-- Sudo Password Verification Modal (100% Vue Parity) -->
   <template x-teleport="body">
-   <div x-show="sudoModal.open" x-cloak @keydown.escape.window="sudoModal.open = false" class="modal-backdrop" @click.self="sudoModal.open = false">
+   <div x-show="sudoModal.open" x-cloak @keydown.escape.window="sudoModal.open = false" class="modal-backdrop" role="dialog" aria-modal="true" @click.self="sudoModal.open = false">
     <form @submit.prevent="submitSudoConfirmation()" class="modal-card max-w-md w-full p-6 space-y-4">
      <div class="flex items-start gap-3">
       <div class="section-icon-box-warning"><i class="pi pi-lock text-base"></i></div>
@@ -357,6 +323,7 @@ $auditHistory      = is_array($auditHistory ?? null) ? $auditHistory : [];
    </div>
   </template>
 
+  <?= $this->include('Modules\ModuleMng\Views\modulemng\helpers_script'); ?>
   <?= $this->include('Modules\ModuleMng\Views\modulemng\script'); ?>
  </div>
 <?php endif; ?>

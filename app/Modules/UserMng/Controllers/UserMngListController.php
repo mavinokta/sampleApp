@@ -242,6 +242,7 @@ final class UserMngListController extends BaseController
             'canRoles'       => $canRoles,
             'canManageRoles' => $canManageRoles,
             'localeCode'     => $this->request->getLocale(),
+            'csrfHeaderName' => (string) (config('Security')->headerName ?? 'X-CSRF-TOKEN'),
         ]);
     }
 
@@ -327,6 +328,12 @@ final class UserMngListController extends BaseController
      */
     public function export(): ResponseInterface
     {
+        $this->response->noCache();
+
+        if (! UserAccessPolicyLibrary::canActorViewUser(auth()->user())) {
+            return redirect()->to('usermng')->with('error', lang('UserMng.access_denied'));
+        }
+
         $q              = trim((string) ($this->request->getGet('q') ?? ''));
         $email          = trim((string) ($this->request->getGet('email') ?? ''));
         $group          = trim((string) ($this->request->getGet('group') ?? ''));
@@ -452,8 +459,9 @@ final class UserMngListController extends BaseController
         if (! auth()->user()?->can('usermng.action')) {
             if ($this->isAjaxRequest()) {
                 return $this->response->setStatusCode(403)->setJSON([
-                    'success' => false,
-                    'message' => lang('UserMng.delete_denied'),
+                    'success'    => false,
+                    'error_code' => 'FORBIDDEN',
+                    'message'    => lang('UserMng.delete_denied'),
                 ]);
             }
 
@@ -478,8 +486,9 @@ final class UserMngListController extends BaseController
             $msg = lang('UserMng.delete_denied');
             if ($this->isAjaxRequest()) {
                 return $this->response->setStatusCode(403)->setJSON([
-                    'success' => false,
-                    'message' => $msg,
+                    'success'    => false,
+                    'error_code' => 'FORBIDDEN',
+                    'message'    => $msg,
                 ]);
             }
 
@@ -532,10 +541,13 @@ final class UserMngListController extends BaseController
      */
     public function active(int $id): ResponseInterface
     {
+        $this->response->noCache();
+
         if (! auth()->user()?->can('usermng.action')) {
             return $this->response->setStatusCode(403)->setJSON([
-                'success' => false,
-                'message' => lang('UserMng.edit_denied'),
+                'success'    => false,
+                'error_code' => 'FORBIDDEN',
+                'message'    => lang('UserMng.edit_denied'),
             ]);
         }
 
@@ -550,8 +562,9 @@ final class UserMngListController extends BaseController
         $actor = auth()->user();
         if ($actor === null || ! $this->userModel->canActorManageUser($actor, $user)) {
             return $this->response->setStatusCode(403)->setJSON([
-                'success' => false,
-                'message' => lang('UserMng.edit_denied'),
+                'success'    => false,
+                'error_code' => 'FORBIDDEN',
+                'message'    => lang('UserMng.edit_denied'),
             ]);
         }
 
@@ -572,7 +585,7 @@ final class UserMngListController extends BaseController
             ]);
         }
 
-        if ($this->userModel->update($id, ['active' => $active])) {
+        if (UserAccountLifecycleLibrary::syncUserActiveAndBanState($this->userModel, $user, $active === 1)) {
             if ($oldActive !== $active) {
                 $this->userModel->logUserActivity('update', $id, [
                     'changes' => [

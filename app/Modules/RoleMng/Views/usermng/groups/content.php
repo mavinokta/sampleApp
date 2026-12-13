@@ -9,6 +9,7 @@
  * @var list<array<string, mixed>>|null  $groups
  * @var array<string, mixed>|null        $permissionGroups
  * @var array<string, list<string>>|null $groupMatrix
+ * @var array<string, string>|null       $groupMatrixHashes
  * @var array<string, mixed>|null        $categoryMeta
  * @var array<string, mixed>|null        $directPermissions
  * @var int|null                         $uniqueAssignedUsers
@@ -17,24 +18,31 @@
  * @var bool|null                        $isSuperAdmin
  * @var int|null                         $currentUserId
  * @var list<array<string, mixed>>|null  $auditHistory
+ * @var string|null                      $csrfHeaderName
  */
 $jsonFlags   = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 $csrfPayload = [
     'tokenName'  => csrf_token(),
-    'headerName' => config('Security')->headerName ?? 'X-CSRF-TOKEN',
+    'headerName' => (string) ($csrfHeaderName ?? csrf_header()),
     'hash'       => csrf_hash(),
 ];
+$flashSuccess = (string) (session()->getFlashdata('status') ?? session()->getFlashdata('success') ?? '');
+$flashError   = (string) (session()->getFlashdata('error') ?? '');
 ?>
 <script>
     window.vueModule = 'rolemng';
     window.vuePage = 'list';
     window.vueComponent = 'UserMngGroups';
     window.rolemngCsrf = <?= json_encode($csrfPayload, $jsonFlags) ?>;
-    window.usermngCsrf = window.rolemngCsrf;
+    window.vueFlash = {
+        success: <?= json_encode($flashSuccess, $jsonFlags) ?>,
+        error: <?= json_encode($flashError, $jsonFlags) ?>
+    };
     window.vueData = {
         groups: <?= json_encode(array_values($groups ?? []), $jsonFlags) ?>,
         permissionGroups: <?= json_encode($permissionGroups ?? [], $jsonFlags) ?>,
         groupMatrix: <?= json_encode($groupMatrix ?? [], $jsonFlags) ?>,
+        groupMatrixHashes: <?= json_encode($groupMatrixHashes ?? [], $jsonFlags) ?>,
         categoryMeta: <?= json_encode($categoryMeta ?? [], $jsonFlags) ?>,
         directPermissions: <?= json_encode($directPermissions ?? ['users' => [], 'summary' => ['user_count' => 0, 'assignment_count' => 0, 'redundant_count' => 0]], $jsonFlags) ?>,
         uniqueAssignedUsers: <?= json_encode((int) ($uniqueAssignedUsers ?? 0)) ?>,

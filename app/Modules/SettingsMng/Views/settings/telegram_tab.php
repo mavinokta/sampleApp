@@ -14,7 +14,7 @@
   <span x-text="tgFeedback"></span>
  </div>
 
- <form @submit.prevent="saveTelegramConfig()" class="space-y-6">
+ <form @submit.prevent="saveTelegramConfig()" @input="canAction && (tgDirty = true)" @change="canAction && (tgDirty = true)" class="space-y-6">
   <div class="card">
    <div class="card-header">
     <div class="flex items-center gap-3">
@@ -37,7 +37,7 @@
      </div>
      <div class="inline-flex items-center gap-3 shrink-0">
       <span :class="tgConfig.enabled ? 'badge-success' : 'badge-neutral'" x-text="tgConfig.enabled ? '<?= esc(lang('Settings.telegram.badge_on'), 'js') ?>' : '<?= esc(lang('Settings.telegram.badge_off'), 'js') ?>'"></span>
-      <button type="button" @click="canAction && (tgConfig.enabled = !tgConfig.enabled)" :disabled="!canAction" aria-label="<?= esc(lang('Settings.telegram.master_enable_title'), 'attr') ?>" :aria-pressed="tgConfig.enabled ? 'true' : 'false'" :class="tgConfig.enabled ? 'bg-success' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track shrink-0 cursor-pointer disabled:opacity-50">
+      <button type="button" @click="canAction && (tgConfig.enabled = !tgConfig.enabled, tgDirty = true)" :disabled="!canAction" aria-label="<?= esc(lang('Settings.telegram.master_enable_title'), 'attr') ?>" :aria-pressed="tgConfig.enabled ? 'true' : 'false'" :class="tgConfig.enabled ? 'bg-success' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track shrink-0 cursor-pointer disabled:opacity-50">
        <span :class="tgConfig.enabled ? 'ml-5' : 'ml-0'" class="toggle-thumb"></span>
       </button>
      </div>
@@ -45,7 +45,7 @@
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
      <div>
       <label class="form-label"><?= esc(lang('Settings.telegram.field_chat_id')) ?></label>
-      <input type="text" x-model="tgConfig.chatId" :disabled="!canAction" class="form-control font-mono" placeholder="123456789">
+      <input type="text" x-model="tgConfig.chatId" :disabled="!canAction" maxlength="64" class="form-control font-mono" placeholder="123456789">
       <p class="text-xs text-muted mt-1"><?= esc(lang('Settings.telegram.chat_id_hint')) ?></p>
      </div>
      <div>

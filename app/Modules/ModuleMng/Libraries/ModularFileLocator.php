@@ -63,11 +63,15 @@ final class ModularFileLocator extends FileLocator
         if (in_array($normalizedQuery, $isolatedConfigs, true)) {
             $modulesBase = realpath(APPPATH . 'Modules');
             if ($modulesBase !== false) {
-                $modulesBase = rtrim($modulesBase, '\\/') . DIRECTORY_SEPARATOR;
-                $found       = array_values(array_filter($found, static function (string $filePath) use ($modulesBase): bool {
-                    if (str_starts_with($filePath, $modulesBase)) {
-                        $rel       = substr($filePath, strlen($modulesBase));
-                        $parts     = explode(DIRECTORY_SEPARATOR, $rel);
+                $normBase = rtrim(str_replace('\\', '/', $modulesBase), '/') . '/';
+                $isWin    = DIRECTORY_SEPARATOR === '\\';
+                $cmpBase  = $isWin ? strtolower($normBase) : $normBase;
+                $found    = array_values(array_filter($found, static function (string $filePath) use ($cmpBase, $isWin): bool {
+                    $normPath = str_replace('\\', '/', $filePath);
+                    $cmpPath  = $isWin ? strtolower($normPath) : $normPath;
+                    if (str_starts_with($cmpPath, $cmpBase)) {
+                        $rel       = substr($normPath, strlen($cmpBase));
+                        $parts     = explode('/', $rel);
                         $modFolder = $parts[0] ?? '';
                         if ($modFolder !== '' && class_exists(ModuleManager::class)) {
                             return ModuleManager::isModuleFolderEnabled($modFolder);

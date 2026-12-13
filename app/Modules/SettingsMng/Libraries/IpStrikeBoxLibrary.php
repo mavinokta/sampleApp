@@ -415,4 +415,49 @@ final class IpStrikeBoxLibrary
             return 0;
         }
     }
+
+    /**
+     * Re-persists active IP ban records and lookup index after a system cache wipe without
+     * emitting duplicate logs or `security.ip_banned` alerts.
+     *
+     * @param list<array<string, mixed>> $bans Active ban entries captured via `getBlockedIps()`
+     *
+     * @return void
+     */
+    public static function restorePreservedBans(array $bans): void
+    {
+        if ($bans === []) {
+            return;
+        }
+
+        try {
+            $cache = cache();
+            $index = [];
+            $now   = time();
+
+            foreach ($bans as $entry) {
+                if (! is_array($entry)) {
+                    continue;
+                }
+                $ip        = (string) ($entry['ip'] ?? '');
+                $expiresTs = (int) ($entry['expires_ts'] ?? 0);
+                if (filter_var($ip, FILTER_VALIDATE_IP) === false || $expiresTs <= $now) {
+                    continue;
+                }
+                $ttl          = min(86400, max(1, $expiresTs - $now));
+                $hash         = md5($ip);
+                $cache->save(self::BAN_KEY_PREFIX . $hash, $entry, $ttl);
+                $index[$hash] = $ip;
+            }
+
+            if ($index !== []) {
+                if (count($index) > self::MAX_INDEXED_BANS) {
+                    $index = array_slice($index, -self::MAX_INDEXED_BANS, null, true);
+                }
+                $cache->save(self::BAN_INDEX_KEY, $index, 86400);
+            }
+        } catch (\Throwable $e) {
+            // Non-fatal if cache driver is temporarily unavailable
+        }
+    }
 }

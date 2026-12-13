@@ -14,6 +14,7 @@ import { navigateTo } from '@/composables/usePageRouter'
 import usermngHttp, { isUserMngCancel } from '../utils/usermngHttp'
 import {
   USERMNG_API, usermngMemoryCache, hydrateUserListStateFromWindow,
+  applyUserListRevalidatePayload, computeUserListSummaryFromRows,
   resolveGroupBadgeClass, resolveUserListFullName, resolveUserListAvatar,
   filterAndSortUserList, buildUserListExportUrl, resolveStatusToggleTitle
 } from '../utils/usermngApi'
@@ -62,8 +63,8 @@ const limit = ref(10)
 const sortField = ref('id')
 const sortOrder = ref('ASC')
 
-const successMsg = ref('')
-const errorMsg = ref('')
+const successMsg = ref(hydrated.flash.success)
+const errorMsg = ref(hydrated.flash.error)
 
 const deleteModalOpen = ref(false)
 const userToDelete = ref(null)
@@ -82,35 +83,7 @@ const revalidateList = async () => {
   revalidateController = new AbortController()
   try {
     const res = await usermngHttp.get(USERMNG_API.apiList, { signal: revalidateController.signal })
-    const data = res.data
-    if (data && data.success) {
-      if (Array.isArray(data.users)) {
-        users.value = data.users
-        usermngMemoryCache.users = data.users
-      }
-      if (Array.isArray(data.groups) && data.groups.length > 0) {
-        groups.value = data.groups
-        usermngMemoryCache.groups = data.groups
-      }
-      if (data.summary) {
-        summary.value = { ...data.summary }
-        usermngMemoryCache.summary = { ...data.summary }
-      }
-      if (data.canAction !== undefined || data.canView !== undefined || data.canRoles !== undefined || data.canManageRoles !== undefined) {
-        canAction.value = data.canAction !== false
-        canView.value = data.canView !== false
-        canRoles.value = data.canRoles !== false
-        canManageRoles.value = data.canManageRoles !== undefined
-          ? data.canManageRoles !== false
-          : canRoles.value
-        usermngMemoryCache.perms = {
-          canAction: canAction.value,
-          canView: canView.value,
-          canRoles: canRoles.value,
-          canManageRoles: canManageRoles.value
-        }
-      }
-    }
+    applyUserListRevalidatePayload(res.data, { users, groups, summary, canAction, canView, canRoles, canManageRoles })
   } catch (err) {
     if (!isUserMngCancel(err)) {
       // Keep cached user rows on silent background revalidation error
@@ -263,8 +236,8 @@ const exportUrl = computed(() =>
   })
 )
 
-// Rule 9: Interactive Clickable Active/Passive Status Toggle with double-click guard
-const togglingIds = new Set()
+// Rule 9: Interactive Clickable Active/Passive Status Toggle with reactive double-click lock
+const togglingIds = ref({})
 
 /**
  * Toggles a user's active status via POST without reloading the page.
@@ -273,10 +246,10 @@ const togglingIds = new Set()
  */
 const toggleActive = async (user) => {
   const uid = Number(user.id)
-  if (togglingIds.has(uid)) {
+  if (togglingIds.value[uid]) {
     return
   }
-  togglingIds.add(uid)
+  togglingIds.value = { ...togglingIds.value, [uid]: true }
 
   const oldActive = Number(user.active) ? 1 : 0
   const newActive = oldActive ? 0 : 1
@@ -308,7 +281,9 @@ const toggleActive = async (user) => {
     const resp = err && err.response ? err.response.data : null
     errorMsg.value = (resp && resp.message) || t('UserMng.status_update_error')
   } finally {
-    togglingIds.delete(uid)
+    const nextMap = { ...togglingIds.value }
+    delete nextMap[uid]
+    togglingIds.value = nextMap
   }
 }
 
@@ -346,12 +321,7 @@ const handleDeleteConfirm = async () => {
       users.value = users.value.filter((u) => Number(u.id) !== Number(targetUser.id))
       usermngMemoryCache.users = [...users.value]
       delete usermngMemoryCache.detailsById[Number(targetUser.id)]
-      summary.value = {
-        total: users.value.length,
-        active: users.value.filter((u) => Number(u.active) === 1).length,
-        inactive: users.value.filter((u) => Number(u.active) !== 1).length,
-        direct_perms: users.value.filter((u) => Number(u.direct_permission_count || 0) > 0).length
-      }
+      summary.value = computeUserListSummaryFromRows(users.value)
       usermngMemoryCache.summary = { ...summary.value }
       deleteModalOpen.value = false
       userToDelete.value = null
@@ -381,14 +351,14 @@ const handleDeleteConfirm = async () => {
         <i class="pi pi-check-circle text-success"></i>
         <span class="text-xs font-semibold">{{ successMsg }}</span>
       </div>
-      <button type="button" @click="successMsg = ''" class="text-muted hover:text-ld cursor-pointer"><i class="pi pi-times text-xs"></i></button>
+      <button type="button" @click="successMsg = ''" class="text-muted hover:text-ld cursor-pointer" :aria-label="t('UserMng.camera.close')"><i class="pi pi-times text-xs"></i></button>
     </div>
     <div v-if="errorMsg" class="alert-error justify-between shadow-xs">
       <div class="flex items-center gap-3">
         <i class="pi pi-exclamation-triangle text-error"></i>
         <span class="text-xs font-semibold">{{ errorMsg }}</span>
       </div>
-      <button type="button" @click="errorMsg = ''" class="text-muted hover:text-ld cursor-pointer"><i class="pi pi-times text-xs"></i></button>
+      <button type="button" @click="errorMsg = ''" class="text-muted hover:text-ld cursor-pointer" :aria-label="t('UserMng.camera.close')"><i class="pi pi-times text-xs"></i></button>
     </div>
 
     <!-- Page Header & Breadcrumb -->
@@ -398,7 +368,7 @@ const handleDeleteConfirm = async () => {
       :items="[{ title: t('App.home'), url: '/dashboard' }, { title: t('UserMng.module_name'), url: '/usermng' }, { title: t('UserMng.list_title') }]"
     >
       <template #actions>
-        <a :href="exportUrl" class="btn-outline" :title="t('UserMng.export_csv_excel')">
+        <a v-if="canView || canAction" :href="exportUrl" class="btn-outline" :title="t('UserMng.export_csv_excel')">
           <i class="pi pi-download text-xs"></i>
           <span>{{ t('UserMng.csv_excel') }}</span>
         </a>
@@ -516,28 +486,28 @@ const handleDeleteConfirm = async () => {
         <table class="w-full table-fixed border-collapse text-left text-sm text-muted">
           <thead>
             <tr class="table-header-row">
-              <th @click="handleSort('id')" class="w-16 px-4 py-3.5 cursor-pointer hover:text-ld transition-colors">
+              <th tabindex="0" @click="handleSort('id')" @keydown.enter.prevent="handleSort('id')" @keydown.space.prevent="handleSort('id')" class="w-16 px-4 py-3.5 cursor-pointer hover:text-ld transition-colors">
                 <div class="flex items-center gap-1.5">
                   <span>{{ t('UserMng.id') }}</span>
                   <i v-if="sortField === 'id'" :class="sortOrder === 'ASC' ? 'pi pi-sort-amount-up text-primary' : 'pi pi-sort-amount-down text-primary'" class="text-xs"></i>
                   <i v-else class="pi pi-sort-alt text-muted text-xs opacity-50"></i>
                 </div>
               </th>
-              <th @click="handleSort('username')" class="w-1/5 px-4 py-3.5 cursor-pointer hover:text-ld transition-colors">
+              <th tabindex="0" @click="handleSort('username')" @keydown.enter.prevent="handleSort('username')" @keydown.space.prevent="handleSort('username')" class="w-1/5 px-4 py-3.5 cursor-pointer hover:text-ld transition-colors">
                 <div class="flex items-center gap-1.5">
                   <span>{{ t('UserMng.username') }}</span>
                   <i v-if="sortField === 'username'" :class="sortOrder === 'ASC' ? 'pi pi-sort-amount-up text-primary' : 'pi pi-sort-amount-down text-primary'" class="text-xs"></i>
                   <i v-else class="pi pi-sort-alt text-muted text-xs opacity-50"></i>
                 </div>
               </th>
-              <th @click="handleSort('fullName')" class="w-1/4 px-4 py-3.5 cursor-pointer hover:text-ld transition-colors">
+              <th tabindex="0" @click="handleSort('fullName')" @keydown.enter.prevent="handleSort('fullName')" @keydown.space.prevent="handleSort('fullName')" class="w-1/4 px-4 py-3.5 cursor-pointer hover:text-ld transition-colors">
                 <div class="flex items-center gap-1.5">
                   <span>{{ t('UserMng.name_surname') }}</span>
                   <i v-if="sortField === 'fullName'" :class="sortOrder === 'ASC' ? 'pi pi-sort-amount-up text-primary' : 'pi pi-sort-amount-down text-primary'" class="text-xs"></i>
                   <i v-else class="pi pi-sort-alt text-muted text-xs opacity-50"></i>
                 </div>
               </th>
-              <th @click="handleSort('email')" class="w-1/4 px-4 py-3.5 cursor-pointer hover:text-ld transition-colors">
+              <th tabindex="0" @click="handleSort('email')" @keydown.enter.prevent="handleSort('email')" @keydown.space.prevent="handleSort('email')" class="w-1/4 px-4 py-3.5 cursor-pointer hover:text-ld transition-colors">
                 <div class="flex items-center gap-1.5">
                   <span>{{ t('UserMng.email') }}</span>
                   <i v-if="sortField === 'email'" :class="sortOrder === 'ASC' ? 'pi pi-sort-amount-up text-primary' : 'pi pi-sort-amount-down text-primary'" class="text-xs"></i>
@@ -545,14 +515,14 @@ const handleDeleteConfirm = async () => {
                 </div>
               </th>
               <th class="w-1/5 px-4 py-3.5">{{ t('UserMng.groups_section') }}</th>
-              <th @click="handleSort('last_active')" class="w-36 px-4 py-3.5 cursor-pointer hover:text-ld transition-colors">
+              <th tabindex="0" @click="handleSort('last_active')" @keydown.enter.prevent="handleSort('last_active')" @keydown.space.prevent="handleSort('last_active')" class="w-36 px-4 py-3.5 cursor-pointer hover:text-ld transition-colors">
                 <div class="flex items-center gap-1.5">
                   <span>{{ t('UserMng.last_active_col') }}</span>
                   <i v-if="sortField === 'last_active'" :class="sortOrder === 'ASC' ? 'pi pi-sort-amount-up text-primary' : 'pi pi-sort-amount-down text-primary'" class="text-xs"></i>
                   <i v-else class="pi pi-sort-alt text-muted text-xs opacity-50"></i>
                 </div>
               </th>
-              <th @click="handleSort('active')" class="w-24 px-4 py-3.5 text-center cursor-pointer hover:text-ld transition-colors">
+              <th tabindex="0" @click="handleSort('active')" @keydown.enter.prevent="handleSort('active')" @keydown.space.prevent="handleSort('active')" class="w-24 px-4 py-3.5 text-center cursor-pointer hover:text-ld transition-colors">
                 <div class="flex items-center justify-center gap-1.5">
                   <span>{{ t('UserMng.status') }}</span>
                   <i v-if="sortField === 'active'" :class="sortOrder === 'ASC' ? 'pi pi-sort-amount-up text-primary' : 'pi pi-sort-amount-down text-primary'" class="text-xs"></i>
@@ -633,9 +603,9 @@ const handleDeleteConfirm = async () => {
               <td class="px-4 py-3 text-center">
                 <button
                   type="button"
-                  :disabled="user.is_self || !canManageRow(user)"
+                  :disabled="user.is_self || !canManageRow(user) || Boolean(togglingIds[user.id])"
                   @click="!(user.is_self || !canManageRow(user)) && toggleActive(user)"
-                  :class="[Number(user.active) ? 'bg-lightsuccess dark:bg-darksuccess text-successemphasis dark:text-success border-success/30' : 'bg-lightgray dark:bg-darkgray text-muted border-ld', (user.is_self || !canManageRow(user)) ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:scale-105 transition-transform']"
+                  :class="[Number(user.active) ? 'bg-lightsuccess dark:bg-darksuccess text-successemphasis dark:text-success border-success/30' : 'bg-lightgray dark:bg-darkgray text-muted border-ld', (user.is_self || !canManageRow(user)) ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:scale-105 transition-transform disabled:opacity-60 disabled:cursor-wait']"
                   class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border"
                   :title="resolveStatusToggleTitle(user, canManageRow(user), t)"
                 >

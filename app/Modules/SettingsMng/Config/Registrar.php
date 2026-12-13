@@ -132,4 +132,32 @@ final class Registrar
             'unusedTokenLifetime' => 30 * DAY,
         ];
     }
+
+    /**
+     * Registers sensitive argument/key paths redacted from debug exception stack traces
+     * into `Config\Exceptions::$sensitiveDataInTrace` (`general/errors.html`).
+     *
+     * @return array{sensitiveDataInTrace: list<string>}
+     */
+    public static function Exceptions(): array
+    {
+        return [
+            'sensitiveDataInTrace' => [
+                'password',
+                'password_confirm',
+                'current_password',
+                'new_password',
+                'secret',
+                'secret2',
+                'token',
+                'access_token',
+                'authorization',
+                'csrf_test_name',
+                'SMTPPass',
+                'GOOGLE_CLIENT_SECRET',
+                'TELEGRAM_BOT_TOKEN',
+                'SUPPORT_IMAP_PASS',
+            ],
+        ];
+    }
 }

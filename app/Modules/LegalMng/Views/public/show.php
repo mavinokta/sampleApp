@@ -114,11 +114,13 @@ $footerPages          = array_values(array_filter(
     <!-- Main Content -->
     <main class="max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-6 flex-1">
         <!-- Navigation Tabs across Legal Pages -->
-        <nav class="tab-bar print:hidden">
+        <nav class="tab-bar print:hidden" role="tablist">
             <?php foreach ($pages as $p): ?>
                 <?php $active = strtolower((string) $p['slug']) === strtolower((string) $currentPage['slug']); ?>
                 <a
                     href="<?= esc(site_url('legal/' . $p['slug']), 'attr') ?>"
+                    role="tab"
+                    aria-selected="<?= $active ? 'true' : 'false' ?>"
                     class="tab-item <?= $active ? 'tab-item-active' : '' ?>"
                 >
                     <i class="pi pi-file text-xs"></i>
@@ -157,7 +159,9 @@ $footerPages          = array_values(array_filter(
                 <?php foreach ($footerPages as $fp): ?>
                     <a href="<?= esc(site_url('legal/' . $fp['slug']), 'attr') ?>" class="hover:text-primary font-medium"><?= esc($fp['title']) ?></a>
                 <?php endforeach; ?>
-                <span class="text-ld opacity-50">·</span>
+                <?php if ($footerPages !== []): ?>
+                    <span class="text-ld opacity-50">·</span>
+                <?php endif; ?>
                 <button type="button" onclick="return window.openCi4CookiePrefsModal ? window.openCi4CookiePrefsModal() : false" class="hover:text-primary font-medium cursor-pointer">
                     <?= esc(lang('LegalMng.cookie_footer_link')) ?>
                 </button>

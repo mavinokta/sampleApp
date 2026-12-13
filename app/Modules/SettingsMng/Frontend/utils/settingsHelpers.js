@@ -15,6 +15,7 @@ export const settingsMemoryCache = {
   hydrated: false,
   settings: null,
   settingsHash: '',
+  securityPolicyHash: '',
   hostProfilesHash: '',
   landingOptions: null,
   availableLanguages: null,
@@ -180,7 +181,7 @@ export function buildQuickPresetHosts(currentHost, existingHosts) {
   }
   const root = raw.startsWith('www.') ? raw.slice(4) : raw
   const taken = Array.isArray(existingHosts) ? existingHosts : []
-  return [`farma.${root}`, `admin.${root}`, `www.${root}`].filter((c) => !taken.includes(c))
+  return [`portal.${root}`, `admin.${root}`, `www.${root}`].filter((c) => !taken.includes(c))
 }
 
 /**
@@ -300,6 +301,7 @@ export function hydrateSettingsMemoryCacheFromSsr() {
     settingsMemoryCache.hydrated = true
     settingsMemoryCache.settings = { ...ssrData.settings }
     settingsMemoryCache.settingsHash = String(ssrData.settingsHash || '')
+    settingsMemoryCache.securityPolicyHash = String(ssrData.securityPolicyHash || '')
     settingsMemoryCache.hostProfilesHash = String(ssrData.hostProfilesHash || '')
     settingsMemoryCache.landingOptions = Array.isArray(ssrData.landingOptions) ? [...ssrData.landingOptions] : []
     settingsMemoryCache.availableLanguages = Array.isArray(ssrData.availableLanguages) ? [...ssrData.availableLanguages] : []

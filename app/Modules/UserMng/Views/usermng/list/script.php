@@ -8,11 +8,11 @@
  * @var string|null                 $search
  * @var array<string, mixed>|null   $dataLike
  * @var array<string, int>|null     $summary
+ * @var string|null                 $csrfHeaderName
  */
-$secConfig = config('Security');
 $csrfPayload = [
     'tokenName'  => csrf_token(),
-    'headerName' => $secConfig->headerName ?? 'X-CSRF-TOKEN',
+    'headerName' => (string) ($csrfHeaderName ?? 'X-CSRF-TOKEN'),
     'hash'       => csrf_hash(),
 ];
 $initialSearch = (string) ($search ?? ($dataLike['q'] ?? ''));

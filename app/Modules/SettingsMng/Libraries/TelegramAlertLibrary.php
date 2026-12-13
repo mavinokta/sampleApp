@@ -209,8 +209,12 @@ final class TelegramAlertLibrary
      */
     public static function saveConfig(array $input): array
     {
-        $enabled   = self::toBool($input['enabled'] ?? false, false);
-        $chatId    = trim((string) ($input['chat_id'] ?? ($input['chatId'] ?? '')));
+        $enabled = self::toBool($input['enabled'] ?? false, false);
+        $chatId  = trim((string) ($input['chat_id'] ?? ($input['chatId'] ?? '')));
+        if (str_contains($chatId, '***')) {
+            $chatId = trim((string) self::readSetting('chatId', ''));
+        }
+
         $cooldown  = max(1, min(1440, (int) ($input['cooldown_minutes'] ?? ($input['cooldownMinutes'] ?? 5))));
         $threshold = max(1, min(50, (int) ($input['failed_login_threshold'] ?? ($input['failedLoginThreshold'] ?? 3))));
         $loginMode = strtolower(trim((string) ($input['login_mode'] ?? ($input['loginMode'] ?? 'admin_only'))));
@@ -225,20 +229,23 @@ final class TelegramAlertLibrary
 
         $eventsIn = is_array($input['events'] ?? null) ? $input['events'] : [];
 
-        if (function_exists('setting')) {
-            setting(self::SETTING_PREFIX . 'enabled', $enabled ? 1 : 0);
-            setting(self::SETTING_PREFIX . 'chatId', $chatId);
-            setting(self::SETTING_PREFIX . 'cooldownMinutes', $cooldown);
-            setting(self::SETTING_PREFIX . 'failedLoginThreshold', $threshold);
-            setting(self::SETTING_PREFIX . 'loginMode', $loginMode);
-            setting(self::SETTING_PREFIX . 'imapIntervalMinutes', $imapInterval);
+        try {
+            $settingsSvc = service('settings');
+            $settingsSvc->set(self::SETTING_PREFIX . 'enabled', $enabled ? 1 : 0);
+            $settingsSvc->set(self::SETTING_PREFIX . 'chatId', $chatId);
+            $settingsSvc->set(self::SETTING_PREFIX . 'cooldownMinutes', $cooldown);
+            $settingsSvc->set(self::SETTING_PREFIX . 'failedLoginThreshold', $threshold);
+            $settingsSvc->set(self::SETTING_PREFIX . 'loginMode', $loginMode);
+            $settingsSvc->set(self::SETTING_PREFIX . 'imapIntervalMinutes', $imapInterval);
 
             foreach (self::getAllBooleanEventKeys() as $key) {
                 if (array_key_exists($key, $eventsIn)) {
                     $val = self::toBool($eventsIn[$key], true);
-                    setting(self::SETTING_PREFIX . 'event_' . $key, $val ? 1 : 0);
+                    $settingsSvc->set(self::SETTING_PREFIX . 'event_' . $key, $val ? 1 : 0);
                 }
             }
+        } catch (\Throwable $e) {
+            log_message('warning', '[TelegramAlertLibrary] Failed saving settings cleanly.');
         }
 
         return self::getConfig();
@@ -279,6 +286,8 @@ final class TelegramAlertLibrary
         if ($count < $threshold) {
             return false;
         }
+
+        SettingsStateLibrary::syncRuntimeLocale();
 
         return self::dispatch(
             'failed_login',

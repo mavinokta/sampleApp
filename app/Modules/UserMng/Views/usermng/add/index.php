@@ -193,6 +193,9 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                             </div>
                             <button
                                 type="button"
+                                role="switch"
+                                :aria-checked="isActive ? 'true' : 'false'"
+                                aria-label="<?= esc(lang('UserMng.user_account_active'), 'attr') ?>"
                                 :class="isActive ? 'bg-primary' : 'bg-bodytext/40 dark:bg-darkgray'"
                                 class="toggle-track"
                             >

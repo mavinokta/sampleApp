@@ -14,6 +14,9 @@
  * @var bool|null                        $canViewDetails
  * @var bool|null                        $isSuperadmin
  * @var bool|null                        $canAccessAuditMng
+ * @var bool|null                        $canAccessMenuMng
+ * @var bool|null                        $canAccessRoleMng
+ * @var bool|null                        $canAccessUserMng
  */
 $modulemngPayload = [
     'landingOptions'     => $landingOptions ?? [],
@@ -21,10 +24,19 @@ $modulemngPayload = [
     'moduleSettingsTabs' => $moduleSettingsTabs ?? [],
     'auditHistory'       => $auditHistory ?? [],
     'canAction'          => ! empty($canAction),
-    'canViewDetails'     => ! isset($canViewDetails) || ! empty($canViewDetails),
+    'canViewDetails'     => ! empty($canViewDetails),
     'isSuperadmin'       => ! empty($isSuperadmin),
     'canAccessAuditMng'  => ! empty($canAccessAuditMng),
+    'canAccessMenuMng'   => ! empty($canAccessMenuMng),
+    'canAccessRoleMng'   => ! empty($canAccessRoleMng),
+    'canAccessUserMng'   => ! empty($canAccessUserMng),
+    'baseUrl'            => rtrim(site_url(), '/'),
+    'flash'              => [
+        'message' => (string) (session()->getFlashdata('message') ?? ''),
+        'error'   => (string) (session()->getFlashdata('error') ?? ''),
+    ],
     'csrfName'           => csrf_token(),
+    'csrfHeader'         => csrf_header(),
     'csrfHash'           => csrf_hash(),
 ];
 $encodedPayload = json_encode($modulemngPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
@@ -33,5 +45,6 @@ $encodedPayload = json_encode($modulemngPayload, JSON_HEX_TAG | JSON_HEX_APOS | 
 <script>
     window.vueModule = 'modulemng';
     window.vuePage = 'list';
+    window.vueComponent = 'ModuleMngView';
     window.vueData = <?= $encodedPayload ?>;
 </script>

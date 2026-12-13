@@ -127,6 +127,8 @@ onUnmounted(() => {
         <div
           role="dialog"
           aria-modal="true"
+          aria-labelledby="vue-confirm-delete-title"
+          aria-describedby="vue-confirm-delete-desc"
           class="modal-card max-w-md space-y-5 relative overflow-hidden transform transition-all"
           @click.stop
         >
@@ -138,10 +140,10 @@ onUnmounted(() => {
               <i class="pi pi-exclamation-triangle text-xl"></i>
             </div>
             <div class="space-y-1">
-              <h3 class="font-bold text-sm text-ld">
+              <h3 id="vue-confirm-delete-title" class="font-bold text-sm text-ld">
                 {{ title || t('App.header.delete_title') }}
               </h3>
-              <p class="text-xs text-muted leading-relaxed">
+              <p id="vue-confirm-delete-desc" class="text-xs text-muted leading-relaxed">
                 {{ description || message || t('App.header.delete_confirm') }}
               </p>
             </div>

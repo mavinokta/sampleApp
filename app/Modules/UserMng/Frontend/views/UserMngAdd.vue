@@ -136,14 +136,14 @@ const handleSubmit = async () => {
         <i class="pi pi-check-circle text-success"></i>
         <span class="text-xs font-semibold">{{ successMsg }}</span>
       </div>
-      <button type="button" @click="successMsg = ''" class="text-muted hover:text-ld cursor-pointer"><i class="pi pi-times text-xs"></i></button>
+      <button type="button" @click="successMsg = ''" class="text-muted hover:text-ld cursor-pointer" :aria-label="t('UserMng.camera.close')"><i class="pi pi-times text-xs"></i></button>
     </div>
     <div v-if="errorMsg" class="alert-error justify-between shadow-xs">
       <div class="flex items-center gap-3">
         <i class="pi pi-exclamation-triangle text-error"></i>
         <span class="text-xs font-semibold">{{ errorMsg }}</span>
       </div>
-      <button type="button" @click="errorMsg = ''" class="text-muted hover:text-ld cursor-pointer"><i class="pi pi-times text-xs"></i></button>
+      <button type="button" @click="errorMsg = ''" class="text-muted hover:text-ld cursor-pointer" :aria-label="t('UserMng.camera.close')"><i class="pi pi-times text-xs"></i></button>
     </div>
 
     <!-- Page Header & Breadcrumb -->
@@ -260,6 +260,9 @@ const handleSubmit = async () => {
               </div>
               <button
                 type="button"
+                role="switch"
+                :aria-checked="String(form.active)"
+                :aria-label="t('UserMng.user_account_active')"
                 :class="form.active ? 'bg-primary' : 'bg-bodytext/40 dark:bg-darkgray'"
                 class="toggle-track"
               >

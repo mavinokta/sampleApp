@@ -133,7 +133,7 @@ const toggleSupportedLanguage = (langCode) => {
 
               <td class="py-4 px-5 align-middle text-center">
                 <div class="inline-flex items-center gap-2.5" :class="canAction ? 'cursor-pointer' : 'opacity-70 cursor-default'" @click="canAction && (form.allowEngineSwitch = !form.allowEngineSwitch)">
-                  <button type="button" :disabled="!canAction" :aria-label="t('Settings.engine_title')" :class="form.allowEngineSwitch ? 'bg-primary' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track">
+                  <button type="button" :disabled="!canAction" :aria-label="t('Settings.engine_title')" :aria-pressed="form.allowEngineSwitch ? 'true' : 'false'" :class="form.allowEngineSwitch ? 'bg-primary' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track">
                     <span :class="form.allowEngineSwitch ? 'ml-5' : 'ml-0'" class="toggle-thumb"></span>
                   </button>
                   <span class="text-xs font-semibold w-12 text-left transition-colors" :class="form.allowEngineSwitch ? 'text-primary' : 'text-muted'">{{ form.allowEngineSwitch ? t('Settings.yes') : t('Settings.no') }}</span>
@@ -185,7 +185,7 @@ const toggleSupportedLanguage = (langCode) => {
 
               <td class="py-4 px-5 align-middle text-center">
                 <div class="inline-flex items-center gap-2.5" :class="canAction ? 'cursor-pointer' : 'opacity-70 cursor-default'" @click="canAction && (form.allowLanguageSwitch = !form.allowLanguageSwitch)">
-                  <button type="button" :disabled="!canAction" :aria-label="t('Settings.lang_title')" :class="form.allowLanguageSwitch ? 'bg-success' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track">
+                  <button type="button" :disabled="!canAction" :aria-label="t('Settings.lang_title')" :aria-pressed="form.allowLanguageSwitch ? 'true' : 'false'" :class="form.allowLanguageSwitch ? 'bg-success' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track">
                     <span :class="form.allowLanguageSwitch ? 'ml-5' : 'ml-0'" class="toggle-thumb"></span>
                   </button>
                   <span class="text-xs font-semibold w-12 text-left transition-colors" :class="form.allowLanguageSwitch ? 'text-successemphasis dark:text-success' : 'text-muted'">{{ form.allowLanguageSwitch ? t('Settings.yes') : t('Settings.no') }}</span>
@@ -233,7 +233,7 @@ const toggleSupportedLanguage = (langCode) => {
 
               <td class="py-4 px-5 align-middle text-center">
                 <div class="inline-flex items-center gap-2.5" :class="canAction ? 'cursor-pointer' : 'opacity-70 cursor-default'" @click="canAction && (form.allowThemeSwitch = !form.allowThemeSwitch)">
-                  <button type="button" :disabled="!canAction" :aria-label="t('Settings.theme_title')" :class="form.allowThemeSwitch ? 'bg-warning' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track">
+                  <button type="button" :disabled="!canAction" :aria-label="t('Settings.theme_title')" :aria-pressed="form.allowThemeSwitch ? 'true' : 'false'" :class="form.allowThemeSwitch ? 'bg-warning' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track">
                     <span :class="form.allowThemeSwitch ? 'ml-5' : 'ml-0'" class="toggle-thumb"></span>
                   </button>
                   <span class="text-xs font-semibold w-12 text-left transition-colors" :class="form.allowThemeSwitch ? 'text-warningemphasis dark:text-warning' : 'text-muted'">{{ form.allowThemeSwitch ? t('Settings.yes') : t('Settings.no') }}</span>

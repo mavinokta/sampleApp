@@ -6,8 +6,11 @@ namespace Modules\UserMng\Controllers;
 
 use App\Controllers\BaseController;
 use CodeIgniter\HTTP\RedirectResponse;
+use CodeIgniter\HTTP\RequestInterface;
+use CodeIgniter\HTTP\ResponseInterface;
 use Modules\UserMng\Libraries\UserAccessPolicyLibrary;
 use Modules\UserMng\Models\UserModel;
+use Psr\Log\LoggerInterface;
 
 /**
  * UserMngStatusController — User Summary Redirect Controller (Biblio Gold Standard)
@@ -23,6 +26,29 @@ use Modules\UserMng\Models\UserModel;
 final class UserMngStatusController extends BaseController
 {
     /**
+     * Shield user model instance.
+     *
+     * @var UserModel
+     */
+    protected UserModel $userModel;
+
+    /**
+     * Initializes controller dependencies via the official CodeIgniter 4 lifecycle hook.
+     *
+     * @param RequestInterface  $request  Current HTTP request instance
+     * @param ResponseInterface $response Current HTTP response instance
+     * @param LoggerInterface   $logger   PSR-3 logger instance
+     *
+     * @return void
+     */
+    public function initController(RequestInterface $request, ResponseInterface $response, LoggerInterface $logger): void
+    {
+        parent::initController($request, $response, $logger);
+
+        $this->userModel = new UserModel();
+    }
+
+    /**
      * Redirects the user summary route (`GET /usermng/show/(:num)`) to the user edit screen.
      *
      * @param int|string $userId Target user ID
@@ -30,12 +56,13 @@ final class UserMngStatusController extends BaseController
      */
     public function show(int|string $userId): RedirectResponse
     {
+        $this->response->noCache();
+
         if (! UserAccessPolicyLibrary::canActorViewUser(auth()->user())) {
             return redirect()->to('usermng')->with('error', lang('UserMng.access_denied'));
         }
 
-        $userModel = new UserModel();
-        if (! $userModel->findById((int) $userId)) {
+        if (! $this->userModel->findById((int) $userId)) {
             return redirect()->to('usermng')->with('error', lang('UserMng.user_not_found'));
         }
 

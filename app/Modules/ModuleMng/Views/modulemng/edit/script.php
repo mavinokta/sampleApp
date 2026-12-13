@@ -295,9 +295,6 @@
             {}
         )
         .then(function(data) {
-            if (data.success && btnEl) {
-                btnEl.remove();
-            }
             const titleTxt = data.success
                 ? '<?= esc(lang('ModuleMng.update_success'), 'js') ?>'
                 : '<?= esc(lang('ModuleMng.update_failed'), 'js') ?>';
@@ -343,6 +340,9 @@
             }
         )
         .then(function(data) {
+            if (data && data.success && typeof window.modulemngEditSnapshot === 'function') {
+                alpineData.editInfoSnapshot = window.modulemngEditSnapshot(m);
+            }
             const titleTxt = data.success
                 ? '<?= esc(lang('ModuleMng.info_updated'), 'js') ?>'
                 : '<?= esc(lang('ModuleMng.info_failed'), 'js') ?>';

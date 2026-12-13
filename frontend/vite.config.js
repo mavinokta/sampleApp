@@ -15,7 +15,6 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
       'vue': fileURLToPath(new URL('./node_modules/vue', import.meta.url)),
       'axios': fileURLToPath(new URL('./node_modules/axios', import.meta.url)),
-      'sweetalert2': fileURLToPath(new URL('./node_modules/sweetalert2', import.meta.url)),
       'primevue': fileURLToPath(new URL('./node_modules/primevue', import.meta.url)),
       '@mediapipe/tasks-vision': fileURLToPath(new URL('./node_modules/@mediapipe/tasks-vision', import.meta.url))
     }

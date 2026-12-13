@@ -44,8 +44,11 @@ final class Ci4AuditManifestValidationLibrary
      */
     public static function auditRuntimeDomViews(string $modulesDir): array
     {
-        $domFailures = [];
-        $origRequest = service('request');
+        $domFailures   = [];
+        $origRequest   = service('request');
+        $session       = session();
+        $hasPrevEngine = $session->has('frontend_engine');
+        $prevEngine    = $session->get('frontend_engine');
         try {
             \Config\Services::injectMock('request', \Config\Services::incomingrequest(null, false));
             \Config\Services::resetSingle('security');
@@ -75,7 +78,7 @@ final class Ci4AuditManifestValidationLibrary
             ]);
             if (! $dashHtmlRes->isOK()
                 || ! $dashHtmlRes->seeElement('#ci4-html-main')
-                || ! $dashHtmlRes->seeXPath('//meta[@name="X-CSRF-TOKEN"]')
+                || ! $dashHtmlRes->seeXPath('//meta[@name="' . csrf_header() . '"]')
             ) {
                 $domFailures[] = 'ThemeMng Dashboard (HTML mode) DOM/CSRF meta check failed';
             }
@@ -176,10 +179,16 @@ final class Ci4AuditManifestValidationLibrary
         } catch (\Throwable $e) {
             $domFailures[] = 'Exception during runtime View render: ' . $e->getMessage();
         } finally {
+            if ($hasPrevEngine) {
+                $session->set('frontend_engine', $prevEngine);
+            } else {
+                $session->remove('frontend_engine');
+            }
             \Config\Services::injectMock('request', $origRequest);
             // Views share data through `$this->setData()` on the shared renderer; drop it so the
             // test data rendered here cannot leak into later renders in the same process.
             \Config\Services::resetSingle('renderer');
+            \Config\Services::resetSingle('security');
         }
 
         return $domFailures;

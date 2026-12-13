@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\LegalMng\Config;
 
+use CodeIgniter\Filters\CSRF;
 use Modules\LegalMng\Filters\LegalConsentFilter;
 
 /**
@@ -38,16 +39,24 @@ final class Registrar
     /**
      * Registers LegalMng filters and route assignments into `Config\Filters`.
      *
-     * @return array{aliases: array<string, class-string>, filters: array<string, array{before: list<string>}>}
+     * Uses CI4's official multi-class filter alias (`legal_register_guard`) so `CSRF` runs
+     * strictly once before `LegalConsentFilter` on `register` and `register/*` without
+     * colliding with `UserMng\Config\Registrar::Filters()` (`filters['csrf']`).
+     *
+     * @return array{aliases: array<string, class-string|list<class-string>>, filters: array{legal_register_guard: array{before: list<string>}}}
      */
     public static function Filters(): array
     {
         return [
             'aliases' => [
-                'legal_consent' => LegalConsentFilter::class,
+                'legal_consent'        => LegalConsentFilter::class,
+                'legal_register_guard' => [
+                    CSRF::class,
+                    LegalConsentFilter::class,
+                ],
             ],
             'filters' => [
-                'legal_consent' => [
+                'legal_register_guard' => [
                     'before' => [
                         'register',
                         'register/*',

@@ -150,36 +150,42 @@ final class ProfileViewPayloadLibrary
             ? $profileModel->getUserLoginHistory($uid, $userEmail, 10)
             : [];
 
-        $marketingConsent = $this->getUserMarketingConsent($uid);
-        $isMagicLogin     = (bool) session()->getTempdata('magicLogin');
+        $marketingConsent      = $this->getUserMarketingConsent($uid);
+        $isMagicLogin          = (bool) session()->getTempdata('magicLogin');
+        $hasLocalPassword      = ProfileAuditAndIdentityLibrary::hasLocalPassword($profileModel->db, $uid);
+        $googleOAuthConfigured = (new GoogleOAuthLibrary())->isConfigured();
+        $activeLocale          = (string) (service('language')->getLocale() ?: 'tr');
 
         return [
-            'viewFolder'         => $viewFolder,
-            'subViewFolder'      => $subViewFolder,
-            'profile'            => $accountData,
-            'profileThumbUrl'    => ProfileImageStorage::thumbUrl((string) ($accountData->image ?? '')),
-            'user'               => $user,
-            'shield_user'        => $user,
-            'userEmail'          => $userEmail,
-            'userData'           => $userData,
-            'googleData'         => $googleData,
-            'selectedCountry'    => ['id' => $accountData->country ?? '', 'text' => $countryName],
-            'selectedCity'       => ['id' => $accountData->city ?? '', 'text' => $cityName . ($stateName !== '' ? ' (' . $stateName . ')' : '')],
-            'phoneCodes'         => $phoneCodes,
-            'allCountries'       => $allCountries,
-            'cities'             => $cities,
-            'yxlOptions'         => $yxlOptions,
-            'moduleProfileTabs'  => ModuleManager::getProfileTabsForUser($uid, 'profile'),
-            'auditHistory'       => $auditHistory,
-            'loginHistory'       => $loginHistory,
-            'activeDevices'      => $activeDevices,
-            'rememberTokenCount' => $otherDevicesCount,
-            'marketingConsent'   => $marketingConsent,
-            'canAction'          => $flags['canAction'],
-            'canViewDetails'     => $flags['canViewDetails'],
-            'isSuperAdmin'       => $flags['isSuperAdmin'],
-            'isMagicLogin'       => $isMagicLogin,
-            'pendingVerifyToken' => trim($pendingVerifyToken),
+            'viewFolder'            => $viewFolder,
+            'subViewFolder'         => $subViewFolder,
+            'profile'               => $accountData,
+            'profileThumbUrl'       => ProfileImageStorage::thumbUrl((string) ($accountData->image ?? '')),
+            'user'                  => $user,
+            'shield_user'           => $user,
+            'userEmail'             => $userEmail,
+            'userData'              => $userData,
+            'googleData'            => $googleData,
+            'selectedCountry'       => ['id' => $accountData->country ?? '', 'text' => $countryName],
+            'selectedCity'          => ['id' => $accountData->city ?? '', 'text' => $cityName . ($stateName !== '' ? ' (' . $stateName . ')' : '')],
+            'phoneCodes'            => $phoneCodes,
+            'allCountries'          => $allCountries,
+            'cities'                => $cities,
+            'yxlOptions'            => $yxlOptions,
+            'moduleProfileTabs'     => ModuleManager::getProfileTabsForUser($uid, 'profile'),
+            'auditHistory'          => $auditHistory,
+            'loginHistory'          => $loginHistory,
+            'activeDevices'         => $activeDevices,
+            'rememberTokenCount'    => $otherDevicesCount,
+            'marketingConsent'      => $marketingConsent,
+            'canAction'             => $flags['canAction'],
+            'canViewDetails'        => $flags['canViewDetails'],
+            'isSuperAdmin'          => $flags['isSuperAdmin'],
+            'isMagicLogin'          => $isMagicLogin,
+            'hasLocalPassword'      => $hasLocalPassword,
+            'googleOAuthConfigured' => $googleOAuthConfigured,
+            'activeLocale'          => $activeLocale,
+            'pendingVerifyToken'    => trim($pendingVerifyToken),
         ];
     }
 

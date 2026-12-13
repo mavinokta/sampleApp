@@ -1,152 +1,19 @@
 <?php
 /**
  * ============================================================================
- * ModuleMng — Alpine.js State Controller & CSRF Client (`modulemng/script.php`)
+ * ModuleMng — Alpine.js State Controller (`modulemng/script.php`)
  * ============================================================================
- * Included By: `Modules\ModuleMng\Views\modulemng\index`
+ * Included By: `Modules\ModuleMng\Views\modulemng\index` (after `helpers_script.php`)
  *
- * Provides CSRF token synchronization, `401`/2FA redirect detection, `FORBIDDEN`
- * guard, `428` Sudo confirmation dispatch, and the Alpine controller state.
+ * Provides the reactive Alpine component state, `tabValues` 409 sync, dirty-edit guard,
+ * `AbortController` user search cancellation, `?tab=` `popstate` sync, and Sudo orchestration.
  *
- * @var \CodeIgniter\View\View           $this
- * @var array<int|string, mixed>|null    $installedModules
- * @var array<int, array<string, mixed>> $moduleSettingsTabs
- * @var list<array<string, mixed>>|null  $auditHistory
- * @var bool|null                        $canAction
- * @var bool|null                        $canViewDetails
- * @var bool|null                        $isSuperadmin
+ * @var \CodeIgniter\View\View $this
  */
-$jsonFlags     = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT;
-$connErrJs     = json_encode(lang('ModuleMng.conn_error'), $jsonFlags);
-$tabKeys       = array_values(array_filter(array_map(static fn ($t): string => (string) ($t['key'] ?? ''), $moduleSettingsTabs ?? [])));
-$initialHashes = [];
-foreach (($moduleSettingsTabs ?? []) as $tRow) {
-    $tk = (string) ($tRow['key'] ?? '');
-    if ($tk !== '' && ! empty($tRow['valuesHash'])) {
-        $initialHashes[$tk] = (string) $tRow['valuesHash'];
-    }
-}
+$jsonFlags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT;
+$connErrJs = json_encode(lang('ModuleMng.conn_error'), $jsonFlags);
 ?>
 <script>
-    window.__modulemngAllModules = <?= json_encode(array_values($installedModules ?? []), $jsonFlags) ?>;
-    window.__modulemngAuditHistory = <?= json_encode(array_values($auditHistory ?? []), $jsonFlags) ?>;
-    window.__modulemngTabKeys = <?= json_encode($tabKeys, $jsonFlags) ?>;
-    window.__modulemngTabHashes = <?= json_encode($initialHashes, $jsonFlags) ?>;
-    window.__modulemngCanAction = <?= ! empty($canAction) ? 'true' : 'false' ?>;
-    window.__modulemngCanViewDetails = <?= ! isset($canViewDetails) || ! empty($canViewDetails) ? 'true' : 'false' ?>;
-    window.__modulemngIsSuperadmin = <?= ! empty($isSuperadmin) ? 'true' : 'false' ?>;
-    window.modulemngCsrfName = <?= json_encode(csrf_token(), $jsonFlags) ?>;
-    window.modulemngCsrfHash = <?= json_encode(csrf_hash(), $jsonFlags) ?>;
-
-    /**
-     * Synchronize CSRF token name and hash from JSON payloads or HTTP response headers.
-     *
-     * @param {Object|null} data Response payload containing optional `csrfName`/`csrfHash`
-     * @param {string} [headerHash=''] Rotated `X-CSRF-TOKEN` HTTP header value
-     * @returns {void}
-     */
-    window.syncModuleMngCsrf = function(data, headerHash = '') {
-        if (data && typeof data === 'object' && data.csrfName) {
-            window.modulemngCsrfName = data.csrfName;
-        }
-        const nextHash = headerHash || (data && typeof data === 'object' ? (data.csrfHash || data.hash) : '') || '';
-        if (nextHash) {
-            window.modulemngCsrfHash = nextHash;
-            const metaEl = document.querySelector('meta[name="X-CSRF-TOKEN"]');
-            if (metaEl) {
-                metaEl.setAttribute('content', nextHash);
-            }
-            document.querySelectorAll('input[name="' + window.modulemngCsrfName + '"]').forEach(function(inp) {
-                inp.value = nextHash;
-            });
-        }
-    };
-
-    /**
-     * Redirect browser when an AJAX fetch receives an expired-session or Shield 2FA HTML response.
-     *
-     * @param {Response} res Fetch API Response object
-     * @returns {boolean} True when response is an auth redirect/HTML login page
-     */
-    window.modulemngHandleAuthResponse = function(res) {
-        if (!res) {
-            return false;
-        }
-        if (res.status === 401) {
-            window.location.assign('<?= esc(site_url('/login'), 'js') ?>');
-            return true;
-        }
-        const ct = String(res.headers.get('content-type') || '').toLowerCase();
-        if (ct.includes('text/html') && res.url) {
-            try {
-                const path = new URL(res.url, window.location.origin).pathname;
-                if (path === '/login' || path.startsWith('/login/') || path.startsWith('/auth/a/')) {
-                    window.location.assign(res.url);
-                    return true;
-                }
-            } catch (e) {}
-        }
-        return false;
-    };
-
-    /**
-     * Send an AJAX JSON POST request with CSRF sync, `401` redirect guard,
-     * non-retrying `FORBIDDEN` `403` detection, and `428` Sudo modal interception.
-     *
-     * @param {string} url Target endpoint URL
-     * @param {Object} [payload={}] JSON request body fields
-     * @param {boolean} [retryOn403=true] Whether to refresh CSRF and retry once on 403 CSRF failure
-     * @param {Function|null} [onRetrySuccess=null] Optional callback invoked if retried via Sudo modal
-     * @returns {Promise<Object>} Parsed JSON response payload
-     */
-    window.modulemngPostJson = function(url, payload, retryOn403, onRetrySuccess) {
-        if (typeof retryOn403 === 'undefined') {
-            retryOn403 = true;
-        }
-        const metaToken = document.querySelector('meta[name="X-CSRF-TOKEN"]');
-        const csrfHash = window.modulemngCsrfHash || (metaToken ? metaToken.getAttribute('content') : '');
-        const bodyObj = Object.assign({}, payload || {});
-        if (window.modulemngCsrfName && csrfHash) {
-            bodyObj[window.modulemngCsrfName] = csrfHash;
-        }
-
-        return fetch(url, {
-            method: 'POST',
-            headers: {
-                'Accept': 'application/json',
-                'Content-Type': 'application/json',
-                'X-Requested-With': 'XMLHttpRequest',
-                'X-CSRF-TOKEN': csrfHash
-            },
-            body: JSON.stringify(bodyObj)
-        }).then(function(res) {
-            if (window.modulemngHandleAuthResponse(res)) {
-                return { success: false, _authRedirect: true };
-            }
-            const rotatedHeader = res.headers.get('X-CSRF-TOKEN') || res.headers.get('x-csrf-token') || '';
-            return res.json().catch(function() { return {}; }).then(function(data) {
-                if (res.status === 403 && retryOn403 && data?.error_code !== 'FORBIDDEN') {
-                    return fetch('<?= esc(site_url('/modulemng/csrf'), 'js') ?>', {
-                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
-                    })
-                    .then(function(r) { return r.json().catch(function() { return {}; }); })
-                    .then(function(csrfData) {
-                        window.syncModuleMngCsrf(csrfData, '');
-                        return window.modulemngPostJson(url, payload, false, onRetrySuccess);
-                    });
-                }
-                window.syncModuleMngCsrf(data, rotatedHeader);
-                if (res.status === 428 || data?.sudoRequired) {
-                    window.dispatchEvent(new CustomEvent('modulemng-sudo-required', {
-                        detail: { url: url, payload: payload || {}, data: data, onSuccess: onRetrySuccess || null }
-                    }));
-                    return Object.assign({ success: false, _sudoHandled: true }, data);
-                }
-                return data;
-            });
-        });
-    };
-
     /**
      * Create the Alpine.js controller state for the HTML module management screen.
      *
@@ -159,6 +26,10 @@ foreach (($moduleSettingsTabs ?? []) as $tRow) {
             allModules: window.__modulemngAllModules || [],
             auditHistory: window.__modulemngAuditHistory || [],
             tabHashes: window.__modulemngTabHashes || {},
+            tabValues: window.__modulemngTabValues || {},
+            editInfoSnapshot: '',
+            permSearchAbort: null,
+            permSearchSeq: 0,
             canAction: !!window.__modulemngCanAction,
             canViewDetails: !!window.__modulemngCanViewDetails,
             isSuperadmin: !!window.__modulemngIsSuperadmin,
@@ -174,6 +45,46 @@ foreach (($moduleSettingsTabs ?? []) as $tRow) {
             permUsersModal: {
                 open: false, loading: false, revokingUserId: 0, permission: '', description: '', search: '',
                 page: 1, perPage: 10, total: 0, overallTotal: 0, totalPages: 1, users: []
+            },
+
+            /**
+             * Build subdirectory-safe URL for a relative module route path.
+             *
+             * @param {string} path Relative path starting with `/`
+             * @returns {string} Prefixed path
+             */
+            modulemngPathUrl(path) {
+                const raw = String(path || '');
+                if (!raw || raw.startsWith('http://') || raw.startsWith('https://')) {
+                    return raw;
+                }
+                const bp = String(window.modulemngBasePath || '');
+                const norm = raw.startsWith('/') ? raw : ('/' + raw);
+                return bp && !norm.startsWith(bp + '/') ? (bp + norm) : norm;
+            },
+
+            /**
+             * Resolve reactive Scope & Integration Summary badges for a module key.
+             *
+             * @param {string} modKey Module key
+             * @returns {Array<Object>} Badge list
+             */
+            getScopeBadges(modKey) {
+                return typeof window.modulemngBuildScopeBadges === 'function'
+                    ? window.modulemngBuildScopeBadges(this.getModule(modKey))
+                    : [];
+            },
+
+            /**
+             * Check whether the open Edit Identity form has unsaved local edits.
+             *
+             * @returns {boolean} True when dirty
+             */
+            isEditDirty() {
+                if (!this.editModal.open || !this.editInfoSnapshot || typeof window.modulemngEditSnapshot !== 'function') {
+                    return false;
+                }
+                return window.modulemngEditSnapshot(this.editModal) !== this.editInfoSnapshot;
             },
 
             /**
@@ -371,6 +282,9 @@ foreach (($moduleSettingsTabs ?? []) as $tRow) {
                             this.tabHashes[tRow.key] = tRow.valuesHash;
                         }
                     });
+                    if (typeof window.modulemngExtractTabValues === 'function') {
+                        this.tabValues = Object.assign({}, this.tabValues, window.modulemngExtractTabValues(data.moduleSettingsTabs));
+                    }
                 }
                 if (Array.isArray(data.installedModules)) {
                     this.allModules = data.installedModules;
@@ -378,7 +292,7 @@ foreach (($moduleSettingsTabs ?? []) as $tRow) {
                     if (this.editModal.open && this.editModal.key) {
                         const updated = this.allModules.find(m => m.key === this.editModal.key);
                         if (updated && updated.installed !== false) {
-                            this.openEditModal(updated, this.editModal.subTab);
+                            this.openEditModal(updated, this.editModal.subTab, this.isEditDirty());
                         } else {
                             this.closeEditModal();
                         }
@@ -448,6 +362,11 @@ foreach (($moduleSettingsTabs ?? []) as $tRow) {
                 if (!this.permUsersModal.permission) {
                     return;
                 }
+                if (this.permSearchAbort) {
+                    this.permSearchAbort.abort();
+                }
+                this.permSearchAbort = new AbortController();
+                const reqSeq = ++this.permSearchSeq;
                 const q = (this.permUsersModal.search || '').trim();
                 const effectiveSearch = q.length >= 3 ? q : '';
                 this.permUsersModal.loading = true;
@@ -456,7 +375,8 @@ foreach (($moduleSettingsTabs ?? []) as $tRow) {
                     + '&page=' + encodeURIComponent(targetPage)
                     + '&search=' + encodeURIComponent(effectiveSearch);
                 fetch(url, {
-                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    signal: this.permSearchAbort.signal
                 })
                 .then(r => {
                     if (window.modulemngHandleAuthResponse(r)) {
@@ -465,7 +385,7 @@ foreach (($moduleSettingsTabs ?? []) as $tRow) {
                     return r.json().catch(() => ({}));
                 })
                 .then(data => {
-                    if (data && data._authRedirect) {
+                    if (reqSeq !== this.permSearchSeq || (data && data._authRedirect)) {
                         return;
                     }
                     if (data && data.success) {
@@ -479,11 +399,18 @@ foreach (($moduleSettingsTabs ?? []) as $tRow) {
                         this.showBanner('error', (data && data.message) ? data.message : <?= $connErrJs ?>);
                     }
                 })
-                .catch(() => {
-                    this.showBanner('error', <?= $connErrJs ?>);
+                .catch((err) => {
+                    if (err && err.name === 'AbortError') {
+                        return;
+                    }
+                    if (reqSeq === this.permSearchSeq) {
+                        this.showBanner('error', <?= $connErrJs ?>);
+                    }
                 })
                 .finally(() => {
-                    this.permUsersModal.loading = false;
+                    if (reqSeq === this.permSearchSeq) {
+                        this.permUsersModal.loading = false;
+                    }
                 });
             },
 
@@ -581,7 +508,28 @@ foreach (($moduleSettingsTabs ?? []) as $tRow) {
             },
 
             /**
-             * Restore edit workspace state and subscribe to live state and Sudo events.
+             * Resolve initial/URL `?tab=` parameter and apply it safely.
+             *
+             * @returns {void}
+             */
+            syncTabFromUrl() {
+                try {
+                    const urlTab = new URLSearchParams(window.location.search).get('tab') || '';
+                    const validTabs = Array.isArray(window.__modulemngTabKeys) ? window.__modulemngTabKeys : [];
+                    if (urlTab === 'audit' && this.canViewDetails) {
+                        this.activeTab = 'audit';
+                        return;
+                    }
+                    if (urlTab && validTabs.includes(urlTab)) {
+                        this.activeTab = urlTab;
+                        return;
+                    }
+                    this.activeTab = 'modules';
+                } catch (e) {}
+            },
+
+            /**
+             * Restore edit workspace state and subscribe to live state, popstate, beforeunload, and Sudo events.
              *
              * @returns {void}
              */
@@ -599,23 +547,24 @@ foreach (($moduleSettingsTabs ?? []) as $tRow) {
                     const d = ev.detail || {};
                     this.sudoModal = { open: true, password: '', submitting: false, error: '', url: d.url || '', payload: d.payload || {}, onSuccess: typeof d.onSuccess === 'function' ? d.onSuccess : null };
                 });
+                window.addEventListener('popstate', () => { this.syncTabFromUrl(); });
+                window.addEventListener('beforeunload', (ev) => {
+                    if (this.isEditDirty()) {
+                        ev.preventDefault();
+                        ev.returnValue = '';
+                    }
+                });
+                this.syncTabFromUrl();
+                if (this.activeTab !== 'modules') {
+                    return;
+                }
                 try {
-                    const urlTab = new URLSearchParams(window.location.search).get('tab') || '';
-                    const validTabs = Array.isArray(window.__modulemngTabKeys) ? window.__modulemngTabKeys : [];
-                    if (urlTab === 'audit' && this.canViewDetails) {
-                        this.activeTab = 'audit';
-                        return;
-                    }
-                    if (urlTab && validTabs.includes(urlTab)) {
-                        this.activeTab = urlTab;
-                        return;
-                    }
                     const savedKey = sessionStorage.getItem('modulemng_edit_key');
                     const savedSub = sessionStorage.getItem('modulemng_edit_subtab') || 'info';
                     if (savedKey) {
                         const found = this.allModules.find(m => m.key === savedKey);
                         if (found && found.installed !== false) {
-                            this.openEditModal(found, (!this.canViewDetails && savedSub === 'system') ? 'info' : savedSub);
+                            this.openEditModal(found, (!this.canViewDetails && savedSub === 'system') ? 'info' : savedSub, false);
                         } else {
                             sessionStorage.removeItem('modulemng_edit_key');
                         }
@@ -628,9 +577,10 @@ foreach (($moduleSettingsTabs ?? []) as $tRow) {
              *
              * @param {Object} mod Target module record
              * @param {string} [initialSubTab='info'] Active edit sub-tab key
+             * @param {boolean} [preserveDirty=false] When true, preserves dirty local identity edits
              * @returns {void}
              */
-            openEditModal(mod, initialSubTab = 'info') {
+            openEditModal(mod, initialSubTab = 'info', preserveDirty = false) {
                 if (!mod) {
                     return;
                 }
@@ -638,12 +588,14 @@ foreach (($moduleSettingsTabs ?? []) as $tRow) {
                 const d = mod.fileDefaults || mod.manifestDefaults || {};
                 this.editModal.key = mod.key || '';
                 this.editModal.name = mod.name || mod.folder || '';
-                this.editModal.title = mod.title || mod.name || '';
-                this.editModal.description = mod.description || '';
-                this.editModal.icon = mod.icon || 'pi pi-box';
-                this.editModal.color = mod.color || 'brand';
-                this.editModal.siteTitle = mod.siteTitle || mod.title || '';
-                this.editModal.siteSlogan = mod.siteSlogan || '';
+                if (!preserveDirty) {
+                    this.editModal.title = mod.title || mod.name || '';
+                    this.editModal.description = mod.description || '';
+                    this.editModal.icon = mod.icon || 'pi pi-box';
+                    this.editModal.color = mod.color || 'brand';
+                    this.editModal.siteTitle = mod.siteTitle || mod.title || '';
+                    this.editModal.siteSlogan = mod.siteSlogan || '';
+                }
                 this.editModal.version = mod.version || '1.0.0';
                 this.editModal.fileVersion = mod.fileVersion || mod.version || '1.0.0';
                 this.editModal.updatedAt = mod.updatedAt || '';
@@ -656,6 +608,9 @@ foreach (($moduleSettingsTabs ?? []) as $tRow) {
                 this.editModal.fileDefaults = d;
                 this.editModal.subTab = safeSub;
                 this.editModal.open = true;
+                if (!preserveDirty && typeof window.modulemngEditSnapshot === 'function') {
+                    this.editInfoSnapshot = window.modulemngEditSnapshot(this.editModal);
+                }
                 try {
                     sessionStorage.setItem('modulemng_edit_key', this.editModal.key);
                     sessionStorage.setItem('modulemng_edit_subtab', this.editModal.subTab);

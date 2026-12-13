@@ -4,18 +4,16 @@ declare(strict_types=1);
 
 namespace Modules\UserMng\Models;
 
-use CodeIgniter\Database\BaseBuilder;
 use CodeIgniter\Events\Events;
 use CodeIgniter\Shield\Entities\User as ShieldUser;
 use CodeIgniter\Shield\Models\UserIdentityModel;
 use CodeIgniter\Shield\Models\UserModel as ShieldUserModel;
-use Config\Database;
 use Modules\Profile\Libraries\ProfileImageStorage;
 use Modules\Profile\Models\ProfileModel;
 use Modules\UserMng\Libraries\UserAccessPolicyLibrary;
 use Modules\UserMng\Libraries\UserAccountLifecycleLibrary;
 use Modules\UserMng\Libraries\UserAuditHistoryLibrary;
-use Modules\UserMng\Libraries\UserDetailPayloadLibrary;
+use Modules\UserMng\Libraries\UserListQueryLibrary;
 
 /**
  * UserModel (main user model of the UserMng module — Biblio gold standard)
@@ -28,53 +26,26 @@ use Modules\UserMng\Libraries\UserDetailPayloadLibrary;
  */
 final class UserModel extends ShieldUserModel
 {
-    /** @var string */
+    /**
+     * Shield user entity return class.
+     *
+     * @var string
+     */
     protected $returnType = 'Modules\UserMng\Entities\User';
-    /** @var bool */
+
+    /**
+     * Enforces `$allowedFields` protection on model writes.
+     *
+     * @var bool
+     */
     protected $protectFields = true;
-    /** @var string */
+
+    /**
+     * Storage timestamp format.
+     *
+     * @var string
+     */
     protected $dateFormat = 'datetime';
-
-    /**
-     * Whitelist of sortable columns (request key => SQL column).
-     *
-     * @var array<string, string>
-     */
-    private const ALLOWED_SORT_COLUMNS = [
-        'id'         => 'id',
-        'username'   => 'username',
-        'active'     => 'active',
-        'email'      => 'email',
-        'first_name' => 'profiles.first_name',
-        'last_name'  => 'profiles.last_name',
-        'full_name'   => 'profiles.full_name',
-        'last_active' => 'last_active',
-        'created_at'  => 'created_at',
-    ];
-
-    /**
-     * `profiles` columns that may be searched with `LIKE` through `$dataLike`.
-     *
-     * @var list<string>
-     */
-    private const PROFILE_LIKE_COLUMNS = [
-        'first_name',
-        'last_name',
-        'full_name',
-        'phone',
-    ];
-
-    /**
-     * `profiles` columns that may be matched exactly through `$dataWhere`.
-     *
-     * @var list<string>
-     */
-    private const PROFILE_WHERE_COLUMNS = [
-        'age',
-        'country',
-        'city',
-        'gender',
-    ];
 
     /**
      * Removes the PK and automatic timestamp fields from Shield's `$allowedFields`.
@@ -256,108 +227,7 @@ final class UserModel extends ShieldUserModel
         int $limit = 10,
         int $start = 0
     ): array {
-        $usersTable      = $this->tables['users'];
-        $identitiesTable = $this->tables['identities'];
-
-        $builder       = $this->builder($usersTable);
-        $profileSelect = implode(', ', [
-            'profiles.id as profile_id',
-            'profiles.user_id as profile_user_id',
-            'profiles.first_name',
-            'profiles.last_name',
-            'profiles.full_name',
-            'profiles.phone_country_code',
-            'profiles.phone',
-            'profiles.age',
-            'profiles.gender',
-            'profiles.country',
-            'profiles.city',
-            'profiles.nationality',
-            'profiles.image',
-            'profiles.notes',
-        ]);
-        $selectCols    = $usersTable . '.*, ' . $profileSelect . ', ' . $identitiesTable . '.secret as email';
-
-        $builder->select($selectCols)
-            ->join('profiles', $usersTable . '.id = profiles.user_id', 'left');
-
-        $builder->join(
-            $identitiesTable,
-            $usersTable . '.id = ' . $identitiesTable . '.user_id AND ' . $identitiesTable . '.type = "email_password"',
-            'left'
-        );
-
-        $this->applyFiltersToBuilder($builder, $usersTable, $identitiesTable, (array) $dataLike, (array) $dataWhere);
-
-        // Safe whitelisted ORDER BY
-        [$sortCol, $sortDir] = $this->parseSafeOrder((string) $order, $usersTable);
-        $builder->orderBy($sortCol, $sortDir);
-
-        // Apply pagination limit/offset (Rule 14 Hard Cap <= 100)
-        $safeLimit = max(1, min(100, (int) $limit));
-        $safeStart = max(0, (int) $start);
-        $builder->limit($safeLimit, $safeStart);
-
-        $results = $builder->get()->getResult();
-
-        if (! empty($results)) {
-            $userIds     = array_column($results, 'id');
-            $groupsQuery = $this->builder($this->tables['groups_users'])
-                ->whereIn('user_id', $userIds)
-                ->get()
-                ->getResultArray();
-
-            $userGroupsMap    = [];
-            $authGroupsConfig = config('AuthGroups');
-
-            foreach ($groupsQuery as $gRow) {
-                $uId        = $gRow['user_id'];
-                $gKey       = (string) $gRow['group'];
-                $tKey       = "UserMng.groups.{$gKey}.title";
-                $translated = lang($tKey);
-                $gTitle     = ($translated !== $tKey)
-                    ? $translated
-                    : ($authGroupsConfig->groups[$gKey]['title'] ?? ucfirst($gKey));
-
-                if (! isset($userGroupsMap[$uId])) {
-                    $userGroupsMap[$uId] = [];
-                }
-                $userGroupsMap[$uId][] = [
-                    'key'   => $gKey,
-                    'name'  => $gKey,
-                    'title' => $gTitle,
-                ];
-            }
-
-            $hasImageStorage  = class_exists(ProfileImageStorage::class);
-            $userTitleTrans   = lang('UserMng.groups.user.title');
-            $defaultUserTitle = $userTitleTrans !== 'UserMng.groups.user.title' ? $userTitleTrans : 'User';
-
-            foreach ($results as &$u) {
-                $userGroups = $userGroupsMap[$u->id] ?? [
-                    ['key' => 'user', 'name' => 'user', 'title' => $defaultUserTitle],
-                ];
-                $u->groups      = $userGroups;
-                $u->groups_text = implode(', ', array_column($userGroups, 'title'));
-
-                $imgFile = ! empty($u->image) ? (string) $u->image : null;
-                if ($hasImageStorage) {
-                    $u->profileImageUrl = ProfileImageStorage::url($imgFile);
-                    $u->profileThumbUrl = ProfileImageStorage::thumbUrl($imgFile);
-                } elseif ($imgFile !== null) {
-                    $fallbackUrl        = base_url('uploads/profile/' . $imgFile);
-                    $u->profileImageUrl = $fallbackUrl;
-                    $u->profileThumbUrl = $fallbackUrl;
-                } else {
-                    $u->profileImageUrl = null;
-                    $u->profileThumbUrl = null;
-                }
-            }
-            unset($u);
-            $results = UserDetailPayloadLibrary::enrichUserListBadges($this->db, $results, $this->tables['permissions_users'], $this);
-        }
-
-        return $results;
+        return UserListQueryLibrary::getUsersWithAccounts($this, $this->tables, $dataLike, $dataWhere, $order, $limit, $start);
     }
 
     /**
@@ -370,129 +240,7 @@ final class UserModel extends ShieldUserModel
      */
     public function countUsersWithAccounts(array $dataLike = [], array $dataWhere = []): int
     {
-        $usersTable      = $this->tables['users'];
-        $identitiesTable = $this->tables['identities'];
-
-        $builder = $this->builder($usersTable);
-        $builder->select($usersTable . '.id')
-            ->join('profiles', $usersTable . '.id = profiles.user_id', 'left')
-            ->join(
-                $identitiesTable,
-                $usersTable . '.id = ' . $identitiesTable . '.user_id AND ' . $identitiesTable . '.type = "email_password"',
-                'left'
-            );
-
-        $this->applyFiltersToBuilder($builder, $usersTable, $identitiesTable, (array) $dataLike, (array) $dataWhere);
-
-        return (int) $builder->countAllResults();
-    }
-
-    /**
-     * Applies search (LIKE) and exact-match filters to the query using bound parameters.
-     *
-     * Only whitelisted keys are honoured: `q`/`search`, `email`, `username`, `status` and
-     * `PROFILE_LIKE_COLUMNS` for LIKE; `id`, `active`, `username`, `status`, `group(s)`,
-     * and `PROFILE_WHERE_COLUMNS` for exact matches. Any other key
-     * is ignored, so hidden `profiles` columns can never be probed through the filters.
-     *
-     * @param \CodeIgniter\Database\BaseBuilder $builder
-     * @param string                            $usersTable      Shield users table name
-     * @param string                            $identitiesTable Shield identities table name
-     * @param array<string, mixed>              $dataLike        LIKE filters
-     * @param array<string, mixed>              $dataWhere       Exact-match filters
-     *
-     * @return void
-     */
-    private function applyFiltersToBuilder(BaseBuilder $builder, string $usersTable, string $identitiesTable, array $dataLike, array $dataWhere): void
-    {
-        $builder->where($usersTable . '.deleted_at', null);
-
-        $validLikes = [];
-        foreach ($dataLike as $key => $value) {
-            $valStr = trim((string) $value);
-            if ($valStr === '') {
-                continue;
-            }
-            if (in_array($key, ['q', 'search'], true)
-                || in_array($key, self::PROFILE_LIKE_COLUMNS, true)
-                || in_array($key, ['email', 'username', 'status'], true)
-            ) {
-                $validLikes[$key] = $valStr;
-            }
-        }
-
-        if (! empty($validLikes)) {
-            $builder->groupStart();
-            foreach ($validLikes as $key => $valStr) {
-                if (in_array($key, ['q', 'search'], true)) {
-                    $builder->groupStart()
-                        ->like($usersTable . '.username', $valStr)
-                        ->orLike('profiles.first_name', $valStr)
-                        ->orLike('profiles.last_name', $valStr)
-                        ->orLike('profiles.full_name', $valStr)
-                        ->orLike($identitiesTable . '.secret', $valStr)
-                        ->groupEnd();
-                } elseif (in_array($key, self::PROFILE_LIKE_COLUMNS, true)) {
-                    $builder->like('profiles.' . $key, $valStr);
-                } elseif ($key === 'email') {
-                    $builder->like($identitiesTable . '.secret', $valStr);
-                } elseif (in_array($key, ['username', 'status'], true)) {
-                    $builder->like($usersTable . '.' . $key, $valStr);
-                }
-            }
-            $builder->groupEnd();
-        }
-
-        if (! empty($dataWhere)) {
-            foreach ($dataWhere as $key => $value) {
-                if ($value === '' || $value === null) {
-                    continue;
-                }
-                if (in_array($key, ['group', 'groups'], true)) {
-                    $groupsUsersTable = $this->tables['groups_users'];
-                    $builder->whereIn($usersTable . '.id', static function ($sub) use ($value, $groupsUsersTable) {
-                        return $sub->select('user_id')
-                            ->from($groupsUsersTable)
-                            ->where('group', (string) $value);
-                    });
-                } elseif ($key === 'has_direct_perms' && (string) $value === '1') {
-                    $permsUsersTable = $this->tables['permissions_users'];
-                    $builder->whereIn($usersTable . '.id', static function ($sub) use ($permsUsersTable) {
-                        return $sub->select('user_id')->from($permsUsersTable);
-                    });
-                } elseif (in_array($key, self::PROFILE_WHERE_COLUMNS, true)) {
-                    $builder->where('profiles.' . $key, $value);
-                } elseif (in_array($key, ['id', 'active', 'username', 'status'], true)) {
-                    $builder->where($usersTable . '.' . $key, $value);
-                }
-            }
-        }
-    }
-
-    /**
-     * Parses an `ORDER BY` expression against the safe column whitelist.
-     *
-     * @param string $order      `"column DIR"` expression
-     * @param string $usersTable Shield users table name
-     *
-     * @return array{0: string, 1: string} [SQL column, direction]; falls back to username ASC
-     */
-    private function parseSafeOrder(string $order, string $usersTable): array
-    {
-        $parts = preg_split('/\s+/', trim($order)) ?: [];
-        $col   = $parts[0] ?? 'username';
-        $dir   = strtoupper($parts[1] ?? 'ASC') === 'DESC' ? 'DESC' : 'ASC';
-
-        if (isset(self::ALLOWED_SORT_COLUMNS[$col])) {
-            $mapped = self::ALLOWED_SORT_COLUMNS[$col];
-            if (in_array($col, ['id', 'username', 'active', 'created_at', 'last_active'], true)) {
-                return [$usersTable . '.' . $mapped, $dir];
-            }
-
-            return [$mapped, $dir];
-        }
-
-        return [$usersTable . '.username', 'ASC'];
+        return UserListQueryLibrary::countUsersWithAccounts($this, $this->tables, $dataLike, $dataWhere);
     }
 
     /**

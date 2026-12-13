@@ -369,6 +369,7 @@ return [
         'email' => [
             'required' => 'E-posta adresi zorunludur',
             'valid' => 'Lütfen geçerli bir e-posta adresi giriniz',
+            'maxLength' => 'E-posta adresi 254 karakteri geçemez',
             'unique' => 'Bu e-posta adresi zaten kullanımda'
         ],
         'age' => [
@@ -397,6 +398,12 @@ return [
         'permissions' => [
             'invalid' => 'Seçilen izinlerden bir veya daha fazlası geçersiz'
         ],
+        'country' => ['invalid' => 'Lütfen geçerli bir ülke seçiniz'],
+        'city' => ['maxLength' => 'Şehir alanı 20 karakteri geçemez'],
+        'nationality' => ['maxLength' => 'Uyruk alanı 50 karakteri geçemez'],
+        'notes' => ['maxLength' => 'Yönetici notları 5000 karakteri geçemez'],
+        'status' => ['invalid' => 'Geçersiz hesap durumu değeri'],
+        'image' => ['invalid' => 'Geçersiz profil görseli. Yalnızca JPG, PNG veya WEBP (en fazla 2 MB) yükleyebilirsiniz.'],
     ],
 
     'language' => [
@@ -494,7 +501,7 @@ return [
         ],
         'usermng.access' => [
             'title' => 'Kullanıcı Yönetimi Erişimi',
-            'description' => 'Kullanıcı listesini görüntüleme ve dışa aktarma yetkisi.'
+            'description' => 'Kullanıcı yönetimi listesini görüntüleme yetkisi.'
         ],
         'usermng.view' => [
             'title' => 'Kullanıcı Detay Görüntüleme',

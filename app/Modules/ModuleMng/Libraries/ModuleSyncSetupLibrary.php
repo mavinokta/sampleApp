@@ -135,13 +135,9 @@ final class ModuleSyncSetupLibrary
                     }
                     if (! empty($declaredPaths) && ! empty($mod['routePrefixes'])) {
                         foreach ((array) $mod['routePrefixes'] as $prefix) {
-                            $cleanPrefix = '/' . ltrim((string) $prefix, '/');
-                            if ($cleanPrefix !== '/') {
-                                $db->table('shield_menu_items')
-                                    ->where('is_header', 0)
-                                    ->like('route_path', $cleanPrefix, 'after')
-                                    ->whereNotIn('route_path', $declaredPaths)
-                                    ->delete();
+                            $builder = $db->table('shield_menu_items')->where('is_header', 0);
+                            if (ModuleMetadataOpsLibrary::applyRoutePrefixFilter($builder, (string) $prefix)) {
+                                $builder->whereNotIn('route_path', $declaredPaths)->delete();
                             }
                         }
                     }
@@ -152,10 +148,10 @@ final class ModuleSyncSetupLibrary
                     // If module is currently passive, keep its menu items inactive until enabled
                     if (empty($mod['enabled']) && ! empty($mod['routePrefixes'])) {
                         foreach ((array) $mod['routePrefixes'] as $prefix) {
-                            $cleanPrefix = '/' . ltrim((string) $prefix, '/');
-                            $db->table('shield_menu_items')
-                                ->like('route_path', $cleanPrefix, 'after')
-                                ->update(['is_active' => 0]);
+                            $builder = $db->table('shield_menu_items');
+                            if (ModuleMetadataOpsLibrary::applyRoutePrefixFilter($builder, (string) $prefix)) {
+                                $builder->update(['is_active' => 0]);
+                            }
                         }
                         if (class_exists(\Modules\MenuMng\Models\MenuModel::class)) {
                             \Modules\MenuMng\Models\MenuModel::clearCache();
@@ -163,21 +159,22 @@ final class ModuleSyncSetupLibrary
                     }
                 } elseif (empty($mod['installed']) && $db->tableExists('shield_menu_items') && ! empty($mod['routePrefixes'])) {
                     foreach ((array) $mod['routePrefixes'] as $prefix) {
-                        $cleanPrefix = '/' . ltrim((string) $prefix, '/');
-                        $db->table('shield_menu_items')
-                            ->where('is_header', 0)
-                            ->like('route_path', $cleanPrefix, 'after')
-                            ->delete();
+                        $builder = $db->table('shield_menu_items')->where('is_header', 0);
+                        if (ModuleMetadataOpsLibrary::applyRoutePrefixFilter($builder, (string) $prefix)) {
+                            $builder->delete();
+                        }
                     }
                     \Modules\MenuMng\Models\MenuModel::clearCache();
                 }
 
                 if (! empty($mod['installed']) && $db->tableExists('systemmodules')) {
                     $db->table('systemmodules')
+                        ->groupStart()
                         ->where('module_key', $moduleKey)
                         ->orWhere('folder', (string) ($mod['folder'] ?? $mod['name'] ?? ''))
+                        ->groupEnd()
                         ->update([
-                            'is_menu_active' => 1,
+                            'is_menu_active' => ! empty($mod['menus']) ? 1 : 0,
                             'updated_at'     => date('Y-m-d H:i:s'),
                         ]);
                 }
@@ -476,6 +473,35 @@ final class ModuleSyncSetupLibrary
             model(\CodeIgniter\Shield\Models\PermissionModel::class)
                 ->whereIn('permission', $modPerms)
                 ->delete();
+        }
+
+        // Purge Shield Bearer PATs whose scope list references uninstalled module permissions via UserIdentityModel
+        if (! empty($modPerms) && class_exists(\CodeIgniter\Shield\Models\UserIdentityModel::class)
+            && class_exists(\CodeIgniter\Shield\Authentication\Authenticators\AccessTokens::class)
+        ) {
+            $scopeSet = array_flip($modPerms);
+            foreach ($modPerms as $pk) {
+                $scopeSet[explode('.', (string) $pk)[0] . '.*'] = true;
+            }
+            $identityModel = model(\CodeIgniter\Shield\Models\UserIdentityModel::class);
+            $identitiesTbl = config('Auth')->tables['identities'] ?? 'shield_auth_identities';
+            if ($db->tableExists($identitiesTbl)) {
+                $patRows = $identityModel
+                    ->where('type', \CodeIgniter\Shield\Authentication\Authenticators\AccessTokens::ID_TYPE_ACCESS_TOKEN)
+                    ->findAll();
+                foreach ($patRows as $tokenIdentity) {
+                    $extraData = is_string($tokenIdentity->extra ?? null)
+                        ? json_decode($tokenIdentity->extra, true)
+                        : (array) ($tokenIdentity->extra ?? []);
+                    $scopes = (array) ($extraData['scopes'] ?? (is_array($extraData) && array_is_list($extraData) ? $extraData : []));
+                    foreach ($scopes as $sc) {
+                        if (isset($scopeSet[(string) $sc])) {
+                            $identityModel->delete($tokenIdentity->id);
+                            break;
+                        }
+                    }
+                }
+            }
         }
 
         foreach ((array) ($mod['settingsTabs'] ?? []) as $sTab) {

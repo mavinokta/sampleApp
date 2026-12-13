@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Modules\MenuMng\Models;
 
 use CodeIgniter\Model;
+use Modules\MenuMng\Libraries\MenuHierarchyService;
 use Modules\MenuMng\Libraries\MenuLocalizer;
+use Modules\ModuleMng\Libraries\ModuleManager;
 use Modules\ModuleMng\Models\SystemActivityLogModel;
+use Modules\SettingsMng\Libraries\HostProfileLibrary;
 
 /**
  * MenuModel (`shield_menu_items`)
@@ -100,19 +103,11 @@ final class MenuModel extends Model
                 continue;
             }
 
-            $headerCandidates = [$headerTitle];
-            if (in_array($headerTitle, ['Ana Sayfa', 'Home', lang('MenuMng.seed.header_home')], true)) {
-                $headerCandidates = array_values(array_unique(['Ana Sayfa', 'Home', lang('MenuMng.seed.header_home')]));
-            } elseif (in_array($headerTitle, ['Kullanıcı Yönetimi', 'User Management', lang('MenuMng.seed.header_usermng')], true)) {
-                $headerCandidates = array_values(array_unique(['Kullanıcı Yönetimi', 'User Management', lang('MenuMng.seed.header_usermng')]));
-            } elseif (in_array($headerTitle, ['Ayarlar', 'Settings', 'Sistem Yönetimi', 'System Management', lang('MenuMng.seed.header_settings')], true)) {
-                $headerCandidates = array_values(array_unique(['Ayarlar', 'Settings', lang('MenuMng.seed.header_settings')]));
-            }
-
-            $existingHeader = $this->where('is_header', 1)
-                ->whereIn('title', $headerCandidates)
-                ->orderBy('id', 'ASC')
-                ->first();
+            $existingHeader = MenuHierarchyService::findMatchingSyncHeader(
+                $this,
+                $headerTitle,
+                (array) ($group['items'] ?? [])
+            );
 
             $headerMeta = $this->resolveHeaderModuleMeta(
                 ['title' => $headerTitle, 'icon' => $group['icon'] ?? null],
@@ -196,7 +191,7 @@ final class MenuModel extends Model
                         $this->update((int) $existsItem['id'], $updateData);
                         $insertedCount++;
 
-                        if ($isLegacyHdr && $oldParentId > 0) {
+                        if ($oldParentId > 0 && $oldParentId !== $headerId && is_array($oldParent) && empty($oldParent['route_path'])) {
                             $remaining = (int) $this->where('parent_id', $oldParentId)->countAllResults();
                             if ($remaining === 0) {
                                 $this->delete($oldParentId);
@@ -208,6 +203,7 @@ final class MenuModel extends Model
             }
         }
 
+        MenuHierarchyService::deduplicateManifestHeaders($this);
         self::clearCache();
 
         return $insertedCount;
@@ -226,7 +222,7 @@ final class MenuModel extends Model
             return true;
         }
 
-        return \Modules\ModuleMng\Libraries\ModuleManager::isRouteAvailable($routePath);
+        return ModuleManager::isRouteAvailable($routePath);
     }
 
     /**
@@ -237,9 +233,7 @@ final class MenuModel extends Model
      */
     public function getTreeForUser(): array
     {
-        $hostKey  = class_exists(\Modules\SettingsMng\Libraries\HostProfileLibrary::class)
-            ? \Modules\SettingsMng\Libraries\HostProfileLibrary::getCurrentHost()
-            : '';
+        $hostKey  = class_exists(HostProfileLibrary::class) ? HostProfileLibrary::getCurrentHost() : '';
         $uidKey   = (function_exists('auth') && auth()->loggedIn()) ? (int) (auth()->id() ?? 0) : 0;
         $langKey  = function_exists('service') ? (string) service('language')->getLocale() : 'tr';
         $cacheKey = $hostKey . '|' . $uidKey . '|' . $langKey;
@@ -381,20 +375,33 @@ final class MenuModel extends Model
             ->orderBy('id', 'ASC')
             ->findAll();
 
-        $roots         = [];
-        $subByParentId = [];
-
+        $validHeaderIds = [];
         foreach ($allRows as $row) {
-            $parentId = isset($row['parent_id']) ? (int) $row['parent_id'] : 0;
-            if ($parentId <= 0) {
-                $roots[] = $row;
-            } else {
-                $subByParentId[$parentId][] = $row;
+            $pid = isset($row['parent_id']) ? (int) $row['parent_id'] : 0;
+            if ($pid <= 0 && (int) ($row['is_header'] ?? 0) === 1) {
+                $validHeaderIds[(int) $row['id']] = true;
             }
         }
 
-        $hasChanges = false;
-        $rOrder     = 1;
+        $roots         = [];
+        $subByParentId = [];
+        $hasChanges    = false;
+
+        foreach ($allRows as $row) {
+            $parentId = isset($row['parent_id']) ? (int) $row['parent_id'] : 0;
+            if ($parentId > 0 && isset($validHeaderIds[$parentId])) {
+                $subByParentId[$parentId][] = $row;
+            } else {
+                if ($parentId > 0) {
+                    $this->update((int) $row['id'], ['parent_id' => null]);
+                    $row['parent_id'] = null;
+                    $hasChanges       = true;
+                }
+                $roots[] = $row;
+            }
+        }
+
+        $rOrder = 1;
         foreach ($roots as $r) {
             $expectedRootOrder = $rOrder++;
             if ((int) ($r['sort_order'] ?? 0) !== $expectedRootOrder) {
@@ -489,7 +496,7 @@ final class MenuModel extends Model
      * @param array<string, mixed>       $root
      * @param list<array<string, mixed>> $children
      *
-     * @return array{icon: string, color: string, moduleKey: string}
+     * @return array{icon: string, color: string, defaultColor: string, iconColor: string, moduleKey: string}
      */
     public function resolveHeaderModuleMeta(array $root, array $children = []): array
     {

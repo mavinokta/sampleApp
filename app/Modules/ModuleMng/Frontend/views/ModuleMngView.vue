@@ -20,9 +20,16 @@ import {
   createEditModalState,
   createPermUsersModalState,
   resolveInitialTabKey,
+  buildEditInfoSnapshot,
   populateEditModalFromModule,
   syncTabFormValuesFromPayload
 } from '../utils/modulemngApi'
+import {
+  applyServerStateToContext,
+  executeModuleAction,
+  executeSudoConfirmation,
+  loadPermissionUsersPage
+} from '../utils/modulemngActions'
 import { modulemngFetchJson, syncModuleMngCsrf } from '../utils/modulemngHttp'
 import ModuleMngAuditPanel from './ModuleMngAuditPanel.vue'
 import ModuleMngEditPanel from './ModuleMngEditPanel.vue'
@@ -41,14 +48,19 @@ if (typeof window !== 'undefined' && window.vueModule === 'modulemng' && typeof 
   window.vueData = null
 }
 
-const cached = (appMemoryCache[CACHE_KEY]?.installedModules?.length ? appMemoryCache[CACHE_KEY] : null) || ssrState || {}
+const cachedEntry = appMemoryCache.get(CACHE_KEY)
+const cached = (cachedEntry?.installedModules?.length ? cachedEntry : null) || ssrState || {}
 const savedSub = typeof sessionStorage !== 'undefined' ? (sessionStorage.getItem('modulemng_subtab') || 'core') : 'core'
 const initialUrlTab = typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('tab') || '') : ''
 
-const canAction = ref(cached.canAction !== undefined ? Boolean(cached.canAction) : true)
-const canViewDetails = ref(cached.canViewDetails !== undefined ? Boolean(cached.canViewDetails) : true)
+const canAction = ref(Boolean(cached.canAction))
+const canViewDetails = ref(Boolean(cached.canViewDetails))
 const isSuperadmin = ref(Boolean(cached.isSuperadmin))
 const canAccessAuditMng = ref(Boolean(cached.canAccessAuditMng))
+const canAccessMenuMng = ref(Boolean(cached.canAccessMenuMng))
+const canAccessRoleMng = ref(Boolean(cached.canAccessRoleMng))
+const canAccessUserMng = ref(Boolean(cached.canAccessUserMng))
+const baseUrl = ref(String(cached.baseUrl || ssrState?.baseUrl || ''))
 const moduleSubTab = ref(['core', 'active', 'passive', 'uninstalled'].includes(savedSub) ? savedSub : 'core')
 const modulesList = ref(Array.isArray(cached.installedModules) ? cached.installedModules : [])
 const moduleSettingsTabs = ref(Array.isArray(cached.moduleSettingsTabs) ? cached.moduleSettingsTabs : [])
@@ -57,8 +69,10 @@ const activeTab = ref(resolveInitialTabKey(initialUrlTab, moduleSettingsTabs.val
 const tabFormValues = reactive({})
 const tabHashes = reactive({})
 const busyKey = ref('')
+const editInfoSnapshot = ref('')
 
 const editModal = reactive(createEditModalState())
+const isEditDirty = computed(() => editModal.open && Boolean(editInfoSnapshot.value) && buildEditInfoSnapshot(editModal) !== editInfoSnapshot.value)
 const uninstallModal = reactive({ open: false, key: '', purge: false })
 const sudoModal = reactive({
   open: false,
@@ -70,6 +84,7 @@ const sudoModal = reactive({
 const permUsersModal = reactive(createPermUsersModalState())
 
 let permSearchTimer = null
+const permTracker = { abortCtrl: null, seq: 0 }
 let refreshController = null
 
 /**
@@ -98,9 +113,10 @@ function tryRestoreEditSession() {
     const savedSubTab = sessionStorage.getItem('modulemng_edit_subtab') || 'info'
     if (savedKey && modulesList.value.length > 0) {
       const found = modulesList.value.find((m) => m.key === savedKey)
-      if (found) {
+      if (found && found.installed !== false) {
         const nextSub = (!canViewDetails.value && savedSubTab === 'system') ? 'info' : savedSubTab
-        populateEditModalFromModule(editModal, found, nextSub)
+        populateEditModalFromModule(editModal, found, nextSub, false)
+        editInfoSnapshot.value = buildEditInfoSnapshot(editModal)
       }
     }
   } catch (_) {}
@@ -173,58 +189,56 @@ function setActiveTab(tabKey) {
 }
 
 /**
+ * Refreshes open edit workspace state without overwriting dirty user inputs.
+ *
+ * @returns {void}
+ */
+function syncEditModalAfterRefresh() {
+  if (editModal.open && editModal.key) {
+    const updated = modulesList.value.find((m) => m.key === editModal.key)
+    if (updated && updated.installed !== false) {
+      const keepDirty = isEditDirty.value
+      populateEditModalFromModule(editModal, updated, editModal.subTab, keepDirty)
+      if (!keepDirty) {
+        editInfoSnapshot.value = buildEditInfoSnapshot(editModal)
+      }
+    } else {
+      closeEditWorkspace()
+    }
+  } else if (activeTab.value === 'modules') {
+    tryRestoreEditSession()
+  }
+}
+
+/**
  * Applies fresh module registry state returned by backend API endpoints.
  *
  * @param {Record<string, any>|null|undefined} data Server response envelope
  * @returns {void}
  */
 function applyServerState(data) {
-  if (!data || typeof data !== 'object') {
-    return
-  }
-  if (typeof data.canAction === 'boolean') {
-    canAction.value = data.canAction
-  }
-  if (typeof data.canViewDetails === 'boolean') {
-    canViewDetails.value = data.canViewDetails
-  }
-  if (typeof data.isSuperadmin === 'boolean') {
-    isSuperadmin.value = data.isSuperadmin
-  }
-  if (typeof data.canAccessAuditMng === 'boolean') {
-    canAccessAuditMng.value = data.canAccessAuditMng
-  }
-  if (Array.isArray(data.installedModules)) {
-    modulesList.value = data.installedModules
-  }
-  if (Array.isArray(data.auditHistory)) {
-    auditHistory.value = data.auditHistory
-  }
-  if (Array.isArray(data.moduleSettingsTabs)) {
-    moduleSettingsTabs.value = data.moduleSettingsTabs
-    syncTabFormValuesFromPayload(data.moduleSettingsTabs, tabFormValues, tabHashes)
-    const nextUrlTab = resolveInitialTabKey(initialUrlTab, moduleSettingsTabs.value, canViewDetails.value)
-    if (nextUrlTab !== 'modules' && activeTab.value === 'modules') {
-      activeTab.value = nextUrlTab
-    }
-  }
-  appMemoryCache[CACHE_KEY] = {
-    canAction: canAction.value,
-    canViewDetails: canViewDetails.value,
-    isSuperadmin: isSuperadmin.value,
-    canAccessAuditMng: canAccessAuditMng.value,
-    installedModules: modulesList.value,
-    moduleSettingsTabs: moduleSettingsTabs.value,
-    auditHistory: auditHistory.value
-  }
-  if (editModal.open && editModal.key) {
-    const updated = modulesList.value.find((m) => m.key === editModal.key)
-    if (updated) {
-      populateEditModalFromModule(editModal, updated, editModal.subTab)
-    }
-  } else if (activeTab.value === 'modules') {
-    tryRestoreEditSession()
-  }
+  applyServerStateToContext(data, {
+    cache: appMemoryCache,
+    cacheKey: CACHE_KEY,
+    initialUrlTab,
+    activeTab,
+    modulesList,
+    moduleSettingsTabs,
+    auditHistory,
+    tabFormValues,
+    tabHashes,
+    baseUrl,
+    flags: {
+      canAction,
+      canViewDetails,
+      isSuperadmin,
+      canAccessAuditMng,
+      canAccessMenuMng,
+      canAccessRoleMng,
+      canAccessUserMng
+    },
+    syncEditModalAfterRefresh
+  })
 }
 
 /**
@@ -239,7 +253,8 @@ function openEditWorkspace(mod, initialSubTab = 'info') {
     return
   }
   const safeSub = (!canViewDetails.value && initialSubTab === 'system') ? 'info' : initialSubTab
-  populateEditModalFromModule(editModal, mod, safeSub)
+  populateEditModalFromModule(editModal, mod, safeSub, false)
+  editInfoSnapshot.value = buildEditInfoSnapshot(editModal)
   try {
     sessionStorage.setItem('modulemng_edit_key', mod.key || '')
     sessionStorage.setItem('modulemng_edit_subtab', editModal.subTab)
@@ -253,96 +268,24 @@ function openEditWorkspace(mod, initialSubTab = 'info') {
  */
 function closeEditWorkspace() {
   editModal.open = false
+  editInfoSnapshot.value = ''
   try {
     sessionStorage.removeItem('modulemng_edit_key')
   } catch (_) {}
 }
 
-/**
- * Executes a mutating POST action against ModuleMng API and handles `428` Sudo and `409` Conflict states.
- *
- * @param {string} url Target endpoint
- * @param {Record<string, any>} body JSON payload
- * @param {string} okKey Success i18n key
- * @param {string} errKey Error i18n key
- * @param {string} [busy=''] Busy spinner key
- * @param {Function|null} [onOk=null] Optional callback after success
- * @returns {Promise<boolean>} True when server mutation succeeded
- */
-async function runAction(url, body, okKey, errKey, busy = '', onOk = null) {
-  if (!canAction.value) {
-    return false
-  }
-  if (busy) {
-    busyKey.value = busy
-  }
-  try {
-    const { ok, status, data } = await modulemngFetchJson(url, { method: 'POST', body })
-    if (status === 428 || data?.sudoRequired) {
-      sudoModal.open = true
-      sudoModal.password = ''
-      sudoModal.error = body?.sudoPassword ? (data?.message || t('ModuleMng.sudo_required_msg')) : ''
-      sudoModal.pendingRequest = { url, body, okKey, errKey, busy, onOk }
-      return false
-    }
-    applyServerState(data)
-    if (ok && data?.success) {
-      if (onOk) {
-        onOk(data)
-      }
-      showToast(data.message || t(okKey), 'success')
-      return true
-    }
-    showToast(data?.message || t(errKey), 'error')
-    return false
-  } catch (_) {
-    showToast(t('ModuleMng.conn_error'), 'error')
-    return false
-  } finally {
-    if (busy) {
-      busyKey.value = ''
-    }
-  }
-}
+const runAction = (url, body, okKey, errKey, busy = '', onOk = null) =>
+  executeModuleAction(url, body, okKey, errKey, busy, onOk, {
+    canAction,
+    busyKey,
+    sudoModal,
+    applyServerState,
+    showToast,
+    t
+  })
 
-/**
- * Submits Sudo password confirmation and retries the pending destructive action.
- *
- * @returns {Promise<void>}
- */
-async function submitSudoConfirmation() {
-  if (!sudoModal.password || !sudoModal.pendingRequest) {
-    sudoModal.error = t('ModuleMng.sudo_required_msg')
-    return
-  }
-  sudoModal.submitting = true
-  sudoModal.error = ''
-  const req = sudoModal.pendingRequest
-  const nextBody = { ...(req.body || {}), sudoPassword: sudoModal.password }
-  try {
-    const { ok, status, data } = await modulemngFetchJson(req.url, { method: 'POST', body: nextBody })
-    if (status === 428 || data?.sudoRequired) {
-      sudoModal.error = data?.message || t('ModuleMng.sudo_required_msg')
-      return
-    }
-    sudoModal.open = false
-    sudoModal.password = ''
-    sudoModal.pendingRequest = null
-    applyServerState(data)
-    if (ok && data?.success) {
-      if (req.onOk) {
-        req.onOk(data)
-      }
-      showToast(data.message || t(req.okKey), 'success')
-    } else {
-      showToast(data?.message || t(req.errKey), 'error')
-    }
-  } catch (_) {
-    sudoModal.error = t('ModuleMng.conn_error')
-  } finally {
-    sudoModal.submitting = false
-  }
-}
+const submitSudoConfirmation = () =>
+  executeSudoConfirmation({ sudoModal, applyServerState, showToast, t })
 
 const installModule = (k) => runAction(MODULEMNG_API.installModule(k), {}, 'ModuleMng.install_success', 'ModuleMng.install_failed', `install:${k}`, () => setModuleSubTab('active'))
 const updateModule = (k) => runAction(MODULEMNG_API.updateModule(k), {}, 'ModuleMng.update_success', 'ModuleMng.update_failed', `update:${k}`)
@@ -415,7 +358,9 @@ async function saveModuleInfo() {
     moduleSiteTitle: editModal.siteTitle,
     moduleSiteSlogan: editModal.siteSlogan,
     expectedUpdatedAt: editModal.updatedAt || ''
-  }, 'ModuleMng.info_updated', 'ModuleMng.info_failed')
+  }, 'ModuleMng.info_updated', 'ModuleMng.info_failed', '', () => {
+    editInfoSnapshot.value = buildEditInfoSnapshot(editModal)
+  })
   editModal.saving = false
 }
 
@@ -459,37 +404,13 @@ function onPermUsersSearchInput() {
 }
 
 /**
- * Loads paginated users holding the inspected direct permission.
+ * Loads paginated users holding the inspected direct permission via `loadPermissionUsersPage`.
  *
  * @param {number} page 1-based page number
  * @returns {Promise<void>}
  */
-async function fetchPermUsers(page) {
-  if (!permUsersModal.permission) {
-    return
-  }
-  permUsersModal.loading = true
-  permUsersModal.page = page || 1
-  const q = (permUsersModal.search || '').trim()
-  try {
-    const { ok, data } = await modulemngFetchJson(
-      MODULEMNG_API.permissionUsers(permUsersModal.permission, q.length >= 3 ? q : '', permUsersModal.page)
-    )
-    if (ok && data?.success) {
-      permUsersModal.users = Array.isArray(data.users) ? data.users : []
-      permUsersModal.total = Number(data.total || 0)
-      permUsersModal.overallTotal = Number(data.overallTotal ?? data.total ?? 0)
-      permUsersModal.totalPages = Number(data.totalPages || 1)
-      permUsersModal.page = Number(data.page || 1)
-    } else {
-      showToast(data?.message || t('ModuleMng.conn_error'), 'error')
-    }
-  } catch (_) {
-    showToast(t('ModuleMng.conn_error'), 'error')
-  } finally {
-    permUsersModal.loading = false
-  }
-}
+const fetchPermUsers = (page) =>
+  loadPermissionUsersPage(page, { permUsersModal, tracker: permTracker, showToast, t })
 
 /**
  * Revokes a direct permission from a user inside the inspection modal.
@@ -510,12 +431,23 @@ async function revokeDirectPermFromModal(uItem) {
     })
     applyServerState(data)
     if (ok && data?.success) {
+      const rem = Number(data.remainingCount ?? Math.max(0, permUsersModal.overallTotal - 1))
+      permUsersModal.overallTotal = rem
       const targetPerm = (editModal.capabilities.permissionList || []).find((p) => p.key === permUsersModal.permission)
       if (targetPerm) {
-        targetPerm.directUserCount = Number(data.remainingCount ?? Math.max(0, (targetPerm.directUserCount || 1) - 1))
+        targetPerm.directUserCount = rem
+        if (Array.isArray(targetPerm.directUsers)) {
+          targetPerm.directUsers = targetPerm.directUsers.filter((u) => Number(u.userId) !== Number(uid))
+        }
       }
       showToast(data.message || t('ModuleMng.perm_revoked_msg'), 'success')
-      fetchPermUsers(permUsersModal.page)
+      if (rem === 0) {
+        permUsersModal.users = []
+        permUsersModal.total = 0
+        permUsersModal.open = false
+      } else {
+        fetchPermUsers(permUsersModal.page)
+      }
     } else {
       showToast(data?.message || t('ModuleMng.conn_error'), 'error')
     }
@@ -523,6 +455,32 @@ async function revokeDirectPermFromModal(uItem) {
     showToast(t('ModuleMng.conn_error'), 'error')
   } finally {
     permUsersModal.revokingUserId = 0
+  }
+}
+
+/**
+ * Synchronizes `activeTab` with browser history navigation (`popstate`).
+ *
+ * @returns {void}
+ */
+function handlePopState() {
+  if (typeof window === 'undefined') {
+    return
+  }
+  const urlTab = new URLSearchParams(window.location.search).get('tab') || ''
+  activeTab.value = resolveInitialTabKey(urlTab, moduleSettingsTabs.value, canViewDetails.value)
+}
+
+/**
+ * Warns before unloading when unsaved identity edits exist.
+ *
+ * @param {BeforeUnloadEvent} ev Browser unload event
+ * @returns {void}
+ */
+function handleBeforeUnload(ev) {
+  if (isEditDirty.value) {
+    ev.preventDefault()
+    ev.returnValue = ''
   }
 }
 
@@ -546,8 +504,18 @@ function handleEscapeKeydown(ev) {
 }
 
 onMounted(async () => {
+  if (ssrState?.flash?.message) {
+    showToast(ssrState.flash.message, 'success')
+    ssrState.flash.message = ''
+  }
+  if (ssrState?.flash?.error) {
+    showToast(ssrState.flash.error, 'error')
+    ssrState.flash.error = ''
+  }
   if (typeof window !== 'undefined') {
     window.addEventListener('keydown', handleEscapeKeydown)
+    window.addEventListener('popstate', handlePopState)
+    window.addEventListener('beforeunload', handleBeforeUnload)
   }
   refreshController = new AbortController()
   try {
@@ -565,9 +533,14 @@ onMounted(async () => {
 onUnmounted(() => {
   if (typeof window !== 'undefined') {
     window.removeEventListener('keydown', handleEscapeKeydown)
+    window.removeEventListener('popstate', handlePopState)
+    window.removeEventListener('beforeunload', handleBeforeUnload)
   }
   if (refreshController) {
     refreshController.abort()
+  }
+  if (permTracker.abortCtrl) {
+    permTracker.abortCtrl.abort()
   }
   if (permSearchTimer) {
     clearTimeout(permSearchTimer)
@@ -579,7 +552,7 @@ onUnmounted(() => {
   <div class="py-4 space-y-6 font-sans text-ld">
     <PageBreadcrumb icon="pi pi-box" :pageTitle="t('ModuleMng.title')" :items="breadcrumbItems">
       <template #actions>
-        <span v-if="!canAction" class="badge-warning">
+        <span v-if="!canAction" class="badge-warning" :title="t('ModuleMng.readonly_reason')">
           <i class="pi pi-eye text-xs"></i> {{ t('ModuleMng.readonly_badge') }}
         </span>
         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-lightsuccess dark:bg-darksuccess text-successemphasis dark:text-success border border-success/30">
@@ -589,16 +562,16 @@ onUnmounted(() => {
     </PageBreadcrumb>
 
     <!-- TailwindAdmin Navigation Tabs -->
-    <nav class="tab-bar">
-      <button type="button" @click="setActiveTab('modules')" :class="activeTab === 'modules' ? 'tab-item-active' : ''" class="tab-item">
+    <nav class="tab-bar" role="tablist">
+      <button type="button" role="tab" :aria-selected="activeTab === 'modules'" @click="setActiveTab('modules')" :class="activeTab === 'modules' ? 'tab-item-active' : ''" class="tab-item">
         <i class="pi pi-box text-xs"></i>
         <span>{{ t('ModuleMng.tab_installed') }}</span>
       </button>
-      <button v-for="modTab in moduleSettingsTabs" :key="modTab.key" v-show="(modTab.moduleEnabled !== false && modTab.settingsActive !== false) || activeTab === modTab.key" type="button" @click="setActiveTab(modTab.key)" :class="activeTab === modTab.key ? 'tab-item-active' : ''" class="tab-item">
+      <button v-for="modTab in moduleSettingsTabs" :key="modTab.key" role="tab" :aria-selected="activeTab === modTab.key" v-show="(modTab.moduleEnabled !== false && modTab.settingsActive !== false) || activeTab === modTab.key" type="button" @click="setActiveTab(modTab.key)" :class="activeTab === modTab.key ? 'tab-item-active' : ''" class="tab-item">
         <i :class="(modTab.icon || 'pi pi-cog') + ' text-xs'"></i>
         <span>{{ modTab.title }}</span>
       </button>
-      <button v-if="canViewDetails" type="button" @click="setActiveTab('audit')" :class="activeTab === 'audit' ? 'tab-item-active' : ''" class="tab-item">
+      <button v-if="canViewDetails" type="button" role="tab" :aria-selected="activeTab === 'audit'" @click="setActiveTab('audit')" :class="activeTab === 'audit' ? 'tab-item-active' : ''" class="tab-item">
         <i class="pi pi-history text-xs"></i>
         <span>{{ t('ModuleMng.tab_audit') }}</span>
       </button>
@@ -631,6 +604,10 @@ onUnmounted(() => {
       :canAction="canAction"
       :canViewDetails="canViewDetails"
       :isSuperadmin="isSuperadmin"
+      :baseUrl="baseUrl"
+      :canAccessMenuMng="canAccessMenuMng"
+      :canAccessRoleMng="canAccessRoleMng"
+      :canAccessUserMng="canAccessUserMng"
       @close="closeEditWorkspace"
       @set-subtab="setEditSubTab"
       @toggle-status="toggleModuleStatus"

@@ -31,7 +31,7 @@ final class ModuleRbacStatusLibrary
         $directByPerm    = [];
         $actor           = (function_exists('auth') && auth()->loggedIn()) ? auth()->user() : null;
         $actorIsSuper    = $actor instanceof \CodeIgniter\Shield\Entities\User && $actor->inGroup('superadmin');
-        $actorCanUserMng = $actorIsSuper || ($actor instanceof \CodeIgniter\Shield\Entities\User && $actor->can('usermng.access'));
+        $actorCanUserMng = $actor instanceof \CodeIgniter\Shield\Entities\User && $actor->can('usermng.access');
 
         try {
             $db = \Config\Database::connect();
@@ -103,7 +103,7 @@ final class ModuleRbacStatusLibrary
                             'username' => $uName,
                             'fullName' => $fullName,
                             'groups'   => $uGroups,
-                            'editUrl'  => $canEditTarget ? ('/usermng/edit/' . $uid . '?tab=permissions') : '',
+                            'editUrl'  => $canEditTarget ? site_url('usermng/edit/' . $uid . '?tab=permissions') : '',
                         ];
                     }
                 }

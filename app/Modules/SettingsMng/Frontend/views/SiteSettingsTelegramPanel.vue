@@ -15,7 +15,7 @@ const props = defineProps({
   canAction: { type: Boolean, default: false }
 })
 
-const emit = defineEmits(['updated'])
+const emit = defineEmits(['updated', 'dirtyChange'])
 const { t } = useI18n()
 
 const defaultEvents = () => {
@@ -64,7 +64,9 @@ const feedbackType = ref('success')
  * @returns {void}
  */
 const applyConfig = (cfg) => {
-  if (!cfg) return
+  if (!cfg) {
+    return
+  }
   botTokenConfigured.value = Boolean(cfg.botTokenConfigured)
   imapConfigured.value = Boolean(cfg.imapConfigured)
   imapMailbox.value = String(cfg.imapMailbox || '')
@@ -84,6 +86,10 @@ watch(() => props.initialConfig, (nextCfg) => {
   if (!isDirty.value) {
     applyConfig(nextCfg)
   }
+})
+
+watch(isDirty, (val) => {
+  emit('dirtyChange', val)
 })
 
 watch(() => props.eventGroups, (groups) => {
@@ -108,7 +114,9 @@ watch(() => props.eventGroups, (groups) => {
  * @returns {Promise<void>}
  */
 const saveConfig = async () => {
-  if (!props.canAction || saving.value) return
+  if (!props.canAction || saving.value) {
+    return
+  }
   saving.value = true
   feedbackMsg.value = ''
   try {
@@ -147,7 +155,9 @@ const saveConfig = async () => {
  * @returns {Promise<void>}
  */
 const sendTest = async () => {
-  if (!props.canAction || testing.value) return
+  if (!props.canAction || testing.value) {
+    return
+  }
   testing.value = true
   feedbackMsg.value = ''
   try {
@@ -204,7 +214,7 @@ const sendTest = async () => {
           <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
               <label class="form-label">{{ t('Settings.telegram.field_chat_id') }}</label>
-              <input type="text" v-model="chatId" :disabled="!canAction" class="form-control font-mono" placeholder="123456789" />
+              <input type="text" v-model="chatId" :disabled="!canAction" maxlength="64" class="form-control font-mono" placeholder="123456789" />
               <p class="text-xs text-muted mt-1">{{ t('Settings.telegram.chat_id_hint') }}</p>
             </div>
             <div>

@@ -15,16 +15,22 @@ final class HardenLegalPagesUniqueSlugAndNotNull extends Migration
 {
     /**
      * Table name operated on by this migration.
+     *
+     * @var string
      */
     private const TABLE_NAME = 'legalpages';
 
     /**
      * Legacy non-unique composite index name.
+     *
+     * @var string
      */
     private const LEGACY_INDEX = 'idx_legalpages_module_slug';
 
     /**
      * Target unique composite index name.
+     *
+     * @var string
      */
     private const UNIQUE_INDEX = 'uq_legalpages_module_slug';
 

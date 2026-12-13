@@ -369,6 +369,7 @@ return [
         'email' => [
             'required' => 'Email address is required',
             'valid' => 'Please enter a valid email address',
+            'maxLength' => 'Email address cannot exceed 254 characters',
             'unique' => 'This email address is already in use'
         ],
         'age' => [
@@ -397,6 +398,12 @@ return [
         'permissions' => [
             'invalid' => 'One or more selected permissions are invalid'
         ],
+        'country' => ['invalid' => 'Please select a valid country'],
+        'city' => ['maxLength' => 'City cannot exceed 20 characters'],
+        'nationality' => ['maxLength' => 'Nationality cannot exceed 50 characters'],
+        'notes' => ['maxLength' => 'Admin notes cannot exceed 5000 characters'],
+        'status' => ['invalid' => 'Invalid account status value'],
+        'image' => ['invalid' => 'Invalid profile image. Only JPG, PNG, or WEBP files up to 2 MB are allowed.'],
     ],
     'language' => [
         'level' => [
@@ -493,7 +500,7 @@ return [
         ],
         'usermng.access' => [
             'title' => 'User Management Access',
-            'description' => 'Permission to view and export the user list.'
+            'description' => 'Permission to view the user management list.'
         ],
         'usermng.view' => [
             'title' => 'User Details View',

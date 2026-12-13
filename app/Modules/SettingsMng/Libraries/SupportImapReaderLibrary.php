@@ -90,6 +90,80 @@ final class SupportImapReaderLibrary
     }
 
     /**
+     * Builds the deterministic CI4 Cache key storing the highest processed IMAP UID.
+     *
+     * @param string|null $user   Optional mailbox username override
+     * @param string|null $host   Optional IMAP hostname override
+     * @param string|null $folder Optional IMAP mailbox folder override
+     *
+     * @return string
+     */
+    public static function buildLastUidCacheKey(?string $user = null, ?string $host = null, ?string $folder = null): string
+    {
+        $resolvedUser   = $user !== null && $user !== '' ? $user : self::resolveMailboxUser();
+        $resolvedHost   = $host !== null && $host !== ''
+            ? $host
+            : (function_exists('env') ? (trim((string) env(self::ENV_HOST, '127.0.0.1')) ?: '127.0.0.1') : '127.0.0.1');
+        $resolvedFolder = $folder !== null && $folder !== ''
+            ? $folder
+            : (function_exists('env') ? (trim((string) env(self::ENV_FOLDER, 'INBOX')) ?: 'INBOX') : 'INBOX');
+
+        if ($resolvedUser === '') {
+            return '';
+        }
+
+        return 'tg_imap_last_uid_' . hash('sha256', $resolvedUser . '@' . $resolvedHost . '/' . $resolvedFolder);
+    }
+
+    /**
+     * Captures the stored IMAP `last_uid` cache key and value before system cache cleanup.
+     *
+     * @return array{key: string, uid: int}|null
+     */
+    public static function snapshotLastSeenUid(): ?array
+    {
+        $cacheKey = self::buildLastUidCacheKey();
+        if ($cacheKey === '') {
+            return null;
+        }
+
+        try {
+            $val = cache()->get($cacheKey);
+            if ($val !== null && is_numeric($val) && (int) $val > 0) {
+                return [
+                    'key' => $cacheKey,
+                    'uid' => (int) $val,
+                ];
+            }
+        } catch (\Throwable $e) {
+            return null;
+        }
+
+        return null;
+    }
+
+    /**
+     * Restores a previously captured IMAP `last_uid` anchor after system cache cleanup
+     * so historical support emails are not re-sent to Telegram.
+     *
+     * @param array{key: string, uid: int}|null $snapshot Snapshot returned by `snapshotLastSeenUid()`
+     *
+     * @return void
+     */
+    public static function restoreLastSeenUid(?array $snapshot): void
+    {
+        if ($snapshot === null || empty($snapshot['key']) || (int) ($snapshot['uid'] ?? 0) <= 0) {
+            return;
+        }
+
+        try {
+            cache()->save((string) $snapshot['key'], (int) $snapshot['uid'], 2592000);
+        } catch (\Throwable $e) {
+            // Non-fatal if cache driver fails
+        }
+    }
+
+    /**
      * Checks whether both mailbox username and `.env` IMAP password (`SUPPORT_IMAP_PASS`) exist.
      *
      * @return bool
@@ -313,7 +387,7 @@ final class SupportImapReaderLibrary
             }
 
             $latestUid = max($uids);
-            $cacheKey  = 'tg_imap_last_uid_' . hash('sha256', $user . '@' . $host . '/' . $folder);
+            $cacheKey  = self::buildLastUidCacheKey($user, $host, $folder);
             $cachedUid = null;
             try {
                 $cachedUid = cache()->get($cacheKey);
@@ -329,6 +403,10 @@ final class SupportImapReaderLibrary
                 $targetUids    = count($unseenNew) > self::MAX_NOTIFY_PER_RUN
                     ? array_slice($unseenNew, -self::MAX_NOTIFY_PER_RUN)
                     : $unseenNew;
+            }
+
+            if (! $dryRun) {
+                SettingsStateLibrary::syncRuntimeLocale();
             }
 
             $checked           = count($targetUids);

@@ -53,7 +53,11 @@ const canAction = ref(Boolean(settingsMemoryCache.canAction ?? ssrData?.canActio
 const canViewDetails = ref(Boolean(settingsMemoryCache.canViewDetails ?? ssrData?.canViewDetails ?? false))
 const canAccessAuditMng = ref(Boolean(settingsMemoryCache.canAccessAuditMng ?? ssrData?.canAccessAuditMng ?? false))
 const settingsHash = ref(String(settingsMemoryCache.settingsHash || ssrData?.settingsHash || ''))
+const securityPolicyHash = ref(String(settingsMemoryCache.securityPolicyHash || ssrData?.securityPolicyHash || ''))
 const hostProfilesHash = ref(String(settingsMemoryCache.hostProfilesHash || ssrData?.hostProfilesHash || ''))
+const secPolicyDirty = ref(false)
+const tgDirty = ref(false)
+const allowUnload = ref(false)
 const healthData = ref(settingsMemoryCache.healthData || ssrData?.healthData || {})
 const hostProfiles = ref(Array.isArray(settingsMemoryCache.hostProfiles) ? settingsMemoryCache.hostProfiles : [])
 const currentHost = ref(settingsMemoryCache.currentHost || String(ssrData?.currentHost || ''))
@@ -150,7 +154,7 @@ const handlePopState = () => {
  * @returns {string|undefined}
  */
 const handleBeforeUnload = (e) => {
-  if (!canAction.value || !isDirty.value) {
+  if (!canAction.value || allowUnload.value || (!isDirty.value && !secPolicyDirty.value && !tgDirty.value)) {
     return undefined
   }
   e.preventDefault()
@@ -199,6 +203,10 @@ const applySettingsPayload = (data, forceForm = false) => {
   if (typeof data?.settingsHash === 'string') {
     settingsHash.value = data.settingsHash
     settingsMemoryCache.settingsHash = data.settingsHash
+  }
+  if (typeof data?.securityPolicyHash === 'string') {
+    securityPolicyHash.value = data.securityPolicyHash
+    settingsMemoryCache.securityPolicyHash = data.securityPolicyHash
   }
   if (typeof data?.hostProfilesHash === 'string') {
     hostProfilesHash.value = data.hostProfilesHash
@@ -422,7 +430,8 @@ const saveSettings = async () => {
       window.scrollTo({ top: 0, behavior: 'smooth' })
       if (data.requireReload) {
         setTimeout(() => {
-          navigateTo(SETTINGS_API.index)
+          allowUnload.value = true
+          navigateTo(`${SETTINGS_API.index}?tab=${encodeURIComponent(activeTab.value)}`)
         }, 600)
       } else {
         setTimeout(() => {
@@ -489,14 +498,14 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <nav class="tab-bar">
-      <button type="button" @click="setTab('general')" :class="activeTab === 'general' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-globe text-xs"></i><span>{{ t('Settings.tab_general') }}</span></button>
-      <button type="button" @click="setTab('appearance')" :class="activeTab === 'appearance' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-palette text-xs"></i><span>{{ t('Settings.tab_appearance') }}</span></button>
-      <button type="button" @click="setTab('security')" :class="activeTab === 'security' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-shield text-xs"></i><span>{{ t('Settings.tab_security') }}</span></button>
-      <button v-if="canViewDetails" type="button" @click="setTab('telegram')" :class="activeTab === 'telegram' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-send text-xs"></i><span>{{ t('Settings.tab_telegram') }}</span><span :class="tgConfig.enabled ? 'badge-success' : 'badge-neutral'">{{ tgConfig.enabled ? t('Settings.telegram.badge_on') : t('Settings.telegram.badge_off') }}</span></button>
-      <button v-if="canViewDetails" type="button" @click="setTab('health')" :class="activeTab === 'health' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-heart-fill text-xs"></i><span>{{ t('Settings.tab_health') }}</span></button>
-      <button v-if="canViewDetails" type="button" @click="setTab('hosts')" :class="activeTab === 'hosts' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-sitemap text-xs"></i><span>{{ t('Settings.tab_hosts') }}</span></button>
-      <button v-if="canViewDetails" type="button" @click="setTab('audit')" :class="activeTab === 'audit' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-history text-xs"></i><span>{{ t('Settings.tab_audit') }}</span></button>
+    <nav class="tab-bar" role="tablist">
+      <button type="button" role="tab" :aria-selected="activeTab === 'general' ? 'true' : 'false'" @click="setTab('general')" :class="activeTab === 'general' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-globe text-xs"></i><span>{{ t('Settings.tab_general') }}</span></button>
+      <button type="button" role="tab" :aria-selected="activeTab === 'appearance' ? 'true' : 'false'" @click="setTab('appearance')" :class="activeTab === 'appearance' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-palette text-xs"></i><span>{{ t('Settings.tab_appearance') }}</span></button>
+      <button type="button" role="tab" :aria-selected="activeTab === 'security' ? 'true' : 'false'" @click="setTab('security')" :class="activeTab === 'security' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-shield text-xs"></i><span>{{ t('Settings.tab_security') }}</span></button>
+      <button v-if="canViewDetails" type="button" role="tab" :aria-selected="activeTab === 'telegram' ? 'true' : 'false'" @click="setTab('telegram')" :class="activeTab === 'telegram' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-send text-xs"></i><span>{{ t('Settings.tab_telegram') }}</span><span :class="tgConfig.enabled ? 'badge-success' : 'badge-neutral'">{{ tgConfig.enabled ? t('Settings.telegram.badge_on') : t('Settings.telegram.badge_off') }}</span></button>
+      <button v-if="canViewDetails" type="button" role="tab" :aria-selected="activeTab === 'health' ? 'true' : 'false'" @click="setTab('health')" :class="activeTab === 'health' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-heart-fill text-xs"></i><span>{{ t('Settings.tab_health') }}</span></button>
+      <button v-if="canViewDetails" type="button" role="tab" :aria-selected="activeTab === 'hosts' ? 'true' : 'false'" @click="setTab('hosts')" :class="activeTab === 'hosts' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-sitemap text-xs"></i><span>{{ t('Settings.tab_hosts') }}</span></button>
+      <button v-if="canViewDetails" type="button" role="tab" :aria-selected="activeTab === 'audit' ? 'true' : 'false'" @click="setTab('audit')" :class="activeTab === 'audit' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-history text-xs"></i><span>{{ t('Settings.tab_audit') }}</span></button>
     </nav>
 
     <form @submit.prevent="saveSettings">
@@ -512,7 +521,7 @@ onBeforeUnmount(() => {
           <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div class="space-y-1.5">
               <label class="form-label mb-0">{{ t('Settings.lbl_site_title') }} <span class="text-error">*</span></label>
-              <input type="text" v-model="form.siteTitle" :disabled="!canAction" required maxlength="120" class="form-control text-xs disabled:opacity-70" :placeholder="t('App.fallback_brand.title')" />
+              <input type="text" v-model="form.siteTitle" :disabled="!canAction" required minlength="2" maxlength="120" class="form-control text-xs disabled:opacity-70" :placeholder="t('App.fallback_brand.title')" />
             </div>
             <div class="space-y-1.5">
               <label class="form-label mb-0">{{ t('Settings.lbl_site_email') }}</label>
@@ -525,7 +534,7 @@ onBeforeUnmount(() => {
             </div>
             <div class="space-y-1.5">
               <label class="form-label mb-0">{{ t('Settings.lbl_site_phone') }}</label>
-              <input type="text" v-model="form.sitePhone" :disabled="!canAction" maxlength="40" class="form-control text-xs disabled:opacity-70" :placeholder="t('Settings.ph_site_phone')" />
+              <input type="text" v-model="form.sitePhone" :disabled="!canAction" maxlength="40" inputmode="tel" class="form-control text-xs disabled:opacity-70" :placeholder="t('Settings.ph_site_phone')" />
             </div>
             <div class="space-y-1.5">
               <label class="form-label mb-0">{{ t('Settings.lbl_site_address') }}</label>
@@ -569,7 +578,7 @@ onBeforeUnmount(() => {
                 <p class="text-xs text-muted">{{ t('Settings.reg_desc') }}</p>
               </div>
               <div class="inline-flex items-center gap-2.5" :class="canAction ? 'cursor-pointer' : 'opacity-70 cursor-default'" @click="canAction && (form.allowRegistration = !form.allowRegistration)">
-                <button type="button" :disabled="!canAction" :aria-label="t('Settings.reg_title')" :class="form.allowRegistration ? 'bg-primary' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track"><span :class="form.allowRegistration ? 'ml-5' : 'ml-0'" class="toggle-thumb"></span></button>
+                <button type="button" :disabled="!canAction" :aria-label="t('Settings.reg_title')" :aria-pressed="form.allowRegistration ? 'true' : 'false'" :class="form.allowRegistration ? 'bg-primary' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track"><span :class="form.allowRegistration ? 'ml-5' : 'ml-0'" class="toggle-thumb"></span></button>
                 <span class="text-xs font-semibold w-12 text-left transition-colors" :class="form.allowRegistration ? 'text-primary' : 'text-muted'">{{ form.allowRegistration ? t('Settings.yes') : t('Settings.no') }}</span>
               </div>
             </div>
@@ -580,7 +589,7 @@ onBeforeUnmount(() => {
                 <p class="text-xs text-muted">{{ t('Settings.google_login_desc') }}</p>
               </div>
               <div class="inline-flex items-center gap-2.5" :class="canAction ? 'cursor-pointer' : 'opacity-70 cursor-default'" @click="canAction && (form.allowGoogleLogin = !form.allowGoogleLogin)">
-                <button type="button" :disabled="!canAction" :aria-label="t('Settings.google_login_title')" :class="form.allowGoogleLogin ? 'bg-primary' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track"><span :class="form.allowGoogleLogin ? 'ml-5' : 'ml-0'" class="toggle-thumb"></span></button>
+                <button type="button" :disabled="!canAction" :aria-label="t('Settings.google_login_title')" :aria-pressed="form.allowGoogleLogin ? 'true' : 'false'" :class="form.allowGoogleLogin ? 'bg-primary' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track"><span :class="form.allowGoogleLogin ? 'ml-5' : 'ml-0'" class="toggle-thumb"></span></button>
                 <span class="text-xs font-semibold w-12 text-left transition-colors" :class="form.allowGoogleLogin ? 'text-primary' : 'text-muted'">{{ form.allowGoogleLogin ? t('Settings.yes') : t('Settings.no') }}</span>
               </div>
             </div>
@@ -590,7 +599,7 @@ onBeforeUnmount(() => {
                 <p class="text-xs text-muted">{{ t('Settings.twofa_desc') }}</p>
               </div>
               <div class="inline-flex items-center gap-2.5" :class="canAction ? 'cursor-pointer' : 'opacity-70 cursor-default'" @click="canAction && (form.force2FA = !form.force2FA)">
-                <button type="button" :disabled="!canAction" :aria-label="t('Settings.twofa_title')" :class="form.force2FA ? 'bg-primary' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track"><span :class="form.force2FA ? 'ml-5' : 'ml-0'" class="toggle-thumb"></span></button>
+                <button type="button" :disabled="!canAction" :aria-label="t('Settings.twofa_title')" :aria-pressed="form.force2FA ? 'true' : 'false'" :class="form.force2FA ? 'bg-primary' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track"><span :class="form.force2FA ? 'ml-5' : 'ml-0'" class="toggle-thumb"></span></button>
                 <span class="text-xs font-semibold w-12 text-left transition-colors" :class="form.force2FA ? 'text-primary' : 'text-muted'">{{ form.force2FA ? t('Settings.yes') : t('Settings.no') }}</span>
               </div>
             </div>
@@ -600,7 +609,7 @@ onBeforeUnmount(() => {
                 <p class="text-xs text-muted">{{ t('Settings.maint_desc') }}</p>
               </div>
               <div class="inline-flex items-center gap-2.5" :class="canAction ? 'cursor-pointer' : 'opacity-70 cursor-default'" @click="canAction && (form.maintenanceMode = !form.maintenanceMode)">
-                <button type="button" :disabled="!canAction" :aria-label="t('Settings.maint_title')" :class="form.maintenanceMode ? 'bg-error' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track"><span :class="form.maintenanceMode ? 'ml-5' : 'ml-0'" class="toggle-thumb"></span></button>
+                <button type="button" :disabled="!canAction" :aria-label="t('Settings.maint_title')" :aria-pressed="form.maintenanceMode ? 'true' : 'false'" :class="form.maintenanceMode ? 'bg-error' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track"><span :class="form.maintenanceMode ? 'ml-5' : 'ml-0'" class="toggle-thumb"></span></button>
                 <span class="text-xs font-semibold w-12 text-left transition-colors" :class="form.maintenanceMode ? 'text-erroremphasis dark:text-error' : 'text-muted'">{{ form.maintenanceMode ? t('Settings.yes') : t('Settings.no') }}</span>
               </div>
             </div>
@@ -628,8 +637,8 @@ onBeforeUnmount(() => {
       </div>
     </form>
 
-    <SiteSettingsSecurityPolicyPanel v-if="canViewDetails" v-show="activeTab === 'security'" :policy="securityPolicy" :core-summary="coreSecuritySummary" :is-superadmin="isSuperadmin" :can-action="canAction" :can-access-audit-mng="canAccessAuditMng" @saved="applySettingsPayload($event, false)" />
-    <SiteSettingsTelegramPanel v-if="canViewDetails" v-show="activeTab === 'telegram'" :initial-config="tgConfig" :event-groups="tgEventGroups" :can-action="canAction" @updated="applySettingsPayload($event, false)" />
+    <SiteSettingsSecurityPolicyPanel v-if="canViewDetails" v-show="activeTab === 'security'" :policy="securityPolicy" :policy-hash="securityPolicyHash" :core-summary="coreSecuritySummary" :is-superadmin="isSuperadmin" :can-action="canAction" :can-access-audit-mng="canAccessAuditMng" @saved="applySettingsPayload($event, false)" @dirty-change="secPolicyDirty = $event" />
+    <SiteSettingsTelegramPanel v-if="canViewDetails" v-show="activeTab === 'telegram'" :initial-config="tgConfig" :event-groups="tgEventGroups" :can-action="canAction" @updated="applySettingsPayload($event, false)" @dirty-change="tgDirty = $event" />
     <SiteSettingsHostProfilesPanel v-if="canViewDetails" v-show="activeTab === 'hosts'" v-model:profiles="hostProfiles" :host-profiles-hash="hostProfilesHash" :current-host="currentHost" :landing-options="landingOptions" :color-themes="colorThemes" :optional-modules="optionalModules" :can-action="canAction" :is-superadmin="isSuperadmin" @saved="applySettingsPayload($event, false)" />
     <SiteSettingsAuditPanel v-if="canViewDetails" v-show="activeTab === 'audit'" :audit-history="auditHistory" />
   </div>

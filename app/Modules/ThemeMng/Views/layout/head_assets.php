@@ -15,6 +15,7 @@
  * @var string                       $siteTitle
  * @var string                       $siteFooter
  * @var list<array<string, mixed>>   $legalFooterLinks
+ * @var string|null                  $cookiePolicyUrl
  * @var bool                         $showCookieBanner
  * @var list<array<string, mixed>>   $bannerAnnouncements
  * @var string                       $siteDefaultTheme
@@ -23,6 +24,7 @@
  * @var bool                         $siteAllowLanguageSwitch
  * @var bool                         $siteAllowThemeSwitch
  * @var list<string>                 $siteSupportedLanguages
+ * @var string                       $siteDefaultLanguage
  * @var list<array<string, mixed>>   $menuLanguages
  * @var list<string>                 $siteSupportedEngines
  * @var string                       $currentUsername
@@ -44,6 +46,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
         siteTitle: <?= json_encode($siteTitle, $jsonFlags) ?>,
         siteFooter: <?= json_encode($siteFooter, $jsonFlags) ?>,
         legalFooterLinks: <?= json_encode($legalFooterLinks, JSON_UNESCAPED_UNICODE | $jsonFlags) ?>,
+        cookiePolicyUrl: <?= json_encode($cookiePolicyUrl ?? '', $jsonFlags) ?>,
         showCookieBanner: <?= json_encode($showCookieBanner, $jsonFlags) ?>,
         bannerAnnouncements: <?= json_encode($bannerAnnouncements ?? [], JSON_UNESCAPED_UNICODE | $jsonFlags) ?>,
         defaultTheme: <?= json_encode($siteDefaultTheme, $jsonFlags) ?>,
@@ -56,6 +59,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
         menuLanguages: <?= json_encode($menuLanguages, JSON_UNESCAPED_UNICODE | $jsonFlags) ?>,
         supportedEngines: <?= json_encode($siteSupportedEngines, $jsonFlags) ?>,
         csrfTokenName: <?= json_encode(csrf_token(), $jsonFlags) ?>,
+        csrfHeaderName: <?= json_encode(csrf_header(), $jsonFlags) ?>,
         currentUsername: <?= json_encode($currentUsername, $jsonFlags) ?>,
         currentUserGroupTitle: <?= json_encode($currentUserGroupTitle, $jsonFlags) ?>,
     };
@@ -125,7 +129,8 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
             return;
         }
         const clean = String(nextToken);
-        const meta = document.querySelector('meta[name="X-CSRF-TOKEN"]');
+        const headerName = (window.__SITE_SETTINGS__ && window.__SITE_SETTINGS__.csrfHeaderName) || 'X-CSRF-TOKEN';
+        const meta = document.querySelector('meta[name="' + headerName + '"]') || document.querySelector('meta[name="X-CSRF-TOKEN"]');
         if (meta) {
             meta.setAttribute('content', clean);
         }

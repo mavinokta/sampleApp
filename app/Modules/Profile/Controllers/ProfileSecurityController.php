@@ -10,6 +10,7 @@ use CodeIgniter\HTTP\ResponseInterface;
 use Modules\ModuleMng\Libraries\ModuleManager;
 use Modules\Profile\Libraries\GoogleOAuthLibrary;
 use Modules\Profile\Libraries\ProfileAuditAndIdentityLibrary;
+use Modules\Profile\Libraries\ProfileSecurityLifecycleLibrary;
 use Modules\Profile\Libraries\ProfileViewPayloadLibrary;
 use Modules\Profile\Libraries\UserDeviceTracker;
 use Modules\Profile\Models\ProfileModel;
@@ -213,7 +214,7 @@ final class ProfileSecurityController extends BaseController
     protected function finalizeVerifiedEmailChange(object $verified, bool $canViewDetails): ResponseInterface
     {
         $uid = (int) $verified->user_id;
-        UserDeviceTracker::revokeAllOtherDevices($uid);
+        ProfileSecurityLifecycleLibrary::hardenAfterCredentialChange($uid, auth()->user(), $this->verificationModel, true);
         $auditHistory = $this->recordSecurityAudit(
             $uid,
             'email_changed',
@@ -271,23 +272,7 @@ final class ProfileSecurityController extends BaseController
             }
         }
 
-        $verification = $this->verificationModel->createVerification($uid, $currentEmail, $newEmail);
-        $verifyUrl    = site_url("profile/verify-email/{$verification['token']}");
-        $emailService = service('email');
-        $emailService->setTo($newEmail);
-        $emailService->setSubject(lang('Profile.email_verify_subject'));
-        $emailService->setMessage(lang('Profile.email_verify_body', [$verification['code'], $verifyUrl]));
-
-        $sent = false;
-        try {
-            $sent = (bool) $emailService->send(false);
-        } catch (\Throwable $e) {
-            log_message('error', '[Profile] Email verification send error: {msg}', ['msg' => $e->getMessage()]);
-        }
-        if (! $sent) {
-            $this->verificationModel->deletePendingForUser($uid);
-            log_message('error', '[Profile] Email verification delivery failed for user {uid}', ['uid' => $uid]);
-
+        if (! ProfileSecurityLifecycleLibrary::sendEmailChangeVerification($uid, $currentEmail, $newEmail, $this->verificationModel)) {
             return $this->jsonResponse(['success' => false, 'message' => lang('Profile.email_send_failed')], 500);
         }
 
@@ -306,7 +291,8 @@ final class ProfileSecurityController extends BaseController
             return $guardErr ?? $this->unauthenticatedResponse();
         }
 
-        $code = trim((string) ($this->request->getPost('code') ?? ''));
+        $input = $this->extractInputPayload();
+        $code  = trim((string) ($input['code'] ?? ''));
         if (! $this->validateData(['code' => $code], ProfileValidation::verifyEmailCodeRules())) {
             return $this->jsonResponse(['success' => false, 'message' => lang('Profile.verification_code_required')], 422);
         }
@@ -560,10 +546,12 @@ final class ProfileSecurityController extends BaseController
             return $this->respondOrRedirect(false, lang('Profile.unexpected_error'), 500, '?tab=security');
         }
 
+        $oldLabel     = $oldState ? lang('Profile.profile_page.consent_active') : lang('Profile.profile_page.consent_passive');
+        $newLabel     = $newState ? lang('Profile.profile_page.consent_active') : lang('Profile.profile_page.consent_passive');
         $auditHistory = $this->recordSecurityAudit(
             $userId,
             'marketing_consent_updated',
-            ['marketingConsent' => ['old' => $oldState ? lang('Profile.profile_page.consent_active') : lang('Profile.profile_page.consent_passive'), 'new' => $newState ? lang('Profile.profile_page.consent_active') : lang('Profile.profile_page.consent_passive')]],
+            ['marketingConsent' => ['old' => $oldLabel, 'new' => $newLabel]],
             $flags['canViewDetails']
         );
 
@@ -604,17 +592,19 @@ final class ProfileSecurityController extends BaseController
             return $guardErr ?? $this->unauthenticatedResponse();
         }
 
-        $postData = ['deviceId' => trim((string) ($this->request->getPost('deviceId') ?? ''))];
+        $input    = $this->extractInputPayload();
+        $postData = ['deviceId' => trim((string) ($input['deviceId'] ?? ''))];
         if (! $this->validateData($postData, ProfileValidation::revokeDeviceRules())) {
             return $this->respondOrRedirect(false, lang('Profile.validation.device_id_invalid'), 422, '?tab=security');
         }
 
-        $userId       = (int) ($user->id ?? 0);
-        $ok           = UserDeviceTracker::revokeSingleDevice($userId, $postData['deviceId']);
-        $auditHistory = $ok
-            ? $this->recordSecurityAudit($userId, 'device_revoked', ['deviceSession' => ['old' => $postData['deviceId'], 'new' => 'revoked']], $flags['canViewDetails'])
-            : ($flags['canViewDetails'] ? $this->profileModel->getActivityHistory((int) ($this->profileModel->findByUserId($userId)->id ?? 0), 15) : []);
+        $userId = (int) ($user->id ?? 0);
+        $ok     = UserDeviceTracker::revokeSingleDevice($userId, $postData['deviceId']);
+        if (! $ok) {
+            return $this->respondOrRedirect(false, lang('Profile.profile_page.device_revoke_failed'), 422, '?tab=security');
+        }
 
+        $auditHistory      = $this->recordSecurityAudit($userId, 'device_revoked', ['deviceSession' => ['old' => $postData['deviceId'], 'new' => 'revoked']], $flags['canViewDetails']);
         $activeDevices     = UserDeviceTracker::getActiveDevices($userId);
         $otherDevicesCount = count(array_filter($activeDevices, static fn (array $d): bool => empty($d['isCurrent'])));
 
@@ -638,16 +628,18 @@ final class ProfileSecurityController extends BaseController
             return $this->forbiddenResponse(lang('Profile.profile_page.superadmin_delete_blocked'));
         }
 
-        $postData = ['currentPassword' => (string) ($this->request->getPost('currentPassword') ?? '')];
-        if (! $this->validateData($postData, ProfileValidation::deleteAccountRules())) {
-            $errors = $this->validator->getErrors();
-
-            return $this->respondOrRedirect(false, (string) reset($errors), 422, '?tab=security');
-        }
-
-        $userId = (int) ($user->id ?? 0);
-        if (! $this->verificationModel->verifyUserCurrentPassword($userId, $postData['currentPassword'])) {
-            return $this->respondOrRedirect(false, lang('Profile.current_password_incorrect'), 422, '?tab=security');
+        $userId     = (int) ($user->id ?? 0);
+        $input      = $this->extractInputPayload();
+        $userEmail  = $this->profileModel->resolveUserEmail($user);
+        $confirmErr = ProfileSecurityLifecycleLibrary::validateAccountClosureConfirmation(
+            $this->profileModel->db,
+            $this->verificationModel,
+            $user,
+            $userEmail,
+            $input
+        );
+        if ($confirmErr !== null) {
+            return $this->respondOrRedirect(false, $confirmErr, 422, '?tab=security');
         }
 
         $profile   = $this->profileModel->findByUserId($userId);

@@ -13,8 +13,10 @@ use Config\Services;
 use Modules\RoleMng\Controllers\UserMngPermissionController;
 use Modules\RoleMng\Filters\CustomPermissionFilter;
 use Modules\RoleMng\Libraries\RoleAccessPolicyLibrary;
+use Modules\RoleMng\Libraries\RoleMatrixPayloadLibrary;
 use Modules\RoleMng\Libraries\RoleMatrixService;
 use Modules\RoleMng\Validation\RoleMngValidation;
+use Modules\UserMng\Models\UserModel;
 
 /**
  * Read-only self-test command of the RoleMng module (`php spark rolemng:selftest`).
@@ -111,12 +113,13 @@ final class RoleMngSelfTest extends BaseCommand
                 'RoleMng encapsulates matrix/policy services and controller endpoints',
                 class_exists(RoleMatrixService::class)
                     && class_exists(RoleAccessPolicyLibrary::class)
+                    && class_exists(RoleMatrixPayloadLibrary::class)
                     && method_exists(RoleMatrixService::class, 'getUserCountsByGroup')
                     && method_exists(RoleMatrixService::class, 'getUniqueAssignedUserCount')
                     && method_exists(RoleMatrixService::class, 'getUsersByGroup')
                     && method_exists(RoleMatrixService::class, 'getDirectPermissionAssignments')
                     && method_exists(RoleMatrixService::class, 'getEffectiveMatrix')
-                    && method_exists(UserMngPermissionController::class, 'getRoleActivityHistory')
+                    && method_exists(RoleMatrixPayloadLibrary::class, 'fetchActivityHistory')
                     && method_exists(UserMngPermissionController::class, 'groupUsers')
                     && method_exists(UserMngPermissionController::class, 'removeGroupMember')
                     && method_exists(UserMngPermissionController::class, 'revokeDirectPermission')
@@ -232,13 +235,11 @@ final class RoleMngSelfTest extends BaseCommand
             Services::injectMock('request', $origReq);
             Services::resetSingle('response');
 
-            $ctrl = new UserMngPermissionController();
             try {
-                $rm      = new \ReflectionMethod(UserMngPermissionController::class, 'getRoleActivityHistory');
-                $history = $rm->invoke($ctrl, 5);
-                $this->check('UserMngPermissionController::getRoleActivityHistory runs cleanly', is_array($history));
+                $history = RoleMatrixPayloadLibrary::fetchActivityHistory(5);
+                $this->check('RoleMatrixPayloadLibrary::fetchActivityHistory runs cleanly', is_array($history));
             } catch (\Throwable $e) {
-                $this->check('UserMngPermissionController::getRoleActivityHistory runs cleanly', false, $e->getMessage());
+                $this->check('RoleMatrixPayloadLibrary::fetchActivityHistory runs cleanly', false, $e->getMessage());
             }
 
             $routesContent = (string) file_get_contents(APPPATH . 'Modules/RoleMng/Config/Routes.php');
@@ -273,10 +274,13 @@ final class RoleMngSelfTest extends BaseCommand
 
             $checkFiles = [
                 APPPATH . 'Modules/RoleMng/Libraries/RoleAccessPolicyLibrary.php',
+                APPPATH . 'Modules/RoleMng/Libraries/RoleMatrixPayloadLibrary.php',
                 APPPATH . 'Modules/RoleMng/Views/usermng/groups/content.php',
                 APPPATH . 'Modules/RoleMng/Views/usermng/groups/direct_and_modal.php',
+                APPPATH . 'Modules/RoleMng/Views/usermng/groups/helpers_script.php',
                 APPPATH . 'Modules/RoleMng/Views/usermng/groups/index.php',
                 APPPATH . 'Modules/RoleMng/Views/usermng/groups/script.php',
+                APPPATH . 'Modules/RoleMng/Frontend/views/RoleMngMatrixEditorPanel.vue',
                 APPPATH . 'Modules/RoleMng/Frontend/views/RoleMngMembersAndDirectPanel.vue',
                 APPPATH . 'Modules/RoleMng/Frontend/views/UserMngGroups.vue',
                 APPPATH . 'Modules/RoleMng/Frontend/utils/rolemngApi.js',
@@ -312,13 +316,75 @@ final class RoleMngSelfTest extends BaseCommand
             $httpContent = (string) file_get_contents(APPPATH . 'Modules/RoleMng/Frontend/utils/rolemngHttp.js');
             $contentPhp  = (string) file_get_contents(APPPATH . 'Modules/RoleMng/Views/usermng/groups/content.php');
             $this->check(
-                'All 10 RoleMng policy/HTML/SSR/Vue files exist, use createHttpClient, and remove Views/.../partials',
+                'All 13 RoleMng policy/HTML/SSR/Vue files exist, use createHttpClient, and remove Views/.../partials',
                 $allFilesExist
                     && str_contains($httpContent, 'createHttpClient')
                     && ! is_dir(APPPATH . 'Modules/RoleMng/Views/usermng/groups/partials')
             );
             $this->check('content.php uses JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT', str_contains($contentPhp, 'JSON_HEX_TAG'));
             $this->check('Zero select-none, zero inline style="...", zero deprecated UI classes, and zero optional-module coupling', $noSelectNone && $noInlineStyle && $noForbiddenUi && $noOptionalCouple);
+
+            $budgetViolations = [];
+            $rmIt = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(APPPATH . 'Modules/RoleMng', \FilesystemIterator::SKIP_DOTS));
+            foreach ($rmIt as $rmFile) {
+                if (! $rmFile->isFile()) {
+                    continue;
+                }
+                $rawContent = (string) file_get_contents($rmFile->getPathname());
+                $lineCount  = substr_count(rtrim($rawContent, "\n"), "\n") + ($rawContent === '' ? 0 : 1);
+                if ($lineCount >= 700 || strlen($rawContent) >= 40000 || str_contains($rawContent, "\r\n")) {
+                    $budgetViolations[] = basename($rmFile->getPathname()) . " ({$lineCount}L)";
+                }
+            }
+            $this->check('All RoleMng files obey <700 lines, <40,000 bytes, and pure LF', $budgetViolations === [], implode(', ', $budgetViolations));
+
+            $fallbackUrl    = site_url('rolemng');
+            $reqReturnProbe = Services::incomingrequest(null, false);
+            $reqReturnProbe->setMethod('GET');
+            $reqReturnProbe->getUri()->setPath('rolemng/save');
+            Services::injectMock('request', $reqReturnProbe);
+            $safeReturnOk = RoleAccessPolicyLibrary::resolveSafeReturnUrl('https://evil.example/phish', $fallbackUrl) === $fallbackUrl
+                && RoleAccessPolicyLibrary::resolveSafeReturnUrl(site_url('%6c%6f%67%6f%75%74'), $fallbackUrl) === $fallbackUrl
+                && RoleAccessPolicyLibrary::resolveSafeReturnUrl(site_url('./logout'), $fallbackUrl) === $fallbackUrl
+                && RoleAccessPolicyLibrary::resolveSafeReturnUrl(site_url('rolemng/api'), $fallbackUrl) === $fallbackUrl
+                && RoleAccessPolicyLibrary::resolveSafeReturnUrl(site_url('rolemng/group-users/admin'), $fallbackUrl) === $fallbackUrl
+                && RoleAccessPolicyLibrary::resolveSafeReturnUrl(site_url('index.php/rolemng/save'), $fallbackUrl) === $fallbackUrl
+                && RoleAccessPolicyLibrary::resolveSafeReturnUrl(site_url('usermng'), $fallbackUrl) === site_url('usermng');
+
+            $wildExpanded = RoleAccessPolicyLibrary::expandPermissionPatterns(
+                ['*.access', 'rolemng.*', 'scope.*.view'],
+                ['rolemng.access', 'rolemng.view', 'scope.admin.view', 'usermng.access']
+            );
+            $selfDemoteErr = RoleAccessPolicyLibrary::evaluateSelfDemotionByIds(
+                10,
+                10,
+                true,
+                true,
+                ['admin'],
+                [],
+                ['admin' => ['admin.access'], 'superadmin' => ['rolemng.access', 'rolemng.action']]
+            );
+            $bulkRejectOk = ! RoleMngValidation::isWithinBulkLimit(array_fill(0, 501, 'rolemng.access'))
+                && RoleMngValidation::isWithinBulkLimit(['rolemng.access']);
+            $hashA = RoleMatrixPayloadLibrary::computeGroupMatrixHash('admin', ['rolemng.view', 'rolemng.access']);
+            $hashB = RoleMatrixPayloadLibrary::computeGroupMatrixHash('ADMIN', ['rolemng.access', 'rolemng.view', 'rolemng.access']);
+            $contractsOk = str_contains($routesContent, "'filter' => ['custom_permission', 'session', 'csrf']")
+                && str_contains($routesContent, "groupsList', ['filter' => ['custom_permission:rolemng.access', 'throttle:60,60,rolemng_read']]")
+                && str_contains($routesContent, "index/\$1', ['filter' => ['custom_permission:rolemng.view,rolemng.action', 'throttle:60,60,rolemng_read']]")
+                && str_contains($ctrlContent, "'error_code' => 'FORBIDDEN'")
+                && str_contains($ctrlContent, 'setStatusCode(409)')
+                && str_contains($contentPhp, 'window.vueFlash')
+                && str_contains($contentPhp, 'groupMatrixHashes')
+                && ! str_contains($contentPhp, "config('Security')");
+            $this->check(
+                'Behavioral CWE-601 return URL, PermissionMatcher wildcards, bulk cap, 409 matrix hash & vueFlash verified',
+                $safeReturnOk
+                    && $wildExpanded === ['rolemng.access', 'rolemng.view', 'scope.admin.view']
+                    && is_string($selfDemoteErr) && $selfDemoteErr !== ''
+                    && $bulkRejectOk
+                    && $hashA === $hashB
+                    && $contractsOk
+            );
 
             // Runtime Dual-Engine DOM assertions (`TestResponse` HTML & Vue SSR bridge)
             Services::injectMock('request', Services::incomingrequest(null, false));
@@ -360,6 +426,8 @@ final class RoleMngSelfTest extends BaseCommand
                 && $trVue->seeElement('#app')
                 && $trVue->dontSeeElement('#ci4-html-main')
                 && str_contains($vueOut, "window.vueModule = 'rolemng'")
+                && str_contains($vueOut, 'window.vueFlash')
+                && str_contains($vueOut, 'groupMatrixHashes')
                 && str_contains($vueOut, 'uniqueAssignedUsers')
                 && str_contains($vueOut, 'canViewDetails');
 

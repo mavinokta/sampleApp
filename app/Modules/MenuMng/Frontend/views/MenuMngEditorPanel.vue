@@ -61,6 +61,12 @@ const headerBehaviorOpts = computed(() => [
   { key: 'direct', icon: 'pi pi-link', label: t('MenuMng.header_type_direct'), short: t('MenuMng.header_type_direct_short') }
 ])
 
+const editorCardTitle = computed(() => {
+  if (props.activeForm?.id) {
+    return t('MenuMng.form_edit')
+  }
+  return Number(props.activeForm?.is_header) === 1 ? t('MenuMng.new_main_header') : t('MenuMng.new_menu_item')
+})
 const filledLangCount = computed(() => {
   const map = props.activeForm?.title_lang || {}
   return (props.languages || []).filter((l) => map[l.code] && String(map[l.code]).trim() !== '').length
@@ -143,7 +149,7 @@ const selectHeaderBehavior = (key) => {
     <div class="card-header">
       <h3 class="text-base font-bold text-ld flex items-center gap-2">
         <i class="pi pi-file-edit text-primary"></i>
-        <span>{{ activeForm.id ? t('MenuMng.form_edit') : (Number(activeForm.is_header) === 1 ? t('MenuMng.new_main_header') : t('MenuMng.new_menu_item')) }}</span>
+        <span>{{ editorCardTitle }}</span>
       </h3>
       <div class="flex items-center gap-2">
         <span v-if="isDirty" class="badge-warning">{{ t('MenuMng.editing_badge') }}</span>
@@ -169,6 +175,7 @@ const selectHeaderBehavior = (key) => {
           <div class="flex items-center gap-2">
             <button
               type="button"
+              :aria-pressed="Number(activeForm.is_header) === 1"
               @click="setItemLevel(1)"
               :class="[
                 'px-3 py-1.5 rounded-md text-xs transition-colors cursor-pointer',
@@ -179,6 +186,7 @@ const selectHeaderBehavior = (key) => {
             </button>
             <button
               type="button"
+              :aria-pressed="Number(activeForm.is_header) === 0"
               @click="setItemLevel(0)"
               :class="[
                 'px-3 py-1.5 rounded-md text-xs transition-colors cursor-pointer',
@@ -198,6 +206,7 @@ const selectHeaderBehavior = (key) => {
               v-for="hb in headerBehaviorOpts"
               :key="hb.key"
               type="button"
+              :aria-pressed="activeForm.header_type === hb.key"
               @click="selectHeaderBehavior(hb.key)"
               :class="[
                 'p-2.5 rounded-md text-left transition-all cursor-pointer space-y-0.5',
@@ -388,6 +397,7 @@ const selectHeaderBehavior = (key) => {
           <div class="flex flex-wrap gap-2">
             <button
               type="button"
+              :aria-pressed="!activeForm.icon_color"
               @click="activeForm.icon_color = ''"
               :class="!activeForm.icon_color ? 'theme-swatch-btn theme-swatch-btn-active' : 'theme-swatch-btn'"
             >
@@ -398,6 +408,7 @@ const selectHeaderBehavior = (key) => {
               v-for="pal in MENU_COLOR_PALETTE"
               :key="pal.key"
               type="button"
+              :aria-pressed="activeForm.icon_color === pal.key"
               @click="activeForm.icon_color = pal.key"
               :class="activeForm.icon_color === pal.key ? 'theme-swatch-btn theme-swatch-btn-active' : 'theme-swatch-btn'"
             >

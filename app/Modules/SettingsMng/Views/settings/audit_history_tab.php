@@ -15,8 +15,9 @@ $badgeMap    = [
     'delete'      => 'badge-error',
     'purge'       => 'badge-error',
     'restore'     => 'badge-primary',
-    'maintenance' => 'badge-info',
-    'sudo_failed' => 'badge-error',
+    'maintenance'  => 'badge-info',
+    'sudo_confirm' => 'badge-info',
+    'sudo_failed'  => 'badge-error',
 ];
 ?>
 <!-- TAB 6: SETTINGS AUDIT HISTORY -->

@@ -91,7 +91,7 @@ final class SettingsController extends BaseController
     public function index(): ResponseInterface|string
     {
         $user = auth()->user();
-        if (! $user?->can('settings.access')) {
+        if (! $user || (! $user->inGroup('superadmin') && ! $user->can('settings.access'))) {
             return redirect()->to(site_url('/dashboard'))->with('error', lang('Settings.no_access'));
         }
 
@@ -113,16 +113,18 @@ final class SettingsController extends BaseController
      */
     public function save(): ResponseInterface
     {
-        if (! auth()->user()?->can('settings.action')) {
+        $user = auth()->user();
+        if (! $user || (! $user->inGroup('superadmin') && ! $user->can('settings.action'))) {
             return redirect()->to(site_url('/dashboard'))->with('error', lang('Settings.no_save_access'));
         }
 
-        $rawPost          = $this->request->getPost() ?: [];
-        $expectedHash     = trim((string) ($rawPost['expected_snapshot_hash'] ?? ''));
-        $currentSettings  = SettingsStateLibrary::getSiteSettings();
-        $currentHash      = SettingsStateLibrary::computeSettingsHash($currentSettings);
+        $rawPost         = $this->request->getPost() ?: [];
+        $tabUrl          = $this->resolveTabRedirectUrl((string) ($rawPost['active_tab'] ?? ''));
+        $expectedHash    = trim((string) ($rawPost['expected_snapshot_hash'] ?? ''));
+        $currentSettings = SettingsStateLibrary::getSiteSettings();
+        $currentHash     = SettingsStateLibrary::computeSettingsHash($currentSettings);
         if ($expectedHash !== '' && ! hash_equals($currentHash, $expectedHash)) {
-            return redirect()->back()->with('error', lang('Settings.conflict_err'));
+            return redirect()->to($tabUrl)->with('error', lang('Settings.conflict_err'));
         }
 
         $normalized       = SettingsValidation::normalizeInput($rawPost);
@@ -132,7 +134,7 @@ final class SettingsController extends BaseController
         if (! $this->validateData($normalized, SettingsValidation::rules($allowedLanding, $allowedLanguages))) {
             $errors = $this->validator->getErrors();
 
-            return redirect()->back()
+            return redirect()->to($tabUrl)
                 ->withInput()
                 ->with('errors', $errors)
                 ->with('error', implode(' ', $errors));
@@ -140,11 +142,7 @@ final class SettingsController extends BaseController
 
         SettingsStateLibrary::persistSettings($normalized);
 
-        $activeTab  = trim((string) $this->request->getPost('active_tab'));
-        $validTabs  = ['general', 'appearance', 'security', 'telegram', 'health', 'hosts', 'audit'];
-        $redirectTo = site_url('/settings') . (in_array($activeTab, $validTabs, true) ? ('?tab=' . $activeTab) : '');
-
-        return redirect()->to($redirectTo)->with('message', lang('Settings.saved_success'));
+        return redirect()->to($tabUrl)->with('message', lang('Settings.saved_success'));
     }
 
     /**
@@ -155,7 +153,7 @@ final class SettingsController extends BaseController
     public function apiGet(): ResponseInterface
     {
         $user = auth()->user();
-        if (! $user?->can('settings.access')) {
+        if (! $user || (! $user->inGroup('superadmin') && ! $user->can('settings.access'))) {
             return $this->forbiddenJson(lang('Settings.unauthorized'));
         }
 
@@ -172,7 +170,8 @@ final class SettingsController extends BaseController
      */
     public function clearCache(): ResponseInterface
     {
-        if (! auth()->user()?->can('settings.action')) {
+        $user = auth()->user();
+        if (! $user || (! $user->inGroup('superadmin') && ! $user->can('settings.action'))) {
             if ($this->wantsJsonResponse()) {
                 return $this->forbiddenJson(lang('Settings.no_save_access'));
             }
@@ -185,19 +184,13 @@ final class SettingsController extends BaseController
 
         if ($this->wantsJsonResponse()) {
             $healthService = $this->healthService ?? new SettingsHealthService();
-            $hash          = csrf_hash();
 
-            return $this->response
-                ->noCache()
-                ->setHeader('X-CSRF-TOKEN', $hash)
-                ->setJSON([
-                    'success'      => true,
-                    'message'      => lang('Settings.cache_cleared_msg'),
-                    'healthData'   => $healthService->getSystemHealthData(),
-                    'auditHistory' => SettingsStateLibrary::getActivityHistory(15),
-                    'csrfToken'    => $hash,
-                    'csrfHash'     => $hash,
-                ]);
+            return $this->jsonResponse([
+                'success'      => true,
+                'message'      => lang('Settings.cache_cleared_msg'),
+                'healthData'   => $healthService->getSystemHealthData(),
+                'auditHistory' => SettingsStateLibrary::getActivityHistory(15),
+            ]);
         }
 
         return redirect()->to(site_url('/settings?tab=health'))->with('message', lang('Settings.cache_cleared_msg'));
@@ -210,7 +203,8 @@ final class SettingsController extends BaseController
      */
     public function setLandingTheme(): ResponseInterface
     {
-        if (! auth()->user()?->can('settings.action')) {
+        $user = auth()->user();
+        if (! $user || (! $user->inGroup('superadmin') && ! $user->can('settings.action'))) {
             return $this->forbiddenJson(lang('Settings.unauthorized'));
         }
 
@@ -220,19 +214,11 @@ final class SettingsController extends BaseController
         $allowed    = array_keys($options);
 
         if (! $this->validateData($normalized, SettingsValidation::landingThemeRules($allowed))) {
-            $hash = csrf_hash();
-
-            return $this->response
-                ->noCache()
-                ->setStatusCode(422)
-                ->setHeader('X-CSRF-TOKEN', $hash)
-                ->setJSON([
-                    'success'   => false,
-                    'message'   => lang('Settings.invalid_landing'),
-                    'errors'    => $this->validator->getErrors(),
-                    'csrfToken' => $hash,
-                    'csrfHash'  => $hash,
-                ]);
+            return $this->jsonResponse([
+                'success' => false,
+                'message' => lang('Settings.invalid_landing'),
+                'errors'  => $this->validator->getErrors(),
+            ], 422);
         }
 
         $theme    = (string) ($normalized['theme'] ?? '');
@@ -250,20 +236,14 @@ final class SettingsController extends BaseController
         }
 
         $freshSettings = SettingsStateLibrary::getSiteSettings();
-        $hash          = csrf_hash();
 
-        return $this->response
-            ->noCache()
-            ->setHeader('X-CSRF-TOKEN', $hash)
-            ->setJSON([
-                'success'      => true,
-                'theme'        => $theme,
-                'message'      => lang('Settings.landing_updated') . ($options[$theme]['shortTitle'] ?? $theme),
-                'settingsHash' => SettingsStateLibrary::computeSettingsHash($freshSettings),
-                'auditHistory' => SettingsStateLibrary::getActivityHistory(15),
-                'csrfToken'    => $hash,
-                'csrfHash'     => $hash,
-            ]);
+        return $this->jsonResponse([
+            'success'      => true,
+            'theme'        => $theme,
+            'message'      => lang('Settings.landing_updated') . ($options[$theme]['shortTitle'] ?? $theme),
+            'settingsHash' => SettingsStateLibrary::computeSettingsHash($freshSettings),
+            'auditHistory' => SettingsStateLibrary::getActivityHistory(15),
+        ]);
     }
 
     /**
@@ -273,7 +253,8 @@ final class SettingsController extends BaseController
      */
     public function apiSave(): ResponseInterface
     {
-        if (! auth()->user()?->can('settings.action')) {
+        $user = auth()->user();
+        if (! $user || (! $user->inGroup('superadmin') && ! $user->can('settings.action'))) {
             return $this->forbiddenJson(lang('Settings.no_save_access'));
         }
 
@@ -283,21 +264,13 @@ final class SettingsController extends BaseController
         $currentHash     = SettingsStateLibrary::computeSettingsHash($currentSettings);
 
         if ($expectedHash !== '' && ! hash_equals($currentHash, $expectedHash)) {
-            $hash = csrf_hash();
-
-            return $this->response
-                ->noCache()
-                ->setStatusCode(409)
-                ->setHeader('X-CSRF-TOKEN', $hash)
-                ->setJSON([
-                    'success'      => false,
-                    'error_code'   => 'CONFLICT',
-                    'message'      => lang('Settings.conflict_err'),
-                    'settings'     => $currentSettings,
-                    'settingsHash' => $currentHash,
-                    'csrfToken'    => $hash,
-                    'csrfHash'     => $hash,
-                ]);
+            return $this->jsonResponse([
+                'success'      => false,
+                'error_code'   => 'CONFLICT',
+                'message'      => lang('Settings.conflict_err'),
+                'settings'     => $currentSettings,
+                'settingsHash' => $currentHash,
+            ], 409);
         }
 
         $normalized       = SettingsValidation::normalizeInput($rawPayload);
@@ -306,19 +279,12 @@ final class SettingsController extends BaseController
 
         if (! $this->validateData($normalized, SettingsValidation::rules($allowedLanding, $allowedLanguages))) {
             $errors = $this->validator->getErrors();
-            $hash   = csrf_hash();
 
-            return $this->response
-                ->noCache()
-                ->setStatusCode(422)
-                ->setHeader('X-CSRF-TOKEN', $hash)
-                ->setJSON([
-                    'success'   => false,
-                    'message'   => implode(' ', $errors),
-                    'errors'    => $errors,
-                    'csrfToken' => $hash,
-                    'csrfHash'  => $hash,
-                ]);
+            return $this->jsonResponse([
+                'success' => false,
+                'message' => implode(' ', $errors),
+                'errors'  => $errors,
+            ], 422);
         }
 
         $oldEngine = session()->get('frontend_engine') ?? (setting('Site.defaultEngine') ?? 'html');
@@ -328,22 +294,16 @@ final class SettingsController extends BaseController
         $newSettings = $savedPair['new'];
         $newEngine   = session()->get('frontend_engine') ?? $newSettings['defaultEngine'];
         $newLang     = session()->get('lang') ?? session()->get('language') ?? $newSettings['defaultLanguage'];
-        $hash        = csrf_hash();
 
-        return $this->response
-            ->noCache()
-            ->setHeader('X-CSRF-TOKEN', $hash)
-            ->setJSON([
-                'success'            => true,
-                'message'            => lang('Settings.updated_success'),
-                'settings'           => $newSettings,
-                'settingsHash'       => SettingsStateLibrary::computeSettingsHash($newSettings),
-                'availableLanguages' => SettingsStateLibrary::getAvailableLanguages(),
-                'auditHistory'       => SettingsStateLibrary::getActivityHistory(15),
-                'requireReload'      => ($oldEngine !== $newEngine || $oldLang !== $newLang),
-                'csrfToken'          => $hash,
-                'csrfHash'           => $hash,
-            ]);
+        return $this->jsonResponse([
+            'success'            => true,
+            'message'            => lang('Settings.updated_success'),
+            'settings'           => $newSettings,
+            'settingsHash'       => SettingsStateLibrary::computeSettingsHash($newSettings),
+            'availableLanguages' => SettingsStateLibrary::getAvailableLanguages(),
+            'auditHistory'       => SettingsStateLibrary::getActivityHistory(15),
+            'requireReload'      => ($oldEngine !== $newEngine || $oldLang !== $newLang),
+        ]);
     }
 
     /**
@@ -354,47 +314,32 @@ final class SettingsController extends BaseController
     public function saveHostProfiles(): ResponseInterface
     {
         $user = auth()->user();
-        if ($user === null || ! $user->inGroup('superadmin') || ! $user->can('settings.action')) {
+        if (! $user || ! $user->inGroup('superadmin')) {
             return $this->forbiddenJson(lang('Settings.hosts_superadmin_only_err'));
         }
 
         $rawPayload = $this->readRequestPayload();
         $inlinePwd  = (string) ($rawPayload['sudo_password'] ?? '');
         if (! SudoModeLibrary::ensureConfirmedOrVerify($inlinePwd)) {
-            $hash = csrf_hash();
-
-            return $this->response
-                ->noCache()
-                ->setStatusCode(428)
-                ->setHeader('X-CSRF-TOKEN', $hash)
-                ->setJSON([
-                    'success'      => false,
-                    'sudoRequired' => true,
-                    'message'      => lang('Settings.sec_policy.sudo_required'),
-                    'csrfToken'    => $hash,
-                    'csrfHash'     => $hash,
-                ]);
+            return $this->jsonResponse([
+                'success'      => false,
+                'error_code'   => 'SUDO_REQUIRED',
+                'sudoRequired' => true,
+                'message'      => lang('Settings.sec_policy.sudo_required'),
+            ], 428);
         }
 
         $oldProfiles  = HostProfileLibrary::getProfiles();
         $expectedHash = trim((string) ($rawPayload['expected_host_hash'] ?? ''));
         $currentHash  = SettingsStateLibrary::computeHostProfilesHash($oldProfiles);
         if ($expectedHash !== '' && ! hash_equals($currentHash, $expectedHash)) {
-            $hash = csrf_hash();
-
-            return $this->response
-                ->noCache()
-                ->setStatusCode(409)
-                ->setHeader('X-CSRF-TOKEN', $hash)
-                ->setJSON([
-                    'success'          => false,
-                    'error_code'       => 'CONFLICT',
-                    'message'          => lang('Settings.hosts_conflict_err'),
-                    'hostProfiles'     => $oldProfiles,
-                    'hostProfilesHash' => $currentHash,
-                    'csrfToken'        => $hash,
-                    'csrfHash'         => $hash,
-                ]);
+            return $this->jsonResponse([
+                'success'          => false,
+                'error_code'       => 'CONFLICT',
+                'message'          => lang('Settings.hosts_conflict_err'),
+                'hostProfiles'     => $oldProfiles,
+                'hostProfilesHash' => $currentHash,
+            ], 409);
         }
 
         $rawProfiles = is_array($rawPayload['profiles'] ?? null) ? $rawPayload['profiles'] : [];
@@ -402,18 +347,10 @@ final class SettingsController extends BaseController
         $result      = HostProfileLibrary::sanitizeAndValidateProfiles($rawProfiles, $currentHost);
 
         if (! $result['ok']) {
-            $hash = csrf_hash();
-
-            return $this->response
-                ->noCache()
-                ->setStatusCode(422)
-                ->setHeader('X-CSRF-TOKEN', $hash)
-                ->setJSON([
-                    'success'   => false,
-                    'message'   => $result['error'],
-                    'csrfToken' => $hash,
-                    'csrfHash'  => $hash,
-                ]);
+            return $this->jsonResponse([
+                'success' => false,
+                'message' => $result['error'],
+            ], 422);
         }
 
         HostProfileLibrary::saveProfiles($result['profiles']);
@@ -426,21 +363,15 @@ final class SettingsController extends BaseController
 
         $savedProfiles = HostProfileLibrary::getProfiles();
         SettingsStateLibrary::logHostProfilesDiff($oldProfiles, $savedProfiles);
-        $hash = csrf_hash();
 
-        return $this->response
-            ->noCache()
-            ->setHeader('X-CSRF-TOKEN', $hash)
-            ->setJSON([
-                'success'          => true,
-                'message'          => lang('Settings.hosts_saved_msg'),
-                'hostProfiles'     => $savedProfiles,
-                'hostProfilesHash' => SettingsStateLibrary::computeHostProfilesHash($savedProfiles),
-                'currentHost'      => $currentHost,
-                'auditHistory'     => SettingsStateLibrary::getActivityHistory(15),
-                'csrfToken'        => $hash,
-                'csrfHash'         => $hash,
-            ]);
+        return $this->jsonResponse([
+            'success'          => true,
+            'message'          => lang('Settings.hosts_saved_msg'),
+            'hostProfiles'     => $savedProfiles,
+            'hostProfilesHash' => SettingsStateLibrary::computeHostProfilesHash($savedProfiles),
+            'currentHost'      => $currentHost,
+            'auditHistory'     => SettingsStateLibrary::getActivityHistory(15),
+        ]);
     }
 
     /**
@@ -451,63 +382,56 @@ final class SettingsController extends BaseController
     public function saveSecurityPolicy(): ResponseInterface
     {
         $user = auth()->user();
-        if (! $user || ! $user->can('settings.action') || ! $user->inGroup('superadmin')) {
+        if (! $user || ! $user->inGroup('superadmin')) {
             return $this->forbiddenJson(lang('Settings.sec_policy.superadmin_only'));
         }
 
         $raw       = $this->readRequestPayload();
         $inlinePwd = (string) ($raw['sudo_password'] ?? '');
         if (! SudoModeLibrary::ensureConfirmedOrVerify($inlinePwd)) {
-            $hash = csrf_hash();
-
-            return $this->response
-                ->noCache()
-                ->setStatusCode(428)
-                ->setHeader('X-CSRF-TOKEN', $hash)
-                ->setJSON([
-                    'success'      => false,
-                    'sudoRequired' => true,
-                    'message'      => lang('Settings.sec_policy.sudo_required'),
-                    'csrfToken'    => $hash,
-                    'csrfHash'     => $hash,
-                ]);
+            return $this->jsonResponse([
+                'success'      => false,
+                'error_code'   => 'SUDO_REQUIRED',
+                'sudoRequired' => true,
+                'message'      => lang('Settings.sec_policy.sudo_required'),
+            ], 428);
         }
 
-        unset($raw['sudo_password']);
+        $oldPolicy         = SecurityPolicyLibrary::getPolicy();
+        $expectedPolicy    = trim((string) ($raw['expected_policy_hash'] ?? ''));
+        $currentPolicyHash = SettingsStateLibrary::computeSecurityPolicyHash($oldPolicy);
+        if ($expectedPolicy !== '' && ! hash_equals($currentPolicyHash, $expectedPolicy)) {
+            return $this->jsonResponse([
+                'success'            => false,
+                'error_code'         => 'CONFLICT',
+                'message'            => lang('Settings.conflict_err'),
+                'securityPolicy'     => $oldPolicy,
+                'securityPolicyHash' => $currentPolicyHash,
+            ], 409);
+        }
+
+        unset($raw['sudo_password'], $raw['expected_policy_hash']);
         $normalized = SettingsValidation::normalizeInput($raw);
         if (! $this->validateData($normalized, SettingsValidation::securityPolicyRules())) {
             $errors = $this->validator->getErrors();
-            $hash   = csrf_hash();
 
-            return $this->response
-                ->noCache()
-                ->setStatusCode(422)
-                ->setHeader('X-CSRF-TOKEN', $hash)
-                ->setJSON([
-                    'success'   => false,
-                    'message'   => implode(' ', $errors),
-                    'errors'    => $errors,
-                    'csrfToken' => $hash,
-                    'csrfHash'  => $hash,
-                ]);
+            return $this->jsonResponse([
+                'success' => false,
+                'message' => implode(' ', $errors),
+                'errors'  => $errors,
+            ], 422);
         }
 
-        $oldPolicy = SecurityPolicyLibrary::getPolicy();
-        $saved     = SecurityPolicyLibrary::savePolicy($normalized);
+        $saved = SecurityPolicyLibrary::savePolicy($normalized);
         SettingsStateLibrary::logSettingsDiff($oldPolicy, $saved);
-        $hash = csrf_hash();
 
-        return $this->response
-            ->noCache()
-            ->setHeader('X-CSRF-TOKEN', $hash)
-            ->setJSON([
-                'success'        => true,
-                'message'        => lang('Settings.sec_policy.saved_msg'),
-                'securityPolicy' => $saved,
-                'auditHistory'   => SettingsStateLibrary::getActivityHistory(15),
-                'csrfToken'      => $hash,
-                'csrfHash'       => $hash,
-            ]);
+        return $this->jsonResponse([
+            'success'            => true,
+            'message'            => lang('Settings.sec_policy.saved_msg'),
+            'securityPolicy'     => $saved,
+            'securityPolicyHash' => SettingsStateLibrary::computeSecurityPolicyHash($saved),
+            'auditHistory'       => SettingsStateLibrary::getActivityHistory(15),
+        ]);
     }
 
     /**
@@ -520,13 +444,14 @@ final class SettingsController extends BaseController
     private function buildViewPayload(?object $user): array
     {
         $isSuperadmin   = $user !== null && method_exists($user, 'inGroup') && $user->inGroup('superadmin');
-        $canAction      = $isSuperadmin || ($user !== null && method_exists($user, 'can') && $user->can('settings.action'));
+        $canAction      = $user !== null && ($isSuperadmin || (method_exists($user, 'can') && $user->can('settings.action')));
         $canViewDetails = $canAction || ($user !== null && method_exists($user, 'can') && $user->can('settings.view'));
 
-        $settings     = SettingsStateLibrary::getSiteSettings();
-        $hostProfiles = $canViewDetails ? HostProfileLibrary::getProfiles() : [];
-        $healthSvc    = $this->healthService ?? new SettingsHealthService();
-        $tgConfig     = $canViewDetails ? TelegramAlertLibrary::getConfig() : [];
+        $settings       = SettingsStateLibrary::getSiteSettings();
+        $securityPolicy = $canViewDetails ? SecurityPolicyLibrary::getPolicy() : [];
+        $hostProfiles   = $canViewDetails ? HostProfileLibrary::getProfiles() : [];
+        $healthSvc      = $this->healthService ?? new SettingsHealthService();
+        $tgConfig       = $canViewDetails ? TelegramAlertLibrary::getConfig() : [];
         if ($tgConfig !== [] && ! $canAction && ! empty($tgConfig['chatId'])) {
             $tgConfig['chatId'] = TelegramAlertLibrary::maskIdentifier((string) $tgConfig['chatId']);
         }
@@ -536,7 +461,8 @@ final class SettingsController extends BaseController
             'settingsHash'        => SettingsStateLibrary::computeSettingsHash($settings),
             'landingOptions'      => array_values(ModuleManager::getLandingOptions()),
             'availableLanguages'  => SettingsStateLibrary::getAvailableLanguages(),
-            'securityPolicy'      => $canViewDetails ? SecurityPolicyLibrary::getPolicy() : [],
+            'securityPolicy'      => $securityPolicy,
+            'securityPolicyHash'  => $canViewDetails ? SettingsStateLibrary::computeSecurityPolicyHash($securityPolicy) : '',
             'coreSecuritySummary' => $canViewDetails ? SecurityPolicyLibrary::getCoreLockedSummary() : [],
             'tgConfig'            => $tgConfig,
             'tgEventGroups'       => $canViewDetails ? TelegramAlertLibrary::getExtraEventGroups() : [],
@@ -552,6 +478,21 @@ final class SettingsController extends BaseController
             'currentHost'         => $canViewDetails ? HostProfileLibrary::getCurrentHost() : '',
             'optionalModules'     => $canViewDetails ? HostProfileLibrary::getOptionalModuleOptions() : [],
         ];
+    }
+
+    /**
+     * Builds a validated settings redirect URL preserving an allowed `?tab=` query parameter.
+     *
+     * @param string|null $rawTab Submitted `active_tab` form value
+     *
+     * @return string Safe internal settings URL
+     */
+    private function resolveTabRedirectUrl(?string $rawTab): string
+    {
+        $tab       = trim((string) $rawTab);
+        $validTabs = ['general', 'appearance', 'security', 'telegram', 'health', 'hosts', 'audit'];
+
+        return site_url('/settings') . (in_array($tab, $validTabs, true) ? ('?tab=' . $tab) : '');
     }
 
     /**
@@ -593,18 +534,31 @@ final class SettingsController extends BaseController
      */
     private function forbiddenJson(string $message): ResponseInterface
     {
-        $hash = csrf_hash();
+        return $this->jsonResponse([
+            'success'    => false,
+            'error_code' => 'FORBIDDEN',
+            'message'    => $message,
+        ], 403);
+    }
+
+    /**
+     * Emits a no-cache JSON response with synchronized CSRF token header and payload fields.
+     *
+     * @param array<string, mixed> $payload    JSON body fields
+     * @param int                  $statusCode HTTP status code
+     *
+     * @return ResponseInterface
+     */
+    private function jsonResponse(array $payload, int $statusCode = 200): ResponseInterface
+    {
+        $hash                 = csrf_hash();
+        $payload['csrfToken'] = $hash;
+        $payload['csrfHash']  = $hash;
 
         return $this->response
             ->noCache()
-            ->setStatusCode(403)
-            ->setHeader('X-CSRF-TOKEN', $hash)
-            ->setJSON([
-                'success'    => false,
-                'error_code' => 'FORBIDDEN',
-                'message'    => $message,
-                'csrfToken'  => $hash,
-                'csrfHash'   => $hash,
-            ]);
+            ->setStatusCode($statusCode)
+            ->setHeader(csrf_header(), $hash)
+            ->setJSON($payload);
     }
 }

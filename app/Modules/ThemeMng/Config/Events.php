@@ -7,6 +7,7 @@ namespace Modules\ThemeMng\Config;
 use CodeIgniter\Events\Events;
 use CodeIgniter\HTTP\IncomingRequest;
 use Modules\ThemeMng\Libraries\LayoutViewData;
+use Modules\ThemeMng\Libraries\PublicLayoutContextLibrary;
 
 /**
  * ThemeMng Module Official CodeIgniter 4 Event Listeners (`app/Modules/ThemeMng/Config/Events.php`).
@@ -19,6 +20,7 @@ use Modules\ThemeMng\Libraries\LayoutViewData;
  * permanently altering session state if an error/404 occurs, and restores it cleanly.
  */
 Events::on('post_system', [LayoutViewData::class, 'restoreHybridFallback']);
+Events::on('system.cache_cleared', [PublicLayoutContextLibrary::class, 'clearCache']);
 
 Events::on('post_controller_constructor', static function (): void {
     $request = service('request');
@@ -30,7 +32,7 @@ Events::on('post_controller_constructor', static function (): void {
         return;
     }
 
-    if ((string) (session()->get('frontend_engine') ?? '') !== 'vue') {
+    if (LayoutViewData::resolveActiveEngine() !== 'vue') {
         return;
     }
 

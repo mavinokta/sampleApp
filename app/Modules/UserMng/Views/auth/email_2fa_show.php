@@ -60,7 +60,7 @@
             </div>
         <?php endif ?>
 
-        <form action="<?= esc((string) url_to('auth-action-handle'), 'attr') ?>" method="post" class="space-y-4">
+        <form action="<?= esc((string) url_to('auth-action-handle'), 'attr') ?>" method="post" x-data="{ submitting: false }" @submit="if (submitting) { $event.preventDefault(); return; } submitting = true" class="space-y-4">
             <?= csrf_field() ?>
 
             <div>
@@ -86,8 +86,8 @@
                 </div>
             </div>
 
-            <button type="submit" class="btn w-full mt-2 py-3 px-4 font-semibold text-sm">
-                <i class="pi pi-send text-sm"></i>
+            <button type="submit" :disabled="submitting" class="btn w-full mt-2 py-3 px-4 font-semibold text-sm">
+                <i :class="submitting ? 'pi pi-spin pi-spinner' : 'pi pi-send'" class="text-sm"></i>
                 <span><?= esc(lang('Auth.send')) ?></span>
             </button>
         </form>

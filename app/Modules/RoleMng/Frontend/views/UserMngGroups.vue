@@ -7,6 +7,7 @@
  */
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
+import RoleMngMatrixEditorPanel from './RoleMngMatrixEditorPanel.vue'
 import RoleMngMembersAndDirectPanel from './RoleMngMembersAndDirectPanel.vue'
 import { useI18n } from '@/composables/useI18n'
 import { useToast } from '@/composables/useToast'
@@ -14,59 +15,43 @@ import rolemngHttp, { isRoleMngCancel } from '../utils/rolemngHttp'
 import { ROLEMNG_API } from '../utils/rolemngApi'
 import {
   normalizeRoleMngTab,
-  getGroupIcon,
-  getCategoryIcon,
-  formatCategoryName,
   arePermissionSetsEqual,
   filterRoleGroups,
   filterPermissionGroupsMap,
-  countSelectedInCategory,
-  areAllInCategorySelected,
   toggleCategorySelection,
-  collectAllPermissionNames
+  collectAllPermissionNames,
+  clearEditablePermissionNames,
+  createRoleMngMemoryCache,
+  hydrateRoleMngCacheFromSsr,
+  syncRoleMngMemoryCache
 } from '../utils/rolemngHelpers'
 
-const rolemngMemoryCache = {
-  hydrated: false,
-  groups: [],
-  permissionGroups: {},
-  groupMatrix: {},
-  categoryMeta: {},
-  directPermissions: { users: [], summary: { user_count: 0, assignment_count: 0, redundant_count: 0 } },
-  uniqueAssignedUsers: 0,
-  canManageRoles: false,
-  canViewDetails: false,
-  isSuperAdmin: false,
-  auditHistory: []
-}
+const rolemngMemoryCache = createRoleMngMemoryCache()
 
 let activeRevalidateController = null
+let activeMembersController = null
+let membersRequestSeq = 0
 
 const { t } = useI18n()
 const { addToast: pushToast } = useToast()
 const ssrData = (typeof window !== 'undefined' && window.vueData) ? window.vueData : null
+const ssrFlash = (typeof window !== 'undefined' && window.vueFlash) ? window.vueFlash : null
 
-if (typeof window !== 'undefined' && window.vueData) {
-  window.vueData = null
+if (typeof window !== 'undefined') {
+  if (window.vueData) {
+    window.vueData = null
+  }
+  if (window.vueFlash) {
+    window.vueFlash = null
+  }
 }
 
-if (!rolemngMemoryCache.hydrated && ssrData && Array.isArray(ssrData.groups)) {
-  rolemngMemoryCache.hydrated = true
-  rolemngMemoryCache.groups = ssrData.groups || []
-  rolemngMemoryCache.permissionGroups = ssrData.permissionGroups || {}
-  rolemngMemoryCache.groupMatrix = ssrData.groupMatrix || {}
-  rolemngMemoryCache.categoryMeta = ssrData.categoryMeta || {}
-  rolemngMemoryCache.directPermissions = ssrData.directPermissions || { users: [], summary: { user_count: 0, assignment_count: 0, redundant_count: 0 } }
-  rolemngMemoryCache.uniqueAssignedUsers = Number(ssrData.uniqueAssignedUsers || 0)
-  rolemngMemoryCache.canManageRoles = Boolean(ssrData.canManageRoles)
-  rolemngMemoryCache.canViewDetails = Boolean(ssrData.canViewDetails)
-  rolemngMemoryCache.isSuperAdmin = Boolean(ssrData.isSuperAdmin)
-  rolemngMemoryCache.auditHistory = Array.isArray(ssrData.auditHistory) ? ssrData.auditHistory : []
-}
+hydrateRoleMngCacheFromSsr(rolemngMemoryCache, ssrData)
 
 const groups = ref([...rolemngMemoryCache.groups])
 const permissionGroups = ref({ ...rolemngMemoryCache.permissionGroups })
 const groupMatrix = ref({ ...rolemngMemoryCache.groupMatrix })
+const groupMatrixHashes = ref({ ...rolemngMemoryCache.groupMatrixHashes })
 const categoryMeta = ref({ ...rolemngMemoryCache.categoryMeta })
 const directPermissions = ref({ ...rolemngMemoryCache.directPermissions })
 const uniqueAssignedUsers = ref(rolemngMemoryCache.uniqueAssignedUsers)
@@ -92,50 +77,43 @@ const selectedCategory = ref(Object.keys(permissionGroups.value)[0] || 'usermng'
 const membersModal = reactive({ open: false, loading: false, group: null, members: [], search: '' })
 const confirmModal = reactive({ open: false, busy: false, action: '', title: '', desc: '', detail: '', confirmLabel: '', payload: null })
 
-const canEditSelectedGroup = computed(() => {
-  return Boolean(
-    canManageRoles.value &&
-    selectedGroup.value &&
-    selectedGroup.value.can_edit !== false &&
-    (selectedGroup.value.name !== 'superadmin' || isSuperAdmin.value)
-  )
-})
+const canEditSelectedGroup = computed(() => Boolean(
+  canManageRoles.value &&
+  selectedGroup.value &&
+  selectedGroup.value.can_edit !== false &&
+  (selectedGroup.value.name !== 'superadmin' || isSuperAdmin.value)
+))
 
-const lockedPermissions = computed(() => {
-  return Array.isArray(selectedGroup.value?.locked_permissions) ? selectedGroup.value.locked_permissions : []
-})
+const lockedPermissions = computed(() => (
+  Array.isArray(selectedGroup.value?.locked_permissions) ? selectedGroup.value.locked_permissions : []
+))
 
-const isMatrixDirty = computed(() => {
-  if (!selectedGroup.value || !selectedGroup.value.name) {
-    return false
-  }
-  return !arePermissionSetsEqual(selectedPermissions.value, groupMatrix.value[selectedGroup.value.name] || [])
-})
+const isMatrixDirty = computed(() => (
+  Boolean(selectedGroup.value?.name) &&
+  !arePermissionSetsEqual(selectedPermissions.value, groupMatrix.value[selectedGroup.value.name] || [])
+))
 
 const filteredGroups = computed(() => filterRoleGroups(groups.value, groupSearchQuery.value))
 const filteredPermissionGroups = computed(() => filterPermissionGroupsMap(permissionGroups.value, permissionSearchQuery.value))
 
-const displayedPermissions = computed(() => {
-  if (permissionSearchQuery.value.trim()) {
-    return Object.values(filteredPermissionGroups.value).flat()
-  }
-  return permissionGroups.value[selectedCategory.value] || []
-})
+const displayedPermissions = computed(() => (
+  permissionSearchQuery.value.trim()
+    ? Object.values(filteredPermissionGroups.value).flat()
+    : (permissionGroups.value[selectedCategory.value] || [])
+))
 
-const totalPermissionsCount = computed(() => {
-  return Object.values(permissionGroups.value).reduce((sum, perms) => sum + (Array.isArray(perms) ? perms.length : 0), 0)
-})
+const totalPermissionsCount = computed(() => (
+  Object.values(permissionGroups.value).reduce((sum, perms) => sum + (Array.isArray(perms) ? perms.length : 0), 0)
+))
 
-const totalRoleAssignments = computed(() => {
-  return groups.value.reduce((acc, g) => acc + (parseInt(g.user_count, 10) || 0), 0)
-})
-
-/** Checks whether a permission key is mandatory-locked on the active group. @param {string} permName @returns {boolean} */
-const isPermissionLocked = (permName) => lockedPermissions.value.includes(permName)
+const totalRoleAssignments = computed(() => (
+  groups.value.reduce((acc, g) => acc + (parseInt(g.user_count, 10) || 0), 0)
+))
 
 /**
  * Pushes a standardized notification toast via the global core `useToast` store.
- * @param {{ type?: 'info'|'success'|'error', title?: string, message?: string }} options Toast options
+ *
+ * @param {{ type?: 'info'|'success'|'warning'|'error', title?: string, message?: string }} options Toast options
  * @returns {void}
  */
 const addToast = ({ type = 'info', title = t('RoleMng.toast_info_title'), message = '' }) => {
@@ -144,6 +122,7 @@ const addToast = ({ type = 'info', title = t('RoleMng.toast_info_title'), messag
 
 /**
  * Switches the active primary tab and updates the `?tab=` URL query string.
+ *
  * @param {'matrix'|'direct'|'audit'} tab Target tab key
  * @returns {void}
  */
@@ -156,14 +135,23 @@ const setActiveTab = (tab) => {
   }
 }
 
-/** Syncs URL `?tab=` changes on Back/Forward navigation. @returns {void} */
+/**
+ * Syncs URL `?tab=` changes on browser Back/Forward navigation.
+ *
+ * @returns {void}
+ */
 const handlePopState = () => {
   if (typeof window !== 'undefined') {
     activeTab.value = normalizeRoleMngTab((new URLSearchParams(window.location.search)).get('tab'))
   }
 }
 
-/** Prompts browser confirmation when leaving with unsaved matrix edits. @param {BeforeUnloadEvent} event @returns {void} */
+/**
+ * Prompts browser confirmation when leaving with unsaved matrix edits.
+ *
+ * @param {BeforeUnloadEvent} event Browser unload event
+ * @returns {void}
+ */
 const handleBeforeUnload = (event) => {
   if (isMatrixDirty.value && canEditSelectedGroup.value) {
     event.preventDefault()
@@ -171,22 +159,33 @@ const handleBeforeUnload = (event) => {
   }
 }
 
-/** Persists reactive state into the per-session in-memory SPA cache. @returns {void} */
+/**
+ * Persists reactive state into the per-session in-memory SPA cache.
+ *
+ * @returns {void}
+ */
 const syncCache = () => {
-  rolemngMemoryCache.hydrated = true
-  rolemngMemoryCache.groups = [...groups.value]
-  rolemngMemoryCache.permissionGroups = { ...permissionGroups.value }
-  rolemngMemoryCache.groupMatrix = { ...groupMatrix.value }
-  rolemngMemoryCache.categoryMeta = { ...categoryMeta.value }
-  rolemngMemoryCache.directPermissions = { ...directPermissions.value }
-  rolemngMemoryCache.uniqueAssignedUsers = uniqueAssignedUsers.value
-  rolemngMemoryCache.canManageRoles = canManageRoles.value
-  rolemngMemoryCache.canViewDetails = canViewDetails.value
-  rolemngMemoryCache.isSuperAdmin = isSuperAdmin.value
-  rolemngMemoryCache.auditHistory = [...auditHistory.value]
+  syncRoleMngMemoryCache(rolemngMemoryCache, {
+    groups: groups.value,
+    permissionGroups: permissionGroups.value,
+    groupMatrix: groupMatrix.value,
+    groupMatrixHashes: groupMatrixHashes.value,
+    categoryMeta: categoryMeta.value,
+    directPermissions: directPermissions.value,
+    uniqueAssignedUsers: uniqueAssignedUsers.value,
+    canManageRoles: canManageRoles.value,
+    canViewDetails: canViewDetails.value,
+    isSuperAdmin: isSuperAdmin.value,
+    auditHistory: auditHistory.value
+  })
 }
 
-/** Applies common server response fields and refreshes the SPA cache. @param {Record<string, any>} data @returns {void} */
+/**
+ * Applies common server response fields and refreshes the SPA cache.
+ *
+ * @param {Record<string, any>} data Parsed API response object
+ * @returns {void}
+ */
 const applyMutationResponseData = (data) => {
   if (Array.isArray(data.groups)) {
     groups.value = data.groups
@@ -196,6 +195,12 @@ const applyMutationResponseData = (data) => {
         selectedGroup.value = { ...updatedSel }
       }
     }
+  }
+  if (data.groupMatrix && typeof data.groupMatrix === 'object') {
+    groupMatrix.value = data.groupMatrix
+  }
+  if (data.groupMatrixHashes && typeof data.groupMatrixHashes === 'object') {
+    groupMatrixHashes.value = data.groupMatrixHashes
   }
   if (typeof data.uniqueAssignedUsers === 'number') {
     uniqueAssignedUsers.value = data.uniqueAssignedUsers
@@ -212,7 +217,12 @@ const applyMutationResponseData = (data) => {
   syncCache()
 }
 
-/** Opens the confirmation modal with unified defaults. @param {Record<string, any>} cfg @returns {void} */
+/**
+ * Opens the confirmation modal with unified defaults.
+ *
+ * @param {Record<string, any>} cfg Modal configuration payload
+ * @returns {void}
+ */
 const openConfirmModal = (cfg) => {
   confirmModal.open = true
   confirmModal.busy = false
@@ -224,14 +234,24 @@ const openConfirmModal = (cfg) => {
   confirmModal.payload = cfg.payload || null
 }
 
-/** Toggles all editable permissions in a category. @param {Array<Record<string, any>>} perms @returns {void} */
+/**
+ * Toggles all editable in-scope permissions in a category.
+ *
+ * @param {Array<Record<string, any>>} perms Category permission descriptors
+ * @returns {void}
+ */
 const toggleCategoryPermissions = (perms) => {
   if (canEditSelectedGroup.value) {
-    selectedPermissions.value = toggleCategorySelection(perms, selectedPermissions.value, lockedPermissions.value)
+    selectedPermissions.value = toggleCategorySelection(perms, selectedPermissions.value, lockedPermissions.value, isSuperAdmin.value)
   }
 }
 
-/** Applies group selection and loads saved matrix permissions. @param {Record<string, any>} group @returns {void} */
+/**
+ * Applies group selection and loads saved matrix permissions.
+ *
+ * @param {Record<string, any>} group Selected role group descriptor
+ * @returns {void}
+ */
 const applySelectGroup = (group) => {
   if (!group) {
     return
@@ -240,7 +260,12 @@ const applySelectGroup = (group) => {
   selectedPermissions.value = [...(groupMatrix.value[group.name] || [])]
 }
 
-/** Switches role group, confirming first when unsaved edits exist. @param {Record<string, any>} group @returns {void} */
+/**
+ * Switches role group, confirming first when unsaved edits exist.
+ *
+ * @param {Record<string, any>} group Target role group descriptor
+ * @returns {void}
+ */
 const selectGroup = (group) => {
   if (!group || selectedGroup.value?.name === group.name) {
     return
@@ -259,35 +284,60 @@ const selectGroup = (group) => {
   applySelectGroup(group)
 }
 
-/** Resets unsaved edits back to persisted matrix. @returns {void} */
+/**
+ * Resets unsaved edits back to the persisted matrix.
+ *
+ * @returns {void}
+ */
 const resetSelectedPermissions = () => {
   if (selectedGroup.value) {
     selectedPermissions.value = [...(groupMatrix.value[selectedGroup.value.name] || [])]
   }
 }
 
-/** Selects all permissions across all categories. @returns {void} */
+/**
+ * Selects all in-scope permissions across all categories while preserving saved out-of-scope keys.
+ *
+ * @returns {void}
+ */
 const selectAllPermissions = () => {
   if (canEditSelectedGroup.value) {
-    selectedPermissions.value = collectAllPermissionNames(permissionGroups.value)
+    selectedPermissions.value = collectAllPermissionNames(permissionGroups.value, selectedPermissions.value, isSuperAdmin.value)
   }
 }
 
-/** Clears editable permissions while keeping locked recovery keys. @returns {void} */
+/**
+ * Clears editable in-scope permissions while keeping locked and out-of-scope recovery keys.
+ *
+ * @returns {void}
+ */
 const clearAllPermissions = () => {
   if (canEditSelectedGroup.value) {
-    selectedPermissions.value = [...lockedPermissions.value]
+    selectedPermissions.value = clearEditablePermissionNames(
+      permissionGroups.value,
+      selectedPermissions.value,
+      lockedPermissions.value,
+      isSuperAdmin.value
+    )
   }
 }
 
-/** Closes confirmation modal unless busy. @returns {void} */
+/**
+ * Closes confirmation modal unless a request is in flight.
+ *
+ * @returns {void}
+ */
 const closeConfirmModal = () => {
   if (!confirmModal.busy) {
     confirmModal.open = false
   }
 }
 
-/** Background SWR refresh that preserves dirty edits in progress. @returns {Promise<void>} */
+/**
+ * Background SWR refresh that preserves dirty edits in progress.
+ *
+ * @returns {Promise<void>}
+ */
 const fetchGroupsInBackground = async () => {
   if (activeRevalidateController) {
     activeRevalidateController.abort()
@@ -298,6 +348,7 @@ const fetchGroupsInBackground = async () => {
     if (data && data.success) {
       permissionGroups.value = data.permissionGroups || {}
       groupMatrix.value = data.groupMatrix || {}
+      groupMatrixHashes.value = data.groupMatrixHashes || {}
       categoryMeta.value = data.categoryMeta || {}
       if (typeof data.canManageRoles === 'boolean') {
         canManageRoles.value = data.canManageRoles
@@ -326,7 +377,11 @@ const fetchGroupsInBackground = async () => {
   }
 }
 
-/** Persists the selected permissions matrix via `rolemngHttp.post`. @returns {Promise<void>} */
+/**
+ * Persists the selected permissions matrix via `rolemngHttp.post` with optimistic lock verification.
+ *
+ * @returns {Promise<void>}
+ */
 const saveGroup = async () => {
   if (!canEditSelectedGroup.value || !selectedGroup.value?.name || saving.value) {
     return
@@ -335,6 +390,7 @@ const saveGroup = async () => {
   try {
     const formData = new FormData()
     formData.append('name', selectedGroup.value.name)
+    formData.append('expected_matrix_hash', String(groupMatrixHashes.value?.[selectedGroup.value.name] || ''))
     selectedPermissions.value.forEach((perm) => formData.append('permissions[]', perm))
     const { data } = await rolemngHttp.post(ROLEMNG_API.saveGroup, formData)
     if (data && data.success) {
@@ -347,24 +403,46 @@ const saveGroup = async () => {
       addToast({ type: 'error', title: t('RoleMng.toast_error_title'), message: (data && data.message) || t('RoleMng.group_save_error') })
     }
   } catch (err) {
-    addToast({ type: 'error', title: t('RoleMng.toast_conn_error_title'), message: err?.response?.data?.message || t('RoleMng.connection_error_msg') })
+    const respData = err?.response?.data
+    if ((err?.response?.status === 409 || respData?.conflict) && respData) {
+      applyMutationResponseData(respData)
+      selectedPermissions.value = [...(groupMatrix.value[selectedGroup.value.name] || [])]
+      addToast({ type: 'warning', title: t('RoleMng.toast_info_title'), message: respData.message || t('RoleMng.matrix_conflict_error') })
+      return
+    }
+    addToast({ type: 'error', title: t('RoleMng.toast_conn_error_title'), message: respData?.message || t('RoleMng.connection_error_msg') })
   } finally {
     saving.value = false
   }
 }
 
-/** Opens the Group Members modal and loads members. @param {Record<string, any>} group @returns {Promise<void>} */
+/**
+ * Opens the Group Members modal and loads members with abort + sequence race protection.
+ *
+ * @param {Record<string, any>} group Selected Shield group descriptor
+ * @returns {Promise<void>}
+ */
 const openGroupMembersModal = async (group) => {
   if (!group?.name || !canViewDetails.value) {
     return
   }
+  if (activeMembersController) {
+    activeMembersController.abort()
+  }
+  activeMembersController = new AbortController()
+  const reqSeq = ++membersRequestSeq
   membersModal.open = true
   membersModal.loading = true
   membersModal.group = { ...group }
   membersModal.members = []
   membersModal.search = ''
   try {
-    const { data } = await rolemngHttp.get(`${ROLEMNG_API.groupUsers}/${encodeURIComponent(group.name)}`)
+    const { data } = await rolemngHttp.get(`${ROLEMNG_API.groupUsers}/${encodeURIComponent(group.name)}`, {
+      signal: activeMembersController.signal
+    })
+    if (reqSeq !== membersRequestSeq) {
+      return
+    }
     if (data && data.success) {
       membersModal.members = Array.isArray(data.members) ? data.members : []
       if (data.group) {
@@ -374,13 +452,22 @@ const openGroupMembersModal = async (group) => {
       addToast({ type: 'error', title: t('RoleMng.toast_error_title'), message: (data && data.message) || t('RoleMng.connection_error_msg') })
     }
   } catch (err) {
-    addToast({ type: 'error', title: t('RoleMng.toast_error_title'), message: err?.response?.data?.message || t('RoleMng.connection_error_msg') })
+    if (!isRoleMngCancel(err) && reqSeq === membersRequestSeq) {
+      addToast({ type: 'error', title: t('RoleMng.toast_error_title'), message: err?.response?.data?.message || t('RoleMng.connection_error_msg') })
+    }
   } finally {
-    membersModal.loading = false
+    if (reqSeq === membersRequestSeq) {
+      membersModal.loading = false
+    }
   }
 }
 
-/** Prompts confirmation before removing a member from the open group. @param {Record<string, any>} member @returns {void} */
+/**
+ * Prompts confirmation before removing a member from the open group.
+ *
+ * @param {Record<string, any>} member Target member record
+ * @returns {void}
+ */
 const requestRemoveGroupMember = (member) => {
   if (!member || !membersModal.group) {
     return
@@ -394,7 +481,13 @@ const requestRemoveGroupMember = (member) => {
   })
 }
 
-/** Prompts confirmation before revoking a direct user permission. @param {Record<string, any>} user @param {string} permKey @returns {void} */
+/**
+ * Prompts confirmation before revoking a direct user permission.
+ *
+ * @param {Record<string, any>} user    Target user record
+ * @param {string}              permKey Permission key to revoke
+ * @returns {void}
+ */
 const requestRevokeDirectPermission = (user, permKey) => {
   if (!user || !permKey) {
     return
@@ -408,7 +501,11 @@ const requestRevokeDirectPermission = (user, permKey) => {
   })
 }
 
-/** Executes confirmed group-switch discard, member removal, or direct-permission revocation. @returns {Promise<void>} */
+/**
+ * Executes confirmed group-switch discard, member removal, or direct-permission revocation.
+ *
+ * @returns {Promise<void>}
+ */
 const executeConfirmAction = async () => {
   if (confirmModal.action === 'discard_switch') {
     const targetGroup = confirmModal.payload?.group
@@ -442,6 +539,12 @@ const executeConfirmAction = async () => {
 }
 
 onMounted(() => {
+  if (ssrFlash?.success) {
+    addToast({ type: 'success', title: t('RoleMng.toast_success_title'), message: String(ssrFlash.success) })
+  }
+  if (ssrFlash?.error) {
+    addToast({ type: 'error', title: t('RoleMng.toast_error_title'), message: String(ssrFlash.error) })
+  }
   if (groups.value.length > 0 && !selectedGroup.value) {
     applySelectGroup(groups.value[0])
   }
@@ -455,6 +558,9 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (activeRevalidateController) {
     activeRevalidateController.abort()
+  }
+  if (activeMembersController) {
+    activeMembersController.abort()
   }
   if (typeof window !== 'undefined') {
     window.removeEventListener('popstate', handlePopState)
@@ -517,194 +623,51 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Primary Navigation Tabs -->
-    <nav class="tab-bar">
-      <button type="button" @click="setActiveTab('matrix')" :class="activeTab === 'matrix' ? 'tab-item-active' : ''" class="tab-item">
+    <nav class="tab-bar" role="tablist">
+      <button type="button" role="tab" :aria-selected="activeTab === 'matrix'" @click="setActiveTab('matrix')" :class="activeTab === 'matrix' ? 'tab-item-active' : ''" class="tab-item">
         <i class="pi pi-shield text-xs"></i><span>{{ t('RoleMng.tab_matrix') }}</span>
       </button>
-      <button type="button" @click="setActiveTab('direct')" :class="activeTab === 'direct' ? 'tab-item-active' : ''" class="tab-item">
+      <button type="button" role="tab" :aria-selected="activeTab === 'direct'" @click="setActiveTab('direct')" :class="activeTab === 'direct' ? 'tab-item-active' : ''" class="tab-item">
         <i class="pi pi-user-plus text-xs"></i><span>{{ t('RoleMng.tab_direct_perms') }}</span>
         <span class="badge-warning font-mono">{{ directPermissions.summary?.assignment_count || 0 }}</span>
       </button>
-      <button type="button" @click="setActiveTab('audit')" :class="activeTab === 'audit' ? 'tab-item-active' : ''" class="tab-item">
+      <button type="button" role="tab" :aria-selected="activeTab === 'audit'" @click="setActiveTab('audit')" :class="activeTab === 'audit' ? 'tab-item-active' : ''" class="tab-item">
         <i class="pi pi-history text-xs"></i><span>{{ t('RoleMng.tab_audit') }}</span>
         <span class="badge-secondary font-mono">{{ auditHistory.length }}</span>
       </button>
     </nav>
 
-    <!-- TAB 1: Fixed Shield Group Cards & Permission Matrix -->
-    <div v-show="activeTab === 'matrix'" class="space-y-6">
-      <div class="card card-body p-5 space-y-4">
-        <div class="page-header border-b border-ld pb-3">
-          <div class="flex items-center gap-2">
-            <i class="pi pi-shield text-primary text-base"></i>
-            <h3 class="text-base font-bold text-ld">{{ t('RoleMng.shield_groups_heading') }}</h3>
-            <span class="badge-primary font-mono">{{ filteredGroups.length }} {{ t('RoleMng.group_sfx') }}</span>
-          </div>
-          <div class="relative w-full sm:w-64">
-            <i class="pi pi-search input-icon-left"></i>
-            <input v-model="groupSearchQuery" type="text" maxlength="100" :aria-label="t('RoleMng.search_group_placeholder')" :placeholder="t('RoleMng.search_group_placeholder')" class="form-control pl-9 pr-7 py-2 text-xs" />
-            <button type="button" v-if="groupSearchQuery" @click="groupSearchQuery = ''" :aria-label="t('RoleMng.clear_all')" class="input-icon-right hover:text-ld p-0.5 cursor-pointer"><i class="pi pi-times"></i></button>
-          </div>
-        </div>
-
-        <div v-if="filteredGroups.length === 0" class="empty-state">{{ t('App.no_records') }}</div>
-        <div v-else class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
-          <div
-            v-for="group in filteredGroups"
-            :key="group.name"
-            role="button"
-            tabindex="0"
-            @click="selectGroup(group)"
-            @keydown.enter.prevent="selectGroup(group)"
-            @keydown.space.prevent="selectGroup(group)"
-            :class="[selectedGroup?.name === group.name ? 'border-primary bg-lightprimary text-primary ring-2 ring-primary/30' : 'border-ld bg-white dark:bg-dark text-ld hover:border-primary/40', 'p-3.5 rounded-md border-2 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-1.5 relative overflow-hidden focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/40']"
-          >
-            <div v-if="selectedGroup?.name === group.name" class="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-primary text-white flex items-center justify-center text-xs shadow z-10"><i class="pi pi-check"></i></div>
-            <div :class="[selectedGroup?.name === group.name ? 'bg-primary text-white' : 'bg-lightprimary text-primary border border-primary/20', 'w-10 h-10 rounded-md flex items-center justify-center text-base shrink-0 transition-colors mt-1']">
-              <i :class="getGroupIcon(group.name)"></i>
-            </div>
-            <span class="text-xs font-bold leading-tight truncate max-w-full">{{ group.title || group.name }}</span>
-            <span class="font-mono text-xs text-muted truncate max-w-full">@{{ group.name }}</span>
-            <div class="flex items-center gap-1 mt-0.5">
-              <button
-                type="button"
-                @click.stop="openGroupMembersModal(group)"
-                :disabled="!canViewDetails"
-                :title="canViewDetails ? t('RoleMng.view_members_hint') : t('RoleMng.view_details_restricted')"
-                class="badge-success font-mono hover:ring-1 hover:ring-success/50 transition-all cursor-pointer inline-flex items-center gap-1 disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                <span>{{ group.user_count || 0 }} {{ t('RoleMng.person_sfx') }}</span>
-                <i class="pi pi-external-link text-xs"></i>
-              </button>
-              <span class="badge-secondary font-mono">{{ (groupMatrix[group.name] || []).length }} {{ t('RoleMng.permission_sfx') }}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Bottom Container: Permission Matrix Editor -->
-      <div class="card card-body p-6 space-y-6">
-        <div v-if="selectedGroup" class="space-y-6">
-          <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3 bg-lightgray dark:bg-darkgray/50 p-4 rounded-md border border-ld">
-            <div class="flex items-center gap-3 min-w-0">
-              <div class="section-icon-box-secondary text-base"><i class="pi pi-key"></i></div>
-              <div class="min-w-0">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <h4 class="text-sm font-bold text-ld shrink-0">{{ t('RoleMng.permission_matrix_heading') }}</h4>
-                  <span class="badge-primary font-mono shrink-0">{{ selectedGroup.title || selectedGroup.name }} (@{{ selectedGroup.name }})</span>
-                  <span class="badge-success font-mono shrink-0">{{ selectedPermissions.length }} / {{ totalPermissionsCount }} {{ t('RoleMng.selected_sfx') }}</span>
-                  <span v-if="isMatrixDirty && canEditSelectedGroup" class="badge-warning shrink-0">{{ t('RoleMng.unsaved_badge') }}</span>
-                  <span v-if="!canEditSelectedGroup" class="badge-neutral shrink-0"><i class="pi pi-lock text-xs"></i><span>{{ t('RoleMng.readonly_badge') }}</span></span>
-                </div>
-                <p class="text-xs text-muted mt-0.5 truncate">{{ selectedGroup.description || t('RoleMng.default_group_desc') }}</p>
-              </div>
-            </div>
-
-            <div class="flex flex-col sm:flex-row items-center gap-2.5 shrink-0">
-              <div class="relative w-full sm:w-64">
-                <i class="pi pi-filter input-icon-left"></i>
-                <input v-model="permissionSearchQuery" type="text" maxlength="100" :aria-label="t('RoleMng.search_perm_placeholder')" :placeholder="t('RoleMng.search_perm_placeholder')" class="form-control pl-9 pr-7 py-2 text-xs" />
-                <button type="button" v-if="permissionSearchQuery" @click="permissionSearchQuery = ''" :aria-label="t('RoleMng.clear_all')" class="input-icon-right hover:text-ld p-0.5 cursor-pointer"><i class="pi pi-times"></i></button>
-              </div>
-
-              <div class="flex items-center gap-2 w-full sm:w-auto flex-wrap">
-                <button type="button" @click="openGroupMembersModal(selectedGroup)" :disabled="!canViewDetails" :title="canViewDetails ? t('RoleMng.view_members_hint') : t('RoleMng.view_details_restricted')" class="btn-outline-sm shrink-0">
-                  <i class="pi pi-users text-xs"></i><span>{{ t('RoleMng.view_members_btn') }} ({{ selectedGroup.user_count || 0 }})</span>
-                </button>
-                <button v-if="canEditSelectedGroup && isMatrixDirty" type="button" @click="resetSelectedPermissions" class="btn-outline-sm shrink-0">
-                  <i class="pi pi-refresh text-xs"></i><span>{{ t('RoleMng.reset_changes') }}</span>
-                </button>
-                <button v-if="canEditSelectedGroup" type="button" @click="selectAllPermissions" class="btn-outline-sm shrink-0">
-                  <i class="pi pi-check-square text-xs"></i><span>{{ t('RoleMng.select_all') }}</span>
-                </button>
-                <button v-if="canEditSelectedGroup" type="button" @click="clearAllPermissions" class="btn-outline-sm shrink-0">
-                  <i class="pi pi-minus-circle text-xs"></i><span>{{ t('RoleMng.clear_all') }}</span>
-                </button>
-                <button v-if="canEditSelectedGroup" type="button" @click="saveGroup" :disabled="saving" class="btn-sm font-bold gap-2 shrink-0">
-                  <i :class="saving ? 'pi pi-spin pi-spinner text-xs' : 'pi pi-save text-xs'"></i><span>{{ saving ? t('RoleMng.saving') : t('RoleMng.save_matrix') }}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div v-if="!canEditSelectedGroup && selectedGroup.readonly_reason" class="alert-info items-center text-xs">
-            <i class="pi pi-info-circle text-sm shrink-0"></i>
-            <span>{{ selectedGroup.readonly_reason }}</span>
-          </div>
-
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            <div class="lg:col-span-4 rounded-md border border-ld bg-lightgray/60 dark:bg-darkgray/40 p-3 space-y-1.5">
-              <h5 class="text-xs font-bold text-muted uppercase tracking-wider px-2.5 py-1 flex items-center justify-between">
-                <span>{{ t('RoleMng.module_categories_heading') }}</span>
-                <span class="text-xs font-mono font-semibold text-primary">{{ Object.keys(permissionGroups).length }} {{ t('RoleMng.category_sfx') }}</span>
-              </h5>
-              <button
-                v-for="(perms, catKey) in permissionGroups"
-                :key="catKey"
-                type="button"
-                @click="selectedCategory = catKey"
-                :class="[selectedCategory === catKey ? 'border-primary bg-lightprimary text-primary font-bold ring-1 ring-primary/30' : 'border-transparent text-ld hover:bg-white dark:hover:bg-dark', 'w-full p-2.5 rounded-md border text-left text-xs transition-all flex items-center justify-between gap-2 cursor-pointer']"
-              >
-                <div class="flex items-center gap-2 min-w-0">
-                  <div :class="selectedCategory === catKey ? 'bg-primary text-white' : 'bg-lightgray dark:bg-darkgray text-muted'" class="w-6 h-6 rounded-md flex items-center justify-center text-xs shrink-0 transition-colors">
-                    <i :class="getCategoryIcon(catKey, categoryMeta)"></i>
-                  </div>
-                  <span class="truncate uppercase tracking-wider font-semibold">{{ formatCategoryName(catKey, categoryMeta) }}</span>
-                </div>
-                <span :class="countSelectedInCategory(perms, selectedPermissions) > 0 ? 'bg-lightsuccess dark:bg-darksuccess text-successemphasis dark:text-success border-success/30' : 'bg-lightgray dark:bg-darkgray text-muted border-ld'" class="px-2 py-0.5 rounded-full text-xs font-mono font-bold border shrink-0">
-                  {{ countSelectedInCategory(perms, selectedPermissions) }} / {{ perms.length }}
-                </span>
-              </button>
-            </div>
-
-            <div class="lg:col-span-8 space-y-4">
-              <div v-if="selectedCategory && permissionGroups[selectedCategory]" class="card card-body p-4 space-y-3">
-                <div class="page-header gap-2 border-b border-ld pb-3">
-                  <div class="flex items-center gap-2">
-                    <div class="section-icon-box"><i :class="getCategoryIcon(selectedCategory, categoryMeta)"></i></div>
-                    <div>
-                      <h4 class="text-xs font-bold text-ld uppercase tracking-wider">{{ formatCategoryName(selectedCategory, categoryMeta) }} {{ t('RoleMng.module_permissions_sfx') }}</h4>
-                      <p class="text-xs text-muted">{{ t('RoleMng.manifest_permissions_hint') }}</p>
-                    </div>
-                  </div>
-                  <div class="flex items-center gap-2 shrink-0">
-                    <span v-if="permissionSearchQuery.trim()" class="badge-primary font-mono">{{ displayedPermissions.length }} {{ t('RoleMng.permission_sfx') }}</span>
-                    <button v-else-if="canEditSelectedGroup" type="button" @click="toggleCategoryPermissions(permissionGroups[selectedCategory])" class="btn-outline-sm shrink-0">
-                      <i :class="areAllInCategorySelected(permissionGroups[selectedCategory], selectedPermissions) ? 'pi pi-times-circle' : 'pi pi-check-circle'" class="text-xs"></i>
-                      <span>{{ areAllInCategorySelected(permissionGroups[selectedCategory], selectedPermissions) ? t('RoleMng.deselect_all_in_category') : t('RoleMng.select_all_in_category') }}</span>
-                    </button>
-                  </div>
-                </div>
-                <div v-if="displayedPermissions.length === 0" class="empty-state">{{ t('App.no_records') }}</div>
-                <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <label
-                    v-for="p in displayedPermissions"
-                    :key="p.name"
-                    :class="[
-                      selectedPermissions.includes(p.name) ? 'border-primary/80 bg-lightprimary ring-1 ring-primary/30' : 'border-ld bg-white dark:bg-dark hover:border-primary/40',
-                      canEditSelectedGroup && !isPermissionLocked(p.name) ? 'cursor-pointer' : 'opacity-80 cursor-not-allowed',
-                      'flex items-start gap-3 p-3 rounded-md border transition-all'
-                    ]"
-                  >
-                    <input type="checkbox" :value="p.name" v-model="selectedPermissions" :disabled="!canEditSelectedGroup || isPermissionLocked(p.name)" class="form-check-input mt-0.5 shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed" />
-                    <div class="min-w-0 flex-1">
-                      <div class="flex items-center justify-between gap-2">
-                        <div class="text-xs font-bold text-ld truncate">{{ p.title || p.name }}</div>
-                        <span v-if="isPermissionLocked(p.name)" class="badge-neutral font-mono shrink-0" :title="t('RoleMng.locked_perm_hint')">
-                          <i class="pi pi-lock text-xs"></i><span>{{ t('RoleMng.locked_perm_badge') }}</span>
-                        </span>
-                      </div>
-                      <div class="text-xs font-mono text-primary mt-0.5 truncate">{{ p.name }}</div>
-                      <p v-if="p.description" class="text-xs text-muted mt-1 line-clamp-1">{{ p.description }}</p>
-                    </div>
-                  </label>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+    <RoleMngMatrixEditorPanel
+      :activeTab="activeTab"
+      :filteredGroups="filteredGroups"
+      :groupMatrix="groupMatrix"
+      :selectedGroup="selectedGroup"
+      :selectedPermissions="selectedPermissions"
+      :permissionGroups="permissionGroups"
+      :categoryMeta="categoryMeta"
+      :selectedCategory="selectedCategory"
+      :displayedPermissions="displayedPermissions"
+      :totalPermissionsCount="totalPermissionsCount"
+      :groupSearchQuery="groupSearchQuery"
+      :permissionSearchQuery="permissionSearchQuery"
+      :canEditSelectedGroup="canEditSelectedGroup"
+      :canViewDetails="canViewDetails"
+      :isSuperAdmin="isSuperAdmin"
+      :isMatrixDirty="isMatrixDirty"
+      :saving="saving"
+      :lockedPermissions="lockedPermissions"
+      @update:groupSearchQuery="groupSearchQuery = $event"
+      @update:permissionSearchQuery="permissionSearchQuery = $event"
+      @update:selectedCategory="selectedCategory = $event"
+      @update:selectedPermissions="selectedPermissions = $event"
+      @select-group="selectGroup"
+      @open-members="openGroupMembersModal"
+      @reset-permissions="resetSelectedPermissions"
+      @select-all="selectAllPermissions"
+      @clear-all="clearAllPermissions"
+      @save-group="saveGroup"
+      @toggle-category="toggleCategoryPermissions"
+    />
 
     <RoleMngMembersAndDirectPanel
       :activeTab="activeTab"

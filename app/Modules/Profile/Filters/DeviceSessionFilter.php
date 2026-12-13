@@ -58,11 +58,21 @@ final class DeviceSessionFilter implements FilterInterface
             return null;
         }
 
-        $userId = (int) (auth()->id() ?? 0);
-        if ($userId <= 0 || UserDeviceTracker::verifyAndTouchCurrentDevice($userId, false)) {
+        $userId         = (int) (auth()->id() ?? 0);
+        $authUser       = auth()->user();
+        $actions        = function_exists('setting') ? (array) (setting('Auth.actions') ?? []) : [];
+        $registerAction = (string) ($actions['register'] ?? '');
+        $hasActivator   = $registerAction !== '' && str_contains($registerAction, 'Activator');
+        $isBlocked      = $authUser !== null
+            && ($authUser->isBanned() || (! $authUser->active && ! $hasActivator));
+
+        if ($isBlocked) {
+            auth()->logout();
+        } elseif ($userId <= 0 || UserDeviceTracker::verifyAndTouchCurrentDevice($userId, false)) {
             return null;
         }
 
+        $this->syncActiveLocale($request);
         $response = service('response');
         $response->noCache();
 
@@ -74,6 +84,7 @@ final class DeviceSessionFilter implements FilterInterface
                 'success'    => false,
                 'error_code' => 'SESSION_REVOKED',
                 'message'    => lang('Profile.please_login'),
+                'redirect'   => site_url('login'),
             ]);
         }
 
@@ -95,7 +106,44 @@ final class DeviceSessionFilter implements FilterInterface
     }
 
     /**
-     * Normalizes request paths and strips repeated leading `index.php` segments.
+     * Synchronizes the Language service with session/cookie or site default locale
+     * before returning filter-level localized error messages (`LNG-04`).
+     *
+     * @param IncomingRequest $request Incoming HTTP request instance
+     *
+     * @return void
+     */
+    private function syncActiveLocale(IncomingRequest $request): void
+    {
+        try {
+            $defaultLang   = function_exists('setting') ? (string) (setting('Site.defaultLanguage') ?? 'tr') : 'tr';
+            $allowLangSw   = function_exists('setting') ? (bool) (setting('Site.allowLanguageSwitch') ?? true) : true;
+            $supportedLang = function_exists('setting') ? (array) (setting('Site.supportedLanguages') ?? ['tr', 'en']) : ['tr', 'en'];
+            $cookieLang    = $request->getCookie('language');
+            $sessionCookie = (string) (config('Session')->cookieName ?: 'ci_session');
+            $hasSession    = session_status() === PHP_SESSION_ACTIVE
+                || ($sessionCookie !== '' && $request->getCookie($sessionCookie) !== null);
+            $sessionLang   = $hasSession ? (session()->get('lang') ?? session()->get('language')) : null;
+
+            $lang = ! $allowLangSw
+                ? $defaultLang
+                : (string) ($sessionLang ?? ($cookieLang ?? $defaultLang));
+
+            if (! in_array($lang, $supportedLang, true)) {
+                $lang = $defaultLang;
+            }
+
+            if ($lang !== '' && function_exists('service')) {
+                service('language')->setLocale($lang);
+            }
+        } catch (\Throwable $e) {
+            // Keep default locale on early bootstrap errors
+        }
+    }
+
+    /**
+     * Normalizes request paths, decodes percent-encoding, strips subdirectory `baseURL` prefix,
+     * and removes repeated leading `index.php` segments.
      *
      * @param string $rawPath Raw URI path
      *
@@ -103,12 +151,27 @@ final class DeviceSessionFilter implements FilterInterface
      */
     private function normalizePath(string $rawPath): string
     {
-        $path = strtolower(trim($rawPath, '/'));
+        $decoded = $rawPath;
+        for ($i = 0; $i < 3; $i++) {
+            $next = rawurldecode($decoded);
+            if ($next === $decoded) {
+                break;
+            }
+            $decoded = $next;
+        }
+
+        $basePath = rtrim((string) (parse_url(site_url('/'), PHP_URL_PATH) ?? ''), '/');
+        $normPath = '/' . ltrim($decoded, '/');
+        if ($basePath !== '' && ($normPath === $basePath || str_starts_with($normPath, $basePath . '/'))) {
+            $normPath = substr($normPath, strlen($basePath)) ?: '/';
+        }
+
+        $path = strtolower(trim($normPath, '/'));
         while ($path === 'index.php' || str_starts_with($path, 'index.php/')) {
             $path = $path === 'index.php' ? '' : ltrim(substr($path, 10), '/');
         }
 
-        return $path;
+        return trim($path, '/');
     }
 
     /**
@@ -120,12 +183,12 @@ final class DeviceSessionFilter implements FilterInterface
      */
     private function shouldSkipPath(string $path): bool
     {
-        $exactPaths = ['', 'login', 'register', 'logout', 'csp-report'];
+        $exactPaths = ['', 'login', 'register', 'logout', 'forgot-password', 'sifremi-unuttum', 'csp-report', 'maintenance', 'support/contact'];
         if (in_array($path, $exactPaths, true)) {
             return true;
         }
 
-        foreach (['login/', 'register/', 'auth/', 'legal/', 'landing/', 'api/v1/'] as $prefix) {
+        foreach (['login/', 'register/', 'auth/', 'legal/', 'landing/', 'support/contact/', 'api/v1/'] as $prefix) {
             if (str_starts_with($path, $prefix)) {
                 return true;
             }

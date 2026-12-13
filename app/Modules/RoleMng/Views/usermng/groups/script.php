@@ -8,6 +8,7 @@
  * @var list<array<string, mixed>>|null  $groups
  * @var array<string, mixed>|null        $permissionGroups
  * @var array<string, list<string>>|null $groupMatrix
+ * @var array<string, string>|null       $groupMatrixHashes
  * @var array<string, mixed>|null        $categoryMeta
  * @var array<string, mixed>|null        $directPermissions
  * @var int|null                         $uniqueAssignedUsers
@@ -16,12 +17,14 @@
  * @var bool|null                        $isSuperAdmin
  * @var int|null                         $currentUserId
  * @var list<array<string, mixed>>|null  $auditHistory
+ * @var string|null                      $csrfHeaderName
  */
 $jsonFlags     = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 $alpinePayload = [
     'groups'              => array_values($groups ?? []),
     'permissionGroups'    => $permissionGroups ?? [],
     'groupMatrix'         => $groupMatrix ?? [],
+    'groupMatrixHashes'   => $groupMatrixHashes ?? [],
     'categoryMeta'        => $categoryMeta ?? [],
     'directPermissions'   => $directPermissions ?? ['users' => [], 'summary' => ['user_count' => 0, 'assignment_count' => 0, 'redundant_count' => 0]],
     'uniqueAssignedUsers' => (int) ($uniqueAssignedUsers ?? 0),
@@ -32,7 +35,7 @@ $alpinePayload = [
     'auditHistory'        => array_values($auditHistory ?? []),
     'csrf'                => [
         'tokenName'  => csrf_token(),
-        'headerName' => config('Security')->headerName ?? 'X-CSRF-TOKEN',
+        'headerName' => (string) ($csrfHeaderName ?? csrf_header()),
         'hash'       => csrf_hash(),
     ],
     'urls' => [
@@ -55,14 +58,12 @@ $alpinePayload = [
      */
     function roleMngGroupsPage() {
         const payload = window.__ROLEMNG_PAYLOAD__ || {};
-        /** Normalizes `?tab=` value. @param {string|null|undefined} rawTab @returns {'matrix'|'direct'|'audit'} */
-        const normalizeTab = (rawTab) => (rawTab === 'direct' || rawTab === 'audit') ? rawTab : 'matrix';
-        /** Checks whether any listed object property contains lowercase Turkish search `q`. @param {Record<string, any>} item @param {Array<string>} fields @param {string} q @returns {boolean} */
-        const matchesQueryFields = (item, fields, q) => fields.some((k) => item[k] && String(item[k]).toLocaleLowerCase('tr').includes(q));
+        const ui = window.__ROLEMNG_UI__ || {};
         return {
             groups: payload.groups || [],
             permissionGroups: payload.permissionGroups || {},
             groupMatrix: payload.groupMatrix || {},
+            groupMatrixHashes: payload.groupMatrixHashes || {},
             categoryMeta: payload.categoryMeta || {},
             directPermissions: payload.directPermissions || { users: [], summary: { user_count: 0, assignment_count: 0, redundant_count: 0 } },
             uniqueAssignedUsers: Number(payload.uniqueAssignedUsers || 0),
@@ -73,7 +74,7 @@ $alpinePayload = [
             auditHistory: Array.isArray(payload.auditHistory) ? payload.auditHistory : [],
             csrf: payload.csrf || { headerName: 'X-CSRF-TOKEN', hash: '' },
             urls: payload.urls || {},
-            activeTab: normalizeTab((new URLSearchParams(window.location.search)).get('tab')),
+            activeTab: ui.normalizeTab ? ui.normalizeTab((new URLSearchParams(window.location.search)).get('tab')) : 'matrix',
             selectedGroup: null,
             selectedPermissions: [],
             groupSearchQuery: '',
@@ -82,18 +83,23 @@ $alpinePayload = [
             directFilterMode: 'all',
             selectedCategory: Object.keys(payload.permissionGroups || {})[0] || 'usermng',
             membersModal: { open: false, loading: false, group: null, members: [], search: '' },
+            membersRequestSeq: 0,
             confirmModal: { open: false, busy: false, action: '', title: '', desc: '', detail: '', confirmLabel: '', payload: null },
             saving: false,
             toasts: [],
             toastCounter: 0,
 
-            /** Initializes selection and browser listeners. @returns {void} */
+            /**
+             * Initializes selection and browser navigation/unload listeners.
+             *
+             * @returns {void}
+             */
             init() {
                 if (this.groups.length > 0) {
                     this.applySelectGroup(this.groups[0]);
                 }
                 window.addEventListener('popstate', () => {
-                    this.activeTab = normalizeTab((new URLSearchParams(window.location.search)).get('tab'));
+                    this.activeTab = ui.normalizeTab((new URLSearchParams(window.location.search)).get('tab'));
                 });
                 window.addEventListener('beforeunload', (event) => {
                     if (this.isMatrixDirty && this.canEditSelectedGroup) {
@@ -103,9 +109,14 @@ $alpinePayload = [
                 });
             },
 
-            /** Switches tab and updates `?tab=` URL parameter. @param {'matrix'|'direct'|'audit'} tab @returns {void} */
+            /**
+             * Switches tab and updates `?tab=` URL query parameter.
+             *
+             * @param {'matrix'|'direct'|'audit'} tab Target tab key
+             * @returns {void}
+             */
             setActiveTab(tab) {
-                this.activeTab = normalizeTab(tab);
+                this.activeTab = ui.normalizeTab(tab);
                 if (typeof window !== 'undefined' && window.history && typeof window.history.replaceState === 'function') {
                     const url = new URL(window.location.href);
                     url.searchParams.set('tab', this.activeTab);
@@ -113,7 +124,11 @@ $alpinePayload = [
                 }
             },
 
-            /** Checks whether the actor may edit the selected group. @returns {boolean} */
+            /**
+             * Checks whether the actor may edit the selected group.
+             *
+             * @returns {boolean}
+             */
             get canEditSelectedGroup() {
                 return Boolean(
                     this.canManageRoles &&
@@ -123,19 +138,42 @@ $alpinePayload = [
                 );
             },
 
-            /** Returns mandatory recovery permission keys locked on the active group. @returns {Array<string>} */
+            /**
+             * Returns mandatory recovery permission keys locked on the active group.
+             *
+             * @returns {Array<string>}
+             */
             get lockedPermissions() {
                 return (this.selectedGroup && Array.isArray(this.selectedGroup.locked_permissions))
                     ? this.selectedGroup.locked_permissions
                     : [];
             },
 
-            /** Checks whether a permission key is mandatory-locked on the selected group. @param {string} permName @returns {boolean} */
+            /**
+             * Checks whether a permission key is mandatory-locked on the selected group.
+             *
+             * @param {string} permName Permission key
+             * @returns {boolean}
+             */
             isPermissionLocked(permName) {
                 return this.lockedPermissions.includes(permName);
             },
 
-            /** Checks whether current checkboxes differ from persisted matrix. @returns {boolean} */
+            /**
+             * Checks whether the current admin holds permission scope to toggle `perm`.
+             *
+             * @param {Record<string, any>} perm Permission descriptor
+             * @returns {boolean}
+             */
+            isPermissionInActorScope(perm) {
+                return Boolean(this.isSuperAdmin || !perm || perm.actor_can !== false);
+            },
+
+            /**
+             * Checks whether current checkboxes differ from persisted matrix.
+             *
+             * @returns {boolean}
+             */
             get isMatrixDirty() {
                 if (!this.selectedGroup || !this.selectedGroup.name) {
                     return false;
@@ -148,7 +186,12 @@ $alpinePayload = [
                 return current.some((val, idx) => val !== saved[idx]);
             },
 
-            /** Opens the confirmation modal cleanly. @param {Record<string, any>} cfg @returns {void} */
+            /**
+             * Opens the confirmation modal cleanly.
+             *
+             * @param {Record<string, any>} cfg Modal configuration payload
+             * @returns {void}
+             */
             openConfirmModal(cfg) {
                 this.confirmModal = {
                     open: true,
@@ -162,7 +205,12 @@ $alpinePayload = [
                 };
             },
 
-            /** Synchronizes server payload updates into reactive Alpine properties. @param {Record<string, any>} data @returns {void} */
+            /**
+             * Synchronizes server payload updates into reactive Alpine properties.
+             *
+             * @param {Record<string, any>} data Server response object
+             * @returns {void}
+             */
             applyMutationResponseData(data) {
                 if (Array.isArray(data.groups)) {
                     this.groups = data.groups;
@@ -172,6 +220,12 @@ $alpinePayload = [
                             this.selectedGroup = { ...updatedSel };
                         }
                     }
+                }
+                if (data.groupMatrix && typeof data.groupMatrix === 'object') {
+                    this.groupMatrix = data.groupMatrix;
+                }
+                if (data.groupMatrixHashes && typeof data.groupMatrixHashes === 'object') {
+                    this.groupMatrixHashes = data.groupMatrixHashes;
                 }
                 if (typeof data.uniqueAssignedUsers === 'number') {
                     this.uniqueAssignedUsers = data.uniqueAssignedUsers;
@@ -187,13 +241,23 @@ $alpinePayload = [
                 }
             },
 
-            /** Applies group selection and loads saved permissions. @param {Record<string, any>} group @returns {void} */
+            /**
+             * Applies group selection and loads saved permissions.
+             *
+             * @param {Record<string, any>} group Role group descriptor
+             * @returns {void}
+             */
             applySelectGroup(group) {
                 this.selectedGroup = { ...group };
                 this.selectedPermissions = [...(this.groupMatrix[group.name] || [])];
             },
 
-            /** Switches group, confirming first when unsaved edits exist. @param {Record<string, any>} group @returns {void} */
+            /**
+             * Switches group, confirming first when unsaved edits exist.
+             *
+             * @param {Record<string, any>} group Target role group descriptor
+             * @returns {void}
+             */
             selectGroup(group) {
                 if (!group || (this.selectedGroup && this.selectedGroup.name === group.name)) {
                     return;
@@ -212,30 +276,50 @@ $alpinePayload = [
                 this.applySelectGroup(group);
             },
 
-            /** Resets unsaved permission edits back to persisted matrix. @returns {void} */
+            /**
+             * Resets unsaved permission edits back to persisted matrix.
+             *
+             * @returns {void}
+             */
             resetSelectedPermissions() {
                 if (this.selectedGroup) {
                     this.selectedPermissions = [...(this.groupMatrix[this.selectedGroup.name] || [])];
                 }
             },
 
-            /** Filters role groups by search query. @returns {Array<Record<string, any>>} */
+            /**
+             * Filters role groups by search query.
+             *
+             * @returns {Array<Record<string, any>>}
+             */
             get filteredGroups() {
                 const q = String(this.groupSearchQuery || '').toLocaleLowerCase('tr').trim();
-                return q ? this.groups.filter((g) => matchesQueryFields(g, ['title', 'name', 'description'], q)) : this.groups;
+                return q ? this.groups.filter((g) => ui.matchesQueryFields(g, ['title', 'name', 'description'], q)) : this.groups;
             },
 
-            /** Sums total permissions across all categories. @returns {number} */
+            /**
+             * Sums total permissions across all categories.
+             *
+             * @returns {number}
+             */
             get totalPermissionsCount() {
                 return Object.values(this.permissionGroups || {}).reduce((acc, perms) => acc + (Array.isArray(perms) ? perms.length : 0), 0);
             },
 
-            /** Sums role assignment slots across all groups. @returns {number} */
+            /**
+             * Sums role assignment slots across all groups.
+             *
+             * @returns {number}
+             */
             get totalRoleAssignments() {
                 return (this.groups || []).reduce((acc, g) => acc + (parseInt(g.user_count, 10) || 0), 0);
             },
 
-            /** Returns permissions filtered by search query or active category. @returns {Array<Record<string, any>>} */
+            /**
+             * Returns permissions filtered by search query or active category.
+             *
+             * @returns {Array<Record<string, any>>}
+             */
             get displayedPermissions() {
                 const q = String(this.permissionSearchQuery || '').toLocaleLowerCase('tr').trim();
                 if (!q) {
@@ -245,7 +329,7 @@ $alpinePayload = [
                 Object.entries(this.permissionGroups || {}).forEach(([cat, perms]) => {
                     const catMatch = String(cat).toLocaleLowerCase('tr').includes(q);
                     (perms || []).forEach((p) => {
-                        if (catMatch || matchesQueryFields(p, ['title', 'name', 'description'], q)) {
+                        if (catMatch || ui.matchesQueryFields(p, ['title', 'name', 'description'], q)) {
                             matches.push(p);
                         }
                     });
@@ -253,200 +337,159 @@ $alpinePayload = [
                 return matches;
             },
 
-            /** Resolves PrimeIcon class for a Shield group key. @param {string} name @returns {string} */
+            /** Resolves PrimeIcons class for group key. @param {string} name @returns {string} */
             getGroupIcon(name) {
-                const key = String(name || '').toLocaleLowerCase('tr');
-                if (key.includes('admin')) {
-                    return 'pi pi-shield';
-                }
-                if (key.includes('editor') || key.includes('write') || key.includes('developer')) {
-                    return 'pi pi-code';
-                }
-                if (key.includes('manager')) {
-                    return 'pi pi-briefcase';
-                }
-                if (key.includes('user') || key.includes('member')) {
-                    return 'pi pi-user';
-                }
-                return 'pi pi-users';
+                return ui.getGroupIcon(name);
             },
 
-            /** Resolves PrimeIcon class for a permission category key. @param {string} category @returns {string} */
+            /** Resolves PrimeIcons class for category key. @param {string} category @returns {string} */
             getCategoryIcon(category) {
-                if (this.categoryMeta && this.categoryMeta[category] && this.categoryMeta[category].icon) {
-                    return this.categoryMeta[category].icon;
-                }
-                const key = String(category || '').toLocaleLowerCase('tr');
-                if (key.includes('admin')) {
-                    return 'pi pi-shield';
-                }
-                if (key.includes('user')) {
-                    return 'pi pi-users';
-                }
-                if (key.includes('menu')) {
-                    return 'pi pi-bars';
-                }
-                return key.includes('setting') ? 'pi pi-sliders-h' : 'pi pi-cog';
+                return ui.getCategoryIcon(category, this.categoryMeta);
             },
 
-            /** Formats a category label with uppercase module prefix. @param {string} cat @returns {string} */
+            /** Formats category label with scope suffix. @param {string} cat @returns {string} */
             formatCategoryName(cat) {
-                if (!cat) {
-                    return '';
-                }
-                if (this.categoryMeta && this.categoryMeta[cat] && this.categoryMeta[cat].label) {
-                    return `${this.categoryMeta[cat].label} (${String(cat).toUpperCase()})`;
-                }
-                return String(cat).toUpperCase();
+                return ui.formatCategoryName(cat, this.categoryMeta);
             },
 
-            /** Returns TailwindAdmin badge class for an audit action. @param {string} action @returns {string} */
+            /** Returns badge class for audit action. @param {string} action @returns {string} */
             auditBadgeClass(action) {
-                const map = { create: 'badge-success', update: 'badge-warning', delete: 'badge-error', purge: 'badge-error', restore: 'badge-primary' };
-                return map[action] || 'badge-neutral';
+                return ui.auditBadgeClass(action);
             },
 
-            /** Formats audit timestamp as `DD.MM.YYYY`. @param {string|null|undefined} rawDate @returns {string} */
+            /** Formats SQL timestamp to DD.MM.YYYY. @param {string|null|undefined} rawDate @returns {string} */
             formatDateTR(rawDate) {
-                const str = String(rawDate || '').trim();
-                const m = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
-                return m ? `${m[3]}.${m[2]}.${m[1]}` : (str || '-');
+                return ui.formatDateTR(rawDate);
             },
 
-            /** Formats one side of an audit diff object. @param {Record<string, any>} diff @param {'old'|'new'} side @returns {string} */
+            /** Formats audit diff side value. @param {Record<string, any>} diff @param {'old'|'new'} side @returns {string} */
             formatAuditDiffValue(diff, side) {
-                if (!diff || typeof diff !== 'object') {
-                    return '-';
-                }
-                const pre = side === 'old' ? diff.oldFormatted : diff.newFormatted;
-                if (pre !== undefined && pre !== null && String(pre) !== '') {
-                    return String(pre);
-                }
-                const val = diff[side];
-                return (val === null || val === undefined || val === '') ? '-' : String(val);
+                return ui.formatAuditDiffValue(diff, side);
             },
 
-            /** Counts selected permissions inside `perms`. @param {Array<Record<string, any>>} perms @returns {number} */
+            /** Returns toast card CSS classes. @param {'success'|'warning'|'error'|'info'} type @returns {string} */
+            toastCardClass(type) {
+                return ui.toastCardClass(type);
+            },
+
+            /** Returns toast icon box CSS class. @param {'success'|'warning'|'error'|'info'} type @returns {string} */
+            toastIconBoxClass(type) {
+                return ui.toastIconBoxClass(type);
+            },
+
+            /** Returns toast icon class name. @param {'success'|'warning'|'error'|'info'} type @returns {string} */
+            toastIconName(type) {
+                return ui.toastIconName(type);
+            },
+
+            /**
+             * Counts selected permissions inside `perms`.
+             *
+             * @param {Array<Record<string, any>>} perms Category permission descriptors
+             * @returns {number}
+             */
             getCategorySelectedCount(perms) {
                 return Array.isArray(perms) ? perms.filter((p) => this.selectedPermissions.includes(p.name)).length : 0;
             },
 
-            /** Checks whether every permission in `perms` is selected. @param {Array<Record<string, any>>} perms @returns {boolean} */
+            /**
+             * Checks whether every permission in `perms` is selected.
+             *
+             * @param {Array<Record<string, any>>} perms Category permission descriptors
+             * @returns {boolean}
+             */
             isCategoryFullySelected(perms) {
                 return Array.isArray(perms) && perms.length > 0 && perms.every((p) => this.selectedPermissions.includes(p.name));
             },
 
-            /** Toggles editable permissions in a category while keeping locked keys. @param {Array<Record<string, any>>} perms @returns {void} */
+            /**
+             * Toggles editable in-scope permissions in a category while keeping locked keys.
+             *
+             * @param {Array<Record<string, any>>} perms Category permission descriptors
+             * @returns {void}
+             */
             toggleCategoryPermissions(perms) {
                 if (!Array.isArray(perms) || !this.canEditSelectedGroup) {
                     return;
                 }
-                const editableKeys = perms.filter((p) => !this.isPermissionLocked(p.name)).map((p) => p.name);
-                if (this.isCategoryFullySelected(perms)) {
-                    this.selectedPermissions = this.selectedPermissions.filter((p) => !editableKeys.includes(p));
+                const editable = perms.filter((p) => !this.isPermissionLocked(p.name) && this.isPermissionInActorScope(p)).map((p) => p.name);
+                const allEditableSelected = editable.length > 0 && editable.every((k) => this.selectedPermissions.includes(k));
+                if (allEditableSelected) {
+                    this.selectedPermissions = this.selectedPermissions.filter((p) => !editable.includes(p));
                 } else {
-                    this.selectedPermissions = Array.from(new Set([...this.selectedPermissions, ...perms.map((p) => p.name)]));
+                    this.selectedPermissions = Array.from(new Set([...this.selectedPermissions, ...editable]));
                 }
             },
 
-            /** Selects all permissions across all categories. @returns {void} */
+            /**
+             * Selects all in-scope permissions across all categories while preserving saved out-of-scope keys.
+             *
+             * @returns {void}
+             */
             selectAllPermissions() {
                 if (!this.canEditSelectedGroup) {
                     return;
                 }
-                const all = [];
-                Object.values(this.permissionGroups || {}).forEach((perms) => {
-                    (perms || []).forEach((p) => all.push(p.name));
+                const savedOutOfScope = (this.selectedPermissions || []).filter((k) => {
+                    const found = Object.values(this.permissionGroups || {}).flat().find((p) => p.name === k);
+                    return found && !this.isPermissionInActorScope(found);
                 });
-                this.selectedPermissions = Array.from(new Set(all));
+                const inScope = [];
+                Object.values(this.permissionGroups || {}).forEach((perms) => {
+                    (perms || []).forEach((p) => {
+                        if (this.isPermissionInActorScope(p)) {
+                            inScope.push(p.name);
+                        }
+                    });
+                });
+                this.selectedPermissions = Array.from(new Set([...savedOutOfScope, ...inScope]));
             },
 
-            /** Clears editable permissions while keeping locked keys. @returns {void} */
+            /**
+             * Clears editable in-scope permissions while keeping locked and saved out-of-scope keys.
+             *
+             * @returns {void}
+             */
             clearAllPermissions() {
-                if (this.canEditSelectedGroup) {
-                    this.selectedPermissions = [...this.lockedPermissions];
+                if (!this.canEditSelectedGroup) {
+                    return;
                 }
+                const preservedOutOfScope = (this.selectedPermissions || []).filter((k) => {
+                    const found = Object.values(this.permissionGroups || {}).flat().find((p) => p.name === k);
+                    return found && !this.isPermissionInActorScope(found);
+                });
+                this.selectedPermissions = Array.from(new Set([...this.lockedPermissions, ...preservedOutOfScope]));
             },
 
-            /** Adds a 4-second auto-dismissing toast notification. @param {'success'|'error'|'info'} type @param {string} title @param {string} message @returns {void} */
+            /**
+             * Adds a 4-second auto-dismissing toast notification.
+             *
+             * @param {'success'|'warning'|'error'|'info'} type    Toast level
+             * @param {string}                             title   Toast heading
+             * @param {string}                             message Toast message
+             * @returns {void}
+             */
             addToast(type, title, message) {
                 const id = ++this.toastCounter;
                 this.toasts.push({ id, type, title, message });
                 setTimeout(() => this.removeToast(id), 4000);
             },
 
-            /** Removes toast by ID. @param {number} id @returns {void} */
+            /**
+             * Removes a toast notification by ID.
+             *
+             * @param {number} id Toast entry identifier
+             * @returns {void}
+             */
             removeToast(id) {
                 this.toasts = this.toasts.filter((t) => t.id !== id);
             },
 
-            /** Syncs CSRF hash across state, meta tag, and hidden DOM inputs. @param {string} headerName @param {string} hash @returns {void} */
-            syncCsrfHash(headerName, hash) {
-                if (!hash) {
-                    return;
-                }
-                this.csrf.headerName = headerName || this.csrf.headerName || 'X-CSRF-TOKEN';
-                this.csrf.hash = String(hash);
-                const meta = document.querySelector(`meta[name="${this.csrf.headerName}"]`);
-                if (meta) {
-                    meta.setAttribute('content', String(hash));
-                }
-                if (typeof window.__syncCsrfTokenDom === 'function') {
-                    window.__syncCsrfTokenDom(String(hash));
-                }
-            },
-
             /**
-             * Executes CSRF-aware AJAX fetch with strict `csrf_rejected` single retry and `401`/redirect handling.
-             * @param {string} url
-             * @param {{ method?: string, body?: FormData|null }} options
-             * @returns {Promise<Record<string, any>>}
+             * Persists selected permissions matrix via AJAX POST with optimistic `expected_matrix_hash` protection.
+             *
+             * @returns {Promise<void>}
              */
-            async requestJson(url, { method = 'GET', body = null } = {}) {
-                const headerName = (this.csrf && this.csrf.headerName) || 'X-CSRF-TOKEN';
-                const buildHeaders = () => {
-                    const hdrs = { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' };
-                    if (method !== 'GET') {
-                        const meta = document.querySelector(`meta[name="${headerName}"]`);
-                        const tokenHash = (meta && meta.getAttribute('content')) || (this.csrf && this.csrf.hash) || '';
-                        if (tokenHash) {
-                            hdrs[headerName] = tokenHash;
-                        }
-                    }
-                    return hdrs;
-                };
-
-                let res = await fetch(url, { method, headers: buildHeaders(), body });
-                if (res.redirected && /\/(login|auth\/a\/)/.test(res.url || '')) {
-                    window.location.href = res.url;
-                    return { success: false, redirected: true };
-                }
-
-                let data = await res.json().catch(() => ({}));
-                if (res.status === 401) {
-                    window.location.href = (data && data.redirect) || this.urls.login || '/login';
-                    return { success: false, redirected: true };
-                }
-
-                if (res.status === 403 && method !== 'GET' && data && data.error_code === 'csrf_rejected' && this.urls.csrf) {
-                    const csrfRes = await fetch(this.urls.csrf, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } });
-                    const csrfData = await csrfRes.json().catch(() => ({}));
-                    if (csrfData && csrfData.hash) {
-                        this.syncCsrfHash(csrfData.headerName || headerName, csrfData.hash);
-                        res = await fetch(url, { method, headers: buildHeaders(), body });
-                        data = await res.json().catch(() => ({}));
-                    }
-                }
-
-                const rotated = res.headers && (res.headers.get(headerName) || res.headers.get('x-csrf-token'));
-                if (rotated) {
-                    this.syncCsrfHash(headerName, rotated);
-                }
-
-                return data;
-            },
-
-            /** Persists selected permissions matrix via AJAX POST. @returns {Promise<void>} */
             async saveGroup() {
                 if (!this.canEditSelectedGroup || !this.selectedGroup || !this.selectedGroup.name || this.saving) {
                     return;
@@ -455,9 +498,16 @@ $alpinePayload = [
                 try {
                     const fd = new FormData();
                     fd.append('name', this.selectedGroup.name);
+                    fd.append('expected_matrix_hash', String((this.groupMatrixHashes && this.groupMatrixHashes[this.selectedGroup.name]) || ''));
                     this.selectedPermissions.forEach((p) => fd.append('permissions[]', p));
-                    const data = await this.requestJson(this.urls.saveGroup, { method: 'POST', body: fd });
+                    const data = await ui.requestJson(this.csrf, this.urls, this.urls.saveGroup, { method: 'POST', body: fd });
                     if (data && data.redirected) {
+                        return;
+                    }
+                    if (data && data.conflict) {
+                        this.applyMutationResponseData(data);
+                        this.selectedPermissions = [...(this.groupMatrix[this.selectedGroup.name] || [])];
+                        this.addToast('warning', <?= json_encode(lang('RoleMng.toast_info_title'), $jsonFlags) ?>, data.message || <?= json_encode(lang('RoleMng.matrix_conflict_error'), $jsonFlags) ?>);
                         return;
                     }
                     if (data && data.success) {
@@ -476,7 +526,11 @@ $alpinePayload = [
                 }
             },
 
-            /** Filters direct-permission user records by search query and mode. @returns {Array<Record<string, any>>} */
+            /**
+             * Filters direct-permission user records by search query and mode.
+             *
+             * @returns {Array<Record<string, any>>}
+             */
             get filteredDirectUsers() {
                 const list = (this.directPermissions && Array.isArray(this.directPermissions.users)) ? this.directPermissions.users : [];
                 const q = String(this.directSearchQuery || '').toLocaleLowerCase('tr').trim();
@@ -489,30 +543,40 @@ $alpinePayload = [
                         } else if (mode === 'redundant') {
                             perms = perms.filter((p) => Boolean(p.redundant));
                         }
-                        if (q && !matchesQueryFields(u, ['full_name', 'username', 'email'], q)) {
-                            perms = perms.filter((p) => matchesQueryFields(p, ['key', 'title'], q));
+                        if (q && !ui.matchesQueryFields(u, ['full_name', 'username', 'email'], q)) {
+                            perms = perms.filter((p) => ui.matchesQueryFields(p, ['key', 'title'], q));
                         }
                         return perms.length > 0 ? { ...u, permissions: perms } : null;
                     })
                     .filter(Boolean);
             },
 
-            /** Filters active group members inside the modal. @returns {Array<Record<string, any>>} */
+            /**
+             * Filters active group members inside the modal.
+             *
+             * @returns {Array<Record<string, any>>}
+             */
             get filteredMembers() {
                 const members = Array.isArray(this.membersModal.members) ? this.membersModal.members : [];
                 const q = String(this.membersModal.search || '').toLocaleLowerCase('tr').trim();
-                return q ? members.filter((m) => matchesQueryFields(m, ['full_name', 'username', 'email'], q)) : members;
+                return q ? members.filter((m) => ui.matchesQueryFields(m, ['full_name', 'username', 'email'], q)) : members;
             },
 
-            /** Opens Group Members modal and fetches live members. @param {Record<string, any>} group @returns {Promise<void>} */
+            /**
+             * Opens Group Members modal and fetches live members with sequence race-condition protection.
+             *
+             * @param {Record<string, any>} group Selected Shield group descriptor
+             * @returns {Promise<void>}
+             */
             async openGroupMembersModal(group) {
                 if (!group || !group.name || !this.canViewDetails) {
                     return;
                 }
+                const reqSeq = ++this.membersRequestSeq;
                 this.membersModal = { open: true, loading: true, group: { ...group }, members: [], search: '' };
                 try {
-                    const data = await this.requestJson(`${this.urls.groupUsers}/${encodeURIComponent(group.name)}`);
-                    if (data && data.redirected) {
+                    const data = await ui.requestJson(this.csrf, this.urls, `${this.urls.groupUsers}/${encodeURIComponent(group.name)}`);
+                    if (reqSeq !== this.membersRequestSeq || (data && data.redirected)) {
                         return;
                     }
                     if (data && data.success) {
@@ -524,13 +588,22 @@ $alpinePayload = [
                         this.addToast('error', <?= json_encode(lang('RoleMng.toast_error_title'), $jsonFlags) ?>, (data && data.message) || <?= json_encode(lang('RoleMng.connection_error_msg'), $jsonFlags) ?>);
                     }
                 } catch (e) {
-                    this.addToast('error', <?= json_encode(lang('RoleMng.toast_error_title'), $jsonFlags) ?>, <?= json_encode(lang('RoleMng.connection_error_msg'), $jsonFlags) ?>);
+                    if (reqSeq === this.membersRequestSeq) {
+                        this.addToast('error', <?= json_encode(lang('RoleMng.toast_error_title'), $jsonFlags) ?>, <?= json_encode(lang('RoleMng.connection_error_msg'), $jsonFlags) ?>);
+                    }
                 } finally {
-                    this.membersModal.loading = false;
+                    if (reqSeq === this.membersRequestSeq) {
+                        this.membersModal.loading = false;
+                    }
                 }
             },
 
-            /** Prompts confirmation before removing a member from a group. @param {Record<string, any>} member @returns {void} */
+            /**
+             * Prompts confirmation before removing a member from a group.
+             *
+             * @param {Record<string, any>} member Target member record
+             * @returns {void}
+             */
             requestRemoveGroupMember(member) {
                 if (!member || !this.membersModal.group) {
                     return;
@@ -544,7 +617,13 @@ $alpinePayload = [
                 });
             },
 
-            /** Prompts confirmation before revoking a direct permission. @param {Record<string, any>} user @param {string} permKey @returns {void} */
+            /**
+             * Prompts confirmation before revoking a direct permission.
+             *
+             * @param {Record<string, any>} user    Target user record
+             * @param {string}              permKey Permission key
+             * @returns {void}
+             */
             requestRevokeDirectPermission(user, permKey) {
                 if (!user || !permKey) {
                     return;
@@ -558,7 +637,11 @@ $alpinePayload = [
                 });
             },
 
-            /** Executes confirmed group-switch discard, member removal, or direct-permission revocation. @returns {Promise<void>} */
+            /**
+             * Executes confirmed group-switch discard, member removal, or direct-permission revocation.
+             *
+             * @returns {Promise<void>}
+             */
             async executeConfirmAction() {
                 const action = this.confirmModal.action;
                 if (action === 'discard_switch') {
@@ -580,7 +663,7 @@ $alpinePayload = [
                 try {
                     const fd = new FormData();
                     Object.entries(this.confirmModal.payload || {}).forEach(([k, v]) => fd.append(k, String(v)));
-                    const data = await this.requestJson(url, { method: 'POST', body: fd });
+                    const data = await ui.requestJson(this.csrf, this.urls, url, { method: 'POST', body: fd });
                     if (data && data.redirected) {
                         return;
                     }

@@ -9,8 +9,8 @@ use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\Profile\Libraries\ProfileAuditAndIdentityLibrary;
 use Modules\Profile\Libraries\ProfileImageStorage;
+use Modules\Profile\Libraries\ProfileSecurityLifecycleLibrary;
 use Modules\Profile\Libraries\ProfileViewPayloadLibrary;
-use Modules\Profile\Libraries\UserDeviceTracker;
 use Modules\Profile\Models\ProfileModel;
 use Modules\Profile\Models\UserEmailVerificationModel;
 use Modules\Profile\Services\LocationService;
@@ -249,9 +249,11 @@ final class ProfileController extends BaseController
             'marketingConsent'   => $payload['marketingConsent'] ?? false,
             'canAction'          => $payload['canAction'] ?? false,
             'canViewDetails'     => $payload['canViewDetails'] ?? false,
-            'isSuperAdmin'       => $payload['isSuperAdmin'] ?? false,
-            'isMagicLogin'       => $payload['isMagicLogin'] ?? false,
-            'pendingVerifyToken' => $payload['pendingVerifyToken'] ?? '',
+            'isSuperAdmin'          => $payload['isSuperAdmin'] ?? false,
+            'isMagicLogin'          => $payload['isMagicLogin'] ?? false,
+            'hasLocalPassword'      => $payload['hasLocalPassword'] ?? true,
+            'googleOAuthConfigured' => $payload['googleOAuthConfigured'] ?? false,
+            'pendingVerifyToken'    => $payload['pendingVerifyToken'] ?? '',
         ]);
     }
 
@@ -317,7 +319,7 @@ final class ProfileController extends BaseController
                 ], 409);
             }
 
-            return redirect()->back()->with('error', lang('Profile.conflict_error'));
+            return redirect()->to(site_url('profile'))->with('error', lang('Profile.conflict_error'));
         }
 
         $genderOptions  = $this->payloadLibrary->getGenderOptions();
@@ -335,7 +337,7 @@ final class ProfileController extends BaseController
                 ], 422);
             }
 
-            return redirect()->back()->withInput()->with('errors', $errors)->with('error', lang('Profile.form_error'));
+            return redirect()->to(site_url('profile'))->withInput()->with('errors', $errors)->with('error', lang('Profile.form_error'));
         }
 
         $db = $this->profileModel->db;
@@ -369,7 +371,7 @@ final class ProfileController extends BaseController
                 return $this->jsonResponse(['success' => false, 'message' => lang('Profile.profile_update_error')], 500);
             }
 
-            return redirect()->back()->withInput()->with('error', lang('Profile.profile_update_error'));
+            return redirect()->to(site_url('profile'))->withInput()->with('error', lang('Profile.profile_update_error'));
         }
     }
 
@@ -530,7 +532,7 @@ final class ProfileController extends BaseController
         try {
             $user->password = $newPassword;
             $this->userModel->save($user);
-            UserDeviceTracker::revokeAllOtherDevices($userId);
+            ProfileSecurityLifecycleLibrary::hardenAfterCredentialChange($userId, $user, $this->verificationModel, true);
 
             if ($isMagicLogin) {
                 session()->removeTempdata('magicLogin');
@@ -550,7 +552,8 @@ final class ProfileController extends BaseController
                 : [];
 
             return $this->respondOrRedirect(true, lang('Profile.password_update_success'), 200, '?tab=security', [
-                'auditHistory' => $auditHistory,
+                'hasLocalPassword' => true,
+                'auditHistory'     => $auditHistory,
             ]);
         } catch (\Throwable $e) {
             log_message('error', '[Profile] changePassword failed for user {uid}: {msg}', ['uid' => $userId, 'msg' => $e->getMessage()]);

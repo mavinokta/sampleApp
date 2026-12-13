@@ -30,6 +30,9 @@
  * @var list<array<string, mixed>>       $loginHistory
  * @var list<array<string, mixed>>       $auditHistory
  * @var bool|null                        $isMagicLogin
+ * @var bool|null                        $hasLocalPassword
+ * @var bool|null                        $googleOAuthConfigured
+ * @var string|null                      $activeLocale
  * @var string|null                      $pendingVerifyToken
  * @var string|null                      $siteTitle
  */
@@ -52,7 +55,12 @@ $pPhoneCode     = $pVal('phone_country_code');
 $pUpdatedAt     = $pVal('updated_at');
 $pThumbUrl      = (string) ($profileThumbUrl ?? '');
 $pFullName      = trim("{$pFirstName} {$pLastName}") ?: lang('Profile.user_fallback');
-$uEmail         = ! empty($userEmail) ? $userEmail : (is_object($user) ? ($user->getEmail() ?? ($user->email ?? '')) : ($user['email'] ?? ''));
+$uEmail         = (string) ($userEmail ?? '');
+if ($uEmail === '' && is_object($user ?? null)) {
+    $uEmail = (string) ($user->getEmail() ?? ($user->email ?? ''));
+} elseif ($uEmail === '' && is_array($user ?? null)) {
+    $uEmail = (string) ($user['email'] ?? '');
+}
 $pFirstCharBase = $pFirstName ?: ($uEmail ?: 'P');
 $pInitials      = mb_strtoupper(mb_substr($pFirstCharBase, 0, 1, 'UTF-8'), 'UTF-8');
 $canAct         = ! isset($canAction) || (bool) $canAction;
@@ -133,11 +141,21 @@ foreach ($flashMessages as $fm): if ($fm['msg']): ?>
  <?php endforeach; ?>
 </nav>
 
+<?php if (! $canAct): ?>
+<div class="alert-info items-center text-xs font-semibold">
+ <i class="pi pi-info-circle text-base shrink-0"></i>
+ <span><?= esc(lang('Profile.readonly_notice')) ?></span>
+</div>
+<?php endif; ?>
+
+<div x-show="liveToastMsg !== ''" x-cloak x-transition class="alert-success items-center p-2.5 text-xs font-semibold"><i class="pi pi-check-circle text-xs shrink-0"></i><span x-text="liveToastMsg"></span></div>
+<div x-show="liveErrorMsg !== ''" x-cloak x-transition class="alert-error items-center p-2.5 text-xs font-semibold"><i class="pi pi-exclamation-triangle text-xs shrink-0"></i><span x-text="liveErrorMsg"></span></div>
+
 <!-- Form Cards -->
 <div class="card card-body">
  <!-- Tab 1: Profile Info -->
  <div x-show="activeTab === 'profile'">
-  <form action="<?= esc(site_url('/profile/update'), 'attr') ?>" method="post" enctype="multipart/form-data" @input="markDirty()" @submit="clearDirty()" class="space-y-6">
+  <form action="<?= esc(site_url('/profile/update'), 'attr') ?>" method="post" enctype="multipart/form-data" @input="markDirty()" @submit="if (profileSubmitting) { $event.preventDefault(); return; } clearDirty(); profileSubmitting = true" class="space-y-6">
    <?= csrf_field(); ?>
    <input type="hidden" name="expectedUpdatedAt" value="<?= esc((string) $pUpdatedAt, 'attr') ?>" />
    <div class="surface-box flex items-center justify-between gap-3 flex-wrap p-4 rounded-md border border-ld">
@@ -156,7 +174,7 @@ foreach ($flashMessages as $fm): if ($fm['msg']): ?>
     <?php foreach ([['first_name', lang('Profile.profile_page.first_name'), $pFirstName], ['last_name', lang('Profile.profile_page.last_name'), $pLastName]] as [$fKey, $fLabel, $fDef]): ?>
     <div class="space-y-1">
      <label class="form-label text-xs"><?= esc($fLabel) ?> <span class="text-error">*</span></label>
-     <input type="text" name="<?= esc($fKey, 'attr') ?>" value="<?= esc((string) old($fKey, $fDef), 'attr') ?>" <?= $canAct ? '' : 'disabled' ?> class="form-control disabled:opacity-60" required />
+     <input type="text" name="<?= esc($fKey, 'attr') ?>" value="<?= esc((string) old($fKey, $fDef), 'attr') ?>" minlength="2" maxlength="50" <?= $canAct ? '' : 'disabled' ?> class="form-control disabled:opacity-60" required />
     </div>
     <?php endforeach; ?>
     <div class="space-y-1">
@@ -164,10 +182,15 @@ foreach ($flashMessages as $fm): if ($fm['msg']): ?>
      <select name="gender" <?= $canAct ? '' : 'disabled' ?> class="form-select disabled:opacity-60">
       <option value=""><?= esc(lang('Profile.profile_page.select_gender')) ?></option>
       <?php
-      $curLang = service('language')->getLocale() ?? 'tr';
+      $curLang = (string) ($activeLocale ?? 'tr');
       foreach (($yxlOptions['gender'] ?? []) as $opt):
-          $code  = (string) ($opt['code'] ?? '');
-          $label = is_array($opt['name'] ?? null) ? ($opt['name'][$curLang] ?? $opt['name']['tr'] ?? $code) : ($opt['name'] ?? $code);
+          $code     = (string) ($opt['code'] ?? '');
+          $optNames = $opt['name'] ?? null;
+          if (is_array($optNames)) {
+              $label = (string) ($optNames[$curLang] ?? $optNames['tr'] ?? $code);
+          } else {
+              $label = (string) ($optNames ?? $code);
+          }
       ?>
       <option value="<?= esc($code, 'attr') ?>" <?= (old('gender', $pGender) === $code) ? 'selected' : '' ?>><?= esc((string) $label) ?></option>
       <?php endforeach; ?>
@@ -205,22 +228,24 @@ foreach ($flashMessages as $fm): if ($fm['msg']): ?>
        $curPhoneCode = ltrim((string) old('phone_country_code', $pPhoneCode), '+');
        foreach (($phoneCodes ?? []) as $pc):
            $pcCode = (string) ($pc['phonecode'] ?? ltrim((string) ($pc['phone_code'] ?? ''), '+'));
-           if ($pcCode === '') { continue; }
+           if ($pcCode === '') {
+               continue;
+           }
        ?>
        <option value="<?= esc($pcCode, 'attr') ?>" <?= $curPhoneCode === $pcCode ? 'selected' : '' ?>>+<?= esc($pcCode) ?> <?= esc((string) ($pc['name'] ?? '')) ?></option>
        <?php endforeach; ?>
       </select>
-      <input type="text" name="phone" value="<?= esc((string) old('phone', $pPhone), 'attr') ?>" <?= $canAct ? '' : 'disabled' ?> class="form-control grow disabled:opacity-60" placeholder="05XXXXXXXXX" />
+      <input type="text" name="phone" value="<?= esc((string) old('phone', $pPhone), 'attr') ?>" maxlength="20" <?= $canAct ? '' : 'disabled' ?> class="form-control grow disabled:opacity-60" placeholder="05XXXXXXXXX" />
      </div>
     </div>
     <div class="space-y-1">
      <label class="form-label text-xs"><?= esc(lang('Profile.profile_page.age')) ?></label>
-     <input type="number" name="age" value="<?= esc((string) old('age', $pAge), 'attr') ?>" <?= $canAct ? '' : 'disabled' ?> class="form-control disabled:opacity-60" placeholder="25" />
+     <input type="number" name="age" value="<?= esc((string) old('age', $pAge), 'attr') ?>" min="1" max="149" <?= $canAct ? '' : 'disabled' ?> class="form-control disabled:opacity-60" placeholder="25" />
     </div>
    </div>
    <?php if ($canAct): ?>
    <div class="flex justify-end pt-4 border-t border-ld">
-    <button type="submit" class="btn"><i class="pi pi-check text-xs"></i><span><?= esc(lang('Profile.profile_page.update_profile')) ?></span></button>
+    <button type="submit" :disabled="profileSubmitting" class="btn disabled:opacity-50"><i :class="profileSubmitting ? 'pi pi-spin pi-spinner' : 'pi pi-check'" class="text-xs"></i><span><?= esc(lang('Profile.profile_page.update_profile')) ?></span></button>
    </div>
    <?php endif; ?>
   </form>
@@ -237,6 +262,7 @@ foreach ($flashMessages as $fm): if ($fm['msg']): ?>
 </div>
 
 <?= $this->include("Modules\\Profile\\Views\\{$viewFolder}\\{$subViewFolder}\\modals") ?>
+<?= $this->include("Modules\\Profile\\Views\\{$viewFolder}\\{$subViewFolder}\\helpers_script") ?>
 <?= $this->include("Modules\\Profile\\Views\\{$viewFolder}\\{$subViewFolder}\\script") ?>
 </div>
 <?php endif; ?>

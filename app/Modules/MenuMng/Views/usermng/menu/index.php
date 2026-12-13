@@ -94,12 +94,12 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
   </div>
 
   <!-- Level-1 Navigation Tabs -->
-  <nav x-show="canViewDetails" x-cloak class="tab-bar">
-   <button type="button" @click="setActiveTab('tree')" :class="activeTab === 'tree' ? 'tab-item-active' : ''" class="tab-item">
+  <nav x-show="canViewDetails" x-cloak role="tablist" class="tab-bar">
+   <button type="button" role="tab" :aria-selected="activeTab === 'tree'" @click="setActiveTab('tree')" :class="activeTab === 'tree' ? 'tab-item-active' : ''" class="tab-item">
     <i class="pi pi-sitemap text-xs"></i>
     <span><?= esc(lang('MenuMng.tab_tree')) ?></span>
    </button>
-   <button type="button" @click="setActiveTab('audit')" :class="activeTab === 'audit' ? 'tab-item-active' : ''" class="tab-item">
+   <button type="button" role="tab" :aria-selected="activeTab === 'audit'" @click="setActiveTab('audit')" :class="activeTab === 'audit' ? 'tab-item-active' : ''" class="tab-item">
     <i class="pi pi-history text-xs"></i>
     <span><?= esc(lang('MenuMng.tab_audit')) ?></span>
     <span class="badge-pill-primary" x-text="(auditLogs || []).length"></span>
@@ -230,7 +230,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
            canAction ? 'cursor-pointer hover:opacity-80' : 'cursor-default'
           ]"
           class="px-2.5 py-0.5 rounded-full text-xs font-bold border inline-flex items-center gap-1 transition"
-          :title="canAction ? '<?= esc(lang('MenuMng.toggle_status_tooltip'), 'js') ?>' : ''"
+          :title="canAction ? '<?= esc(lang('MenuMng.toggle_status_tooltip'), 'js') ?>' : readonlyReasonTooltip()"
          >
           <i x-show="togglingIds[group.header.id]" class="pi pi-spin pi-spinner text-xs" x-cloak></i>
           <span x-show="!togglingIds[group.header.id]" :class="group.header.is_active == 1 ? 'bg-success' : 'bg-error'" class="w-1.5 h-1.5 rounded-full"></span>
@@ -265,10 +265,14 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
            :draggable="canAction && !savingReorder && !isSearchingTree"
            @dragstart.stop="onItemDragStart($event, gIndex, iIndex)"
            @dragover.prevent.stop="onItemDragOver($event, gIndex, iIndex)"
+           @dragleave.stop="onItemDragLeave($event, gIndex, iIndex)"
            @drop.prevent.stop="onItemDrop($event, gIndex, iIndex)"
+           @dragend.stop="onItemDragEnd()"
            :class="[
             'p-2.5 rounded-md border flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 transition-all duration-200',
-            activeForm.id == subItem.id ? 'ring-2 ring-primary border-primary bg-lightprimary/50' : 'border-ld hover:border-primary/40 bg-white dark:bg-dark'
+            activeForm.id == subItem.id ? 'ring-2 ring-primary border-primary bg-lightprimary/50' : '',
+            (draggedSubItemInfo && draggedSubItemInfo.gIndex === gIndex && draggedSubItemInfo.iIndex === iIndex) ? 'opacity-40 border-dashed border-primary bg-lightprimary/40' : 'border-ld hover:border-primary/40 bg-white dark:bg-dark',
+            (dragOverSubItemInfo && dragOverSubItemInfo.gIndex === gIndex && dragOverSubItemInfo.iIndex === iIndex) ? 'ring-2 ring-primary border-primary bg-lightprimary/50' : ''
            ]"
           >
            <div class="flex items-center gap-3 min-w-0">
@@ -311,7 +315,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
               canAction ? 'cursor-pointer hover:opacity-80' : 'cursor-default'
              ]"
              class="px-2.5 py-0.5 rounded-full text-xs font-bold border inline-flex items-center gap-1 transition"
-             :title="canAction ? '<?= esc(lang('MenuMng.toggle_status_tooltip'), 'js') ?>' : ''"
+             :title="canAction ? '<?= esc(lang('MenuMng.toggle_status_tooltip'), 'js') ?>' : readonlyReasonTooltip()"
             >
              <i x-show="togglingIds[subItem.id]" class="pi pi-spin pi-spinner text-xs" x-cloak></i>
              <span x-show="!togglingIds[subItem.id]" :class="subItem.is_active == 1 ? 'bg-success' : 'bg-error'" class="w-1.5 h-1.5 rounded-full"></span>

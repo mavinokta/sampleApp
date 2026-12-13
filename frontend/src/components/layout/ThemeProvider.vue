@@ -8,6 +8,15 @@
  */
 import { ref, provide, onMounted, onUnmounted, watch, computed } from 'vue'
 
+const VALID_COLOR_THEMES = new Set([
+  'Blue_Theme',
+  'Aqua_Theme',
+  'Purple_Theme',
+  'Green_Theme',
+  'Cyan_Theme',
+  'Orange_Theme'
+])
+
 const initialDomDark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
 const theme = ref(initialDomDark ? 'dark' : 'light')
 const isInitialized = ref(false)
@@ -60,9 +69,17 @@ const handleSiteSettingsUpdated = (event) => {
   if (!detail || typeof detail !== 'object') {
     return
   }
-  const nextColor = detail.colorTheme || detail.defaultColorTheme
-  if (nextColor) {
-    document.documentElement.setAttribute('data-color-theme', String(nextColor))
+  if (typeof window !== 'undefined') {
+    window.__SITE_SETTINGS__ = { ...(window.__SITE_SETTINGS__ || {}), ...detail }
+  }
+  const rawColor = detail.colorTheme || detail.defaultColorTheme
+  if (rawColor) {
+    const cleanColor = String(rawColor).trim()
+    const validColor = VALID_COLOR_THEMES.has(cleanColor) ? cleanColor : 'Blue_Theme'
+    document.documentElement.setAttribute('data-color-theme', validColor)
+    if (typeof window !== 'undefined' && window.__SITE_SETTINGS__) {
+      window.__SITE_SETTINGS__.colorTheme = validColor
+    }
   }
   if (detail.allowThemeSwitch === false) {
     theme.value = resolveTheme(detail.defaultTheme || 'light')
@@ -86,9 +103,13 @@ onMounted(() => {
 
   let initialTheme = resolveTheme(defaultTheme)
   if (allowSwitch) {
-    const savedTheme = localStorage.getItem('theme')
-    if (savedTheme === 'dark' || savedTheme === 'light') {
-      initialTheme = savedTheme
+    try {
+      const savedTheme = localStorage.getItem('theme')
+      if (savedTheme === 'dark' || savedTheme === 'light') {
+        initialTheme = savedTheme
+      }
+    } catch {
+      // Preserve resolved default theme when storage is unavailable
     }
   }
 

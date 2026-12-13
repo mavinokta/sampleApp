@@ -25,7 +25,7 @@ export function useI18n() {
     const parts = key.split('.')
     let current = translations
     for (const p of parts) {
-      if (current && current[p] !== undefined) {
+      if (current && typeof current === 'object' && Object.hasOwn(current, p)) {
         current = current[p]
       } else {
         return fallback || key

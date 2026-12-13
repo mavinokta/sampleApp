@@ -8,12 +8,13 @@
 import { ref, computed, defineAsyncComponent, onMounted, onUnmounted } from 'vue'
 import ZeroBuildHtmlFallback from '@/components/common/ZeroBuildHtmlFallback.vue'
 import { useI18n } from '@/composables/useI18n'
-import { navigateTo } from '@/composables/usePageRouter'
+import { usePageRouter } from '@/composables/usePageRouter'
 import { useToast } from '@/composables/useToast'
 import { auditBadgeClass } from '@/utils/formatters'
 
 const { t, currentLang } = useI18n()
 const { showToast } = useToast()
+const { navigateTo, appMemoryCache } = usePageRouter()
 
 // Auto-discover module Dashboard AddTab components lazily
 const moduleDashTabFiles = import.meta.glob([
@@ -35,7 +36,11 @@ function resolveDashboardTabComponent(compName) {
   return compName && moduleDashTabMap[compName] ? moduleDashTabMap[compName] : null
 }
 
-const rawData = window.vueData || {}
+const rawWindowData = window.vueData && Object.keys(window.vueData).length > 0 ? window.vueData : null
+if (rawWindowData) {
+  appMemoryCache.set('dashboard:main', { ...rawWindowData, flashError: '', flashSuccess: '' })
+}
+const rawData = rawWindowData || appMemoryCache.get('dashboard:main') || {}
 const rawFlashError = String(rawData.flashError || '').trim()
 const rawFlashSuccess = String(rawData.flashSuccess || '').trim()
 if (window.vueModule === 'dashboard' && typeof window.vueData !== 'undefined') {
@@ -67,12 +72,14 @@ const brandColor = ref(rawData.brandColor || 'brand')
 const siteTitle = ref(rawData.siteTitle || t('App.fallback_brand.title'))
 const siteSlogan = ref(rawData.siteSlogan || '')
 const isAdmin = ref(Boolean(rawData.isAdmin))
+const canViewSystemStatus = ref(Boolean(rawData.canViewSystemStatus ?? rawData.isAdmin))
+const engineLocked = ref(Boolean(rawData.engineLocked))
 const adminShortcuts = ref(rawData.adminShortcuts || {
-  users: isAdmin.value,
-  roles: isAdmin.value,
-  modules: isAdmin.value,
-  menus: isAdmin.value,
-  settings: isAdmin.value,
+  users: false,
+  roles: false,
+  modules: false,
+  menus: false,
+  settings: false,
   audit: false
 })
 const userSummary = ref(rawData.userSummary || {
@@ -104,13 +111,14 @@ const activeDashTab = ref(validTabKeys.includes(initialKey) ? initialKey : 'over
  * @returns {void}
  */
 function setDashTab(tabKey) {
-  activeDashTab.value = tabKey
+  const safeKey = validTabKeys.includes(tabKey) ? tabKey : 'overview'
+  activeDashTab.value = safeKey
   if (typeof window !== 'undefined' && window.history && window.history.replaceState) {
     const url = new URL(window.location.href)
-    if (!tabKey || tabKey === 'overview') {
+    if (!safeKey || safeKey === 'overview') {
       url.searchParams.delete('tab')
     } else {
-      url.searchParams.set('tab', tabKey)
+      url.searchParams.set('tab', safeKey)
     }
     window.history.replaceState({}, '', url.pathname + url.search + url.hash)
   }
@@ -224,10 +232,12 @@ function actionLabel(action) {
     </div>
 
     <!-- Dynamic Dashboard Tabs (`Config/Module.php` dashboardTabs + `Frontend/views/*Tab*.vue`) -->
-    <nav v-if="moduleDashboardTabs.length > 0" class="tab-bar" role="tablist">
+    <nav v-if="moduleDashboardTabs.length > 0" class="tab-bar" role="tablist" :aria-label="t('App.dashboard_page.title')">
       <button
         type="button"
         role="tab"
+        id="dash-tab-overview"
+        aria-controls="dash-panel-overview"
         :aria-selected="activeDashTab === 'overview'"
         @click="setDashTab('overview')"
         :class="activeDashTab === 'overview' ? 'tab-item-active' : ''"
@@ -242,6 +252,8 @@ function actionLabel(action) {
         :key="dTab.key"
         type="button"
         role="tab"
+        :id="'dash-tab-' + dTab.key"
+        :aria-controls="'dash-panel-' + dTab.key"
         :aria-selected="activeDashTab === dTab.key"
         @click="setDashTab(dTab.key)"
         :class="activeDashTab === dTab.key ? 'tab-item-active' : ''"
@@ -255,7 +267,12 @@ function actionLabel(action) {
 
     <!-- Active Module Dashboard AddTab Content -->
     <template v-for="dTab in moduleDashboardTabs" :key="'panel-' + dTab.key">
-      <div v-if="activeDashTab === dTab.key">
+      <div
+        v-if="activeDashTab === dTab.key"
+        role="tabpanel"
+        :id="'dash-panel-' + dTab.key"
+        :aria-labelledby="'dash-tab-' + dTab.key"
+      >
         <component
           :is="resolveDashboardTabComponent(dTab.vueComponent)"
           v-if="resolveDashboardTabComponent(dTab.vueComponent)"
@@ -269,7 +286,13 @@ function actionLabel(action) {
       </div>
     </template>
 
-    <div v-show="activeDashTab === 'overview'" class="space-y-6">
+    <div
+      v-show="activeDashTab === 'overview'"
+      role="tabpanel"
+      id="dash-panel-overview"
+      :aria-labelledby="moduleDashboardTabs.length > 0 ? 'dash-tab-overview' : undefined"
+      class="space-y-6"
+    >
       <!-- Standard User Welcome & Quick Access Card -->
       <div v-if="!isAdmin" class="card card-body">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -420,8 +443,9 @@ function actionLabel(action) {
       </div>
 
       <!-- Admin System Status & Recent Activity (Audit Trail) -->
-      <div v-if="isAdmin" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div v-if="canViewSystemStatus || adminShortcuts.audit" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div
+          v-if="canViewSystemStatus"
           class="card card-body flex flex-col justify-between"
           :class="adminShortcuts.audit ? 'lg:col-span-4' : 'lg:col-span-12'"
         >
@@ -440,8 +464,12 @@ function actionLabel(action) {
                 <span class="text-muted">
                   {{ t('App.dashboard_page.active_frontend_engine') }}
                 </span>
-                <span class="badge-primary uppercase font-bold">
-                  {{ systemStatus.engine || 'vue' }}
+                <span
+                  class="badge-primary uppercase font-bold inline-flex items-center gap-1"
+                  :title="engineLocked ? t('App.dashboard_page.engine_locked_hint') : undefined"
+                >
+                  <i v-if="engineLocked" class="pi pi-lock text-xs" aria-hidden="true"></i>
+                  <span>{{ systemStatus.engine || 'vue' }}</span>
                 </span>
               </div>
               <div class="flex items-center justify-between py-2 border-b border-ld">
@@ -490,7 +518,11 @@ function actionLabel(action) {
           </div>
         </div>
 
-        <div v-if="adminShortcuts.audit" class="lg:col-span-8 card card-body">
+        <div
+          v-if="adminShortcuts.audit"
+          class="card card-body"
+          :class="canViewSystemStatus ? 'lg:col-span-8' : 'lg:col-span-12'"
+        >
           <div class="flex items-center justify-between mb-4">
             <h3 class="text-sm font-bold text-ld flex items-center gap-2">
               <i class="pi pi-history text-secondary"></i>

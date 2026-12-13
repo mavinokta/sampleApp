@@ -196,3 +196,30 @@ export const toSafeHref = (rawUrl, allowExternal = false) => {
   }
   return '#'
 }
+
+/**
+ * Validates that a link target is a safe root-relative path or same-origin HTTP(S) URL.
+ *
+ * @param {string|null|undefined} rawUrl Candidate href string
+ * @returns {string} Sanitized same-origin URL or `'#'`
+ */
+export const toSafeSameOriginHref = (rawUrl) => {
+  const clean = String(rawUrl || '').trim()
+  if (clean === '' || clean === '#') {
+    return '#'
+  }
+  if (/^\/(?!\/)/.test(clean)) {
+    return clean
+  }
+  if (typeof window !== 'undefined' && window.location && /^https?:\/\//i.test(clean)) {
+    try {
+      const parsed = new URL(clean, window.location.origin)
+      if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.origin === window.location.origin) {
+        return parsed.href
+      }
+    } catch {
+      return '#'
+    }
+  }
+  return '#'
+}

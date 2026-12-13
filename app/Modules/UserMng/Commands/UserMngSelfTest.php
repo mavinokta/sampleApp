@@ -6,8 +6,10 @@ namespace Modules\UserMng\Commands;
 
 use CodeIgniter\CLI\BaseCommand;
 use CodeIgniter\CLI\CLI;
+use CodeIgniter\Filters\CSRF;
 use CodeIgniter\Test\TestResponse;
 use Config\Services;
+use Modules\LegalMng\Filters\LegalConsentFilter;
 use Modules\Profile\Libraries\GoogleOAuthLibrary;
 use Modules\Profile\Libraries\ProfileImageStorage;
 use Modules\UserMng\Entities\User as UserMngEntity;
@@ -17,10 +19,12 @@ use Modules\UserMng\Controllers\UserMngListController;
 use Modules\UserMng\Controllers\UserMngProfileController;
 use Modules\UserMng\Controllers\UserMngSecurityController;
 use Modules\UserMng\Controllers\UserMngStatusController;
+use Modules\UserMng\Filters\ActiveAccountAuthFilter;
 use Modules\UserMng\Libraries\UserAccessPolicyLibrary;
 use Modules\UserMng\Libraries\UserAccountLifecycleLibrary;
 use Modules\UserMng\Libraries\UserAvatarUploadLibrary;
 use Modules\UserMng\Libraries\UserDetailPayloadLibrary;
+use Modules\UserMng\Libraries\UserListQueryLibrary;
 use Modules\UserMng\Models\UserModel;
 use Modules\UserMng\Validation\GoogleCompleteValidation;
 use Modules\UserMng\Validation\UserMngValidation;
@@ -104,6 +108,10 @@ final class UserMngSelfTest extends BaseCommand
             && (new \ReflectionClass(UserAccessPolicyLibrary::class))->getTraitNames() === []
             && (new \ReflectionClass(UserAvatarUploadLibrary::class))->isFinal()
             && (new \ReflectionClass(UserAvatarUploadLibrary::class))->getTraitNames() === []
+            && (new \ReflectionClass(UserListQueryLibrary::class))->isFinal()
+            && (new \ReflectionClass(UserListQueryLibrary::class))->getTraitNames() === []
+            && (new \ReflectionClass(ActiveAccountAuthFilter::class))->isFinal()
+            && (new \ReflectionClass(ActiveAccountAuthFilter::class))->getTraitNames() === []
             && ! is_dir(APPPATH . 'Modules/UserMng/Models/Traits')
             && ! is_file(APPPATH . 'Modules/UserMng/Controllers/UserMngBaseController.php')
             && ! is_file(APPPATH . 'Modules/UserMng/Controllers/AuthController.php')
@@ -173,12 +181,20 @@ final class UserMngSelfTest extends BaseCommand
         );
         $filtersConfig = config(\Config\Filters::class);
         $csrfBefore    = (array) ($filtersConfig->filters['csrf']['before'] ?? []);
+        $regGuardPaths = (array) ($filtersConfig->filters['legal_register_guard']['before'] ?? []);
+        $regGuardAlias = $filtersConfig->aliases['legal_register_guard'] ?? null;
         $this->check(
-            'UserMng Registrar::Filters() enforces CSRF before-filter on Shield auth routes (login, register, auth/a/*)',
+            'UserMng Registrar::Filters() enforces CSRF, active_account_auth & auth-rates on Shield auth routes',
             in_array('login', $csrfBefore, true)
                 && in_array('login/*', $csrfBefore, true)
-                && in_array('register', $csrfBefore, true)
+                && ! in_array('register', $csrfBefore, true)
                 && in_array('auth/a/*', $csrfBefore, true)
+                && $regGuardAlias === [CSRF::class, LegalConsentFilter::class]
+                && in_array('register', $regGuardPaths, true)
+                && in_array('register/*', $regGuardPaths, true)
+                && in_array('forgot-password', (array) ($filtersConfig->filters['active_account_auth']['before'] ?? []), true)
+                && in_array('sifremi-unuttum', (array) ($filtersConfig->filters['active_account_auth']['before'] ?? []), true)
+                && ! in_array('auth/*', (array) ($filtersConfig->filters['auth-rates']['before'] ?? []), true)
         );
 
         // 3) Input normalizer ("null" / "undefined" -> "")
@@ -269,13 +285,17 @@ final class UserMngSelfTest extends BaseCommand
             APPPATH . 'Modules/UserMng/Views/auth/email_2fa_show.php',
             APPPATH . 'Modules/UserMng/Views/auth/email_2fa_verify.php',
             APPPATH . 'Modules/UserMng/Views/auth/email_activate_show.php',
+            APPPATH . 'Modules/UserMng/Views/auth/google_complete.php',
             APPPATH . 'Modules/UserMng/Views/usermng/list/content.php',
+            APPPATH . 'Modules/UserMng/Views/usermng/list/delete_modal.php',
+            APPPATH . 'Modules/UserMng/Views/usermng/list/filters_strip.php',
             APPPATH . 'Modules/UserMng/Views/usermng/list/index.php',
             APPPATH . 'Modules/UserMng/Views/usermng/list/script.php',
             APPPATH . 'Modules/UserMng/Views/usermng/add/content.php',
             APPPATH . 'Modules/UserMng/Views/usermng/add/index.php',
             APPPATH . 'Modules/UserMng/Views/usermng/add/script.php',
             APPPATH . 'Modules/UserMng/Views/usermng/edit/content.php',
+            APPPATH . 'Modules/UserMng/Views/usermng/edit/helpers_script.php',
             APPPATH . 'Modules/UserMng/Views/usermng/edit/index.php',
             APPPATH . 'Modules/UserMng/Views/usermng/edit/permissions_panel.php',
             APPPATH . 'Modules/UserMng/Views/usermng/edit/security_panel.php',
@@ -301,7 +321,7 @@ final class UserMngSelfTest extends BaseCommand
                 $noBrowserConfirm = false;
             }
         }
-        $this->check('All 19 UserMng HTML/SSR & Auth view files exist', $allViewsExist);
+        $this->check('All 23 UserMng HTML/SSR & Auth view files exist', $allViewsExist);
         $this->check('No select-none in UserMng views (Universal Blue Drag Text Selection)', $noSelectNone);
         $this->check('No inline style="..." in UserMng views (Strict No-Custom-CSS)', $noInlineStyle);
         $this->check('No browser confirm() in UserMng HTML views (Biblio delete_confirm_modal parity)', $noBrowserConfirm);
@@ -342,11 +362,11 @@ final class UserMngSelfTest extends BaseCommand
             }
             $uRaw   = (string) file_get_contents($uf->getPathname());
             $uLines = substr_count(rtrim($uRaw, "\n"), "\n") + 1;
-            if ($uLines >= 780 || strlen($uRaw) >= 44500) {
+            if ($uLines >= 700 || strlen($uRaw) >= 40000) {
                 $budgetOk = false;
             }
         }
-        $this->check('All files in app/Modules/UserMng stay under <780 lines and <44,500 bytes', $budgetOk);
+        $this->check('All files in app/Modules/UserMng stay under <700 lines and <40,000 bytes', $budgetOk);
         $authLogoutOk = true;
         foreach ([
             APPPATH . 'Modules/UserMng/Views/auth/email_2fa_show.php',
@@ -557,6 +577,53 @@ final class UserMngSelfTest extends BaseCommand
         $this->check(
             'Public Google OAuth routes, username validation rules, and custom callback URI override verified',
             $gRoutesOk && isset($gRules['username']) && $gAuthUrlOk
+        );
+
+        // 17) Behavioral inactive/banned auth block & lifecycle artifact cleanup contract
+        $inactiveEntity = new UserMngEntity(['id' => 999991, 'username' => 'inactive_probe', 'active' => 0]);
+        $bannedEntity   = new UserMngEntity(['id' => 999992, 'username' => 'banned_probe', 'active' => 1, 'status' => 'banned']);
+        $activeEntity   = new UserMngEntity(['id' => 999993, 'username' => 'active_probe', 'active' => 1]);
+        $blockBehavior  = UserAccountLifecycleLibrary::isUserBlockedFromAuth($inactiveEntity) === true
+            && UserAccountLifecycleLibrary::isUserBlockedFromAuth($bannedEntity) === true
+            && UserAccountLifecycleLibrary::isUserBlockedFromAuth($activeEntity) === false;
+        $cleanupTargets = str_contains($lifecycleSrc, 'user_email_verifications')
+            && ! str_contains($lifecycleSrc, "'user_verifications'");
+        $nameMulti      = GoogleLoginController::splitFullNameForProfile('Ahmet Emre Yılmaz', 'ahmet.yilmaz');
+        $nameSingle     = GoogleLoginController::splitFullNameForProfile('Ahmet', 'ahmet');
+        $nameFallback   = GoogleLoginController::splitFullNameForProfile('', 'john.doe');
+        $nameSplitOk    = $nameMulti['first_name'] === 'Ahmet Emre' && $nameMulti['last_name'] === 'Yılmaz'
+            && $nameSingle['first_name'] === 'Ahmet' && $nameSingle['last_name'] === ''
+            && $nameFallback['first_name'] === 'john' && $nameFallback['last_name'] === 'doe';
+        $this->check(
+            'Inactive/banned auth block, user_email_verifications cleanup & Google name split verified',
+            $blockBehavior && $cleanupTargets && $nameSplitOk
+        );
+
+        // 18) CSV export RBAC gate, FORBIDDEN error_code contract & Vue SSR window.vueFlash bridge
+        $exportFilterOk = str_contains($routesSrc, "export', 'UserMngListController::export', ['filter' => ['custom_permission:usermng.view,usermng.action'");
+        $forbiddenOk    = str_contains($listCtrlSrc, "'error_code' => 'FORBIDDEN'")
+            && str_contains($addCtrlSrc, "'error_code' => 'FORBIDDEN'")
+            && str_contains($profCtrlSrc, "'error_code' => 'FORBIDDEN'")
+            && str_contains($secCtrlSrc, "'error_code' => 'FORBIDDEN'");
+        session()->setFlashdata('error', 'probe_flash_err');
+        $origFlashReq = service('request');
+        try {
+            Services::injectMock('request', Services::incomingrequest(null, false));
+            Services::resetSingle('security');
+            $listBridgeOut = view('Modules\\UserMng\\Views\\usermng\\list\\content', ['users' => [], 'groups' => [], 'summary' => []], ['saveData' => false]);
+            session()->setFlashdata('error', 'probe_flash_err');
+            $editBridgeOut = view('Modules\\UserMng\\Views\\usermng\\edit\\content', ['user' => (object) ['id' => 1], 'profile' => (object) ['id' => 1]], ['saveData' => false]);
+            $flashBridgeOk = str_contains($listBridgeOut, 'window.vueFlash') && str_contains($listBridgeOut, 'probe_flash_err')
+                && str_contains($editBridgeOut, 'window.vueFlash') && str_contains($editBridgeOut, 'probe_flash_err');
+        } finally {
+            Services::injectMock('request', $origFlashReq);
+            Services::resetSingle('security');
+            Services::resetSingle('renderer');
+            session()->remove('error');
+        }
+        $this->check(
+            'Export RBAC gate, JSON FORBIDDEN error_code contract & Vue window.vueFlash bridge verified',
+            $exportFilterOk && $forbiddenOk && $flashBridgeOk
         );
 
         CLI::newLine();

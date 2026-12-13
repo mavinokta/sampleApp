@@ -9,6 +9,7 @@ use CodeIgniter\Shield\Entities\User as ShieldUser;
 use Modules\MenuMng\Models\MenuModel;
 use Modules\ModuleMng\Libraries\ModuleManager;
 use Modules\ModuleMng\Models\SystemActivityLogModel;
+use Modules\SettingsMng\Libraries\HostProfileLibrary;
 use Modules\UserMng\Models\UserModel;
 
 /**
@@ -67,24 +68,21 @@ final class RoleAccessPolicyLibrary
     {
         $expanded = [];
         foreach ($rawPermissions as $permPattern) {
-            $pattern = (string) $permPattern;
+            $pattern = trim((string) $permPattern);
+            if ($pattern === '') {
+                continue;
+            }
             if ($pattern === '*') {
                 foreach ($allPermissionNames as $pName) {
-                    $expanded[] = $pName;
+                    $expanded[] = (string) $pName;
                 }
                 continue;
             }
-            if (str_contains($pattern, '*')) {
-                $prefix = rtrim(str_replace('*', '', $pattern), '.');
-                foreach ($allPermissionNames as $pName) {
-                    if ($pName === $prefix || str_starts_with((string) $pName, $prefix . '.')) {
-                        $expanded[] = $pName;
-                    }
+            foreach ($allPermissionNames as $pName) {
+                $permKey = (string) $pName;
+                if ($pattern === $permKey || PermissionMatcher::matches($permKey, [$pattern])) {
+                    $expanded[] = $permKey;
                 }
-                continue;
-            }
-            if (in_array($pattern, $allPermissionNames, true)) {
-                $expanded[] = $pattern;
             }
         }
 
@@ -123,11 +121,165 @@ final class RoleAccessPolicyLibrary
         if ($actor === null) {
             return false;
         }
+        if (class_exists(HostProfileLibrary::class) && ! HostProfileLibrary::isModuleAllowedForHost('usermng')) {
+            return false;
+        }
         if ($isTargetSuperAdmin && ! $actor->inGroup('superadmin')) {
             return false;
         }
 
         return $actor->can('usermng.access') && ($actor->can('usermng.view') || $actor->can('usermng.action'));
+    }
+
+    /**
+     * Normalizes an application-relative URI path by decoding percent sequences,
+     * trimming the subdirectory `baseURL` prefix, and stripping repeated `index.php` segments.
+     *
+     * @param string $rawUriPath Raw URI path or `uri_string()` output
+     *
+     * @return string
+     */
+    public static function normalizeRelativeAppPath(string $rawUriPath): string
+    {
+        $decoded = $rawUriPath;
+        for ($i = 0; $i < 3; $i++) {
+            $next = rawurldecode($decoded);
+            if ($next === $decoded) {
+                break;
+            }
+            $decoded = $next;
+        }
+
+        $basePath = rtrim((string) (parse_url(site_url('/'), PHP_URL_PATH) ?? ''), '/');
+        $normPath = '/' . ltrim($decoded, '/');
+        if ($basePath !== '' && ($normPath === $basePath || str_starts_with($normPath, $basePath . '/'))) {
+            $normPath = substr($normPath, strlen($basePath)) ?: '/';
+        }
+
+        $rel = ltrim($normPath, '/');
+        while ($rel === 'index.php' || str_starts_with($rel, 'index.php/')) {
+            $rel = ltrim(substr($rel, strlen('index.php')), '/');
+        }
+
+        return trim($rel, '/');
+    }
+
+    /**
+     * Validates a candidate return URL against same-origin, subdirectory `baseURL`, path traversal,
+     * self-loop, API/JSON endpoint, and auth-flow rules (`CTL-02` CWE-601 hardening).
+     *
+     * @param string|null $candidateUrl Candidate URL from `previous_url()` or `HTTP_REFERER`
+     * @param string      $fallbackUrl  Safe internal fallback URL when validation rejects `$candidateUrl`
+     *
+     * @return string
+     */
+    public static function resolveSafeReturnUrl(?string $candidateUrl, string $fallbackUrl = ''): string
+    {
+        $safeFallback = $fallbackUrl !== '' ? $fallbackUrl : site_url('rolemng');
+        $url          = trim((string) ($candidateUrl ?? ''));
+        if ($url === '' || preg_match('/[\x00-\x1F\x7F\\\\]/', $url)) {
+            return $safeFallback;
+        }
+
+        $targetParts = parse_url($url);
+        $baseParts   = parse_url(site_url('/'));
+        if (! is_array($targetParts) || ! is_array($baseParts)) {
+            return $safeFallback;
+        }
+        if (! empty($targetParts['user']) || ! empty($targetParts['pass'])) {
+            return $safeFallback;
+        }
+
+        $scheme = strtolower((string) ($targetParts['scheme'] ?? ''));
+        if (! in_array($scheme, ['http', 'https'], true)) {
+            return $safeFallback;
+        }
+
+        $targetHost = strtolower((string) ($targetParts['host'] ?? ''));
+        $baseHost   = strtolower((string) ($baseParts['host'] ?? ''));
+        if ($targetHost === '' || $baseHost === '' || $targetHost !== $baseHost) {
+            return $safeFallback;
+        }
+
+        $targetPort = (int) ($targetParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        $baseScheme = strtolower((string) ($baseParts['scheme'] ?? 'http'));
+        $basePort   = (int) ($baseParts['port'] ?? ($baseScheme === 'https' ? 443 : 80));
+        if ($targetPort !== $basePort) {
+            return $safeFallback;
+        }
+
+        $decodedPath = (string) ($targetParts['path'] ?? '/');
+        for ($i = 0; $i < 3; $i++) {
+            $next = rawurldecode($decodedPath);
+            if ($next === $decodedPath) {
+                break;
+            }
+            $decodedPath = $next;
+        }
+        if (str_contains($decodedPath, '\\') || str_contains($decodedPath, "\0")) {
+            return $safeFallback;
+        }
+
+        foreach (explode('/', $decodedPath) as $segment) {
+            if ($segment === '.' || $segment === '..') {
+                return $safeFallback;
+            }
+        }
+
+        $basePath = rtrim((string) ($baseParts['path'] ?? ''), '/');
+        $normPath = '/' . ltrim($decodedPath, '/');
+        if ($basePath !== '' && $normPath !== $basePath && ! str_starts_with($normPath, $basePath . '/')) {
+            return $safeFallback;
+        }
+
+        $relPath = ltrim(substr($normPath, strlen($basePath)), '/');
+        while ($relPath === 'index.php' || str_starts_with(strtolower($relPath), 'index.php/')) {
+            $relPath = ltrim(substr($relPath, strlen('index.php')), '/');
+        }
+
+        $relLower   = strtolower(trim($relPath, '/'));
+        $currentRel = strtolower(self::normalizeRelativeAppPath(function_exists('uri_string') ? uri_string() : ''));
+        if ($relLower === $currentRel) {
+            return $safeFallback;
+        }
+
+        $isUnsafeTarget = $relLower === 'logout'
+            || str_starts_with($relLower, 'logout/')
+            || $relLower === 'verify-magic-link'
+            || str_starts_with($relLower, 'verify-magic-link/')
+            || str_starts_with($relLower, 'auth/a/handle')
+            || str_starts_with($relLower, 'auth/a/verify')
+            || $relLower === 'api'
+            || str_starts_with($relLower, 'api/')
+            || str_contains('/' . $relLower . '/', '/api/')
+            || str_ends_with($relLower, '/csrf')
+            || str_contains('/' . $relLower . '/', '/group-users/');
+        if ($isUnsafeTarget) {
+            return $safeFallback;
+        }
+
+        $isLoggedIn = false;
+        $isPending  = false;
+        try {
+            if (function_exists('auth')) {
+                $isLoggedIn = auth()->loggedIn();
+                if ($isLoggedIn || auth('session')->getAuthenticator()->isPending()) {
+                    $isPending = auth('session')->getAuthenticator()->isPending();
+                }
+            }
+        } catch (\Throwable $e) {
+            $isPending = false;
+        }
+
+        $guestAuthPaths = ['login', 'register', 'forgot-password', 'sifremi-unuttum', 'magic-link'];
+        if ($isLoggedIn && in_array($relLower, $guestAuthPaths, true)) {
+            return $safeFallback;
+        }
+        if ($relLower === 'auth/a/show' && $isLoggedIn && ! $isPending) {
+            return $safeFallback;
+        }
+
+        return $url;
     }
 
     /**

@@ -22,11 +22,12 @@ $alpinePayload = [
     'allLanguages'    => $allLanguages ?? [],
     'csrfName'        => csrf_token(),
     'csrfHash'        => csrf_hash(),
-    'csrfHeader'      => config('Security')->headerName ?? 'X-CSRF-TOKEN',
+    'csrfHeader'      => csrf_header(),
     'urls'            => [
         'csrf'          => site_url('/menumng/csrf'),
         'save'          => site_url('/menulangmng/save'),
         'saveLanguages' => site_url('/menulangmng/save-languages'),
+        'menumng'       => site_url('/menumng'),
         'login'         => site_url('/login'),
     ],
     'labels' => [
@@ -38,6 +39,8 @@ $alpinePayload = [
         'saveError'      => lang('MenuMng.save_error'),
         'connError'      => lang('MenuMng.server_conn_error'),
         'toastSuccess'   => lang('MenuMng.toast_success_title'),
+        'readonlyReason' => lang('MenuMng.readonly_reason'),
+        'hierarchyBtn'   => lang('MenuMng.menu_hierarchy_btn'),
         'defaultLocked'  => lang('MenuMng.langmng_default_lang_locked', [strtoupper((string) ($defaultLanguage ?? 'tr'))]),
     ],
 ];
@@ -73,6 +76,9 @@ $alpinePayload = [
             activeGroupKey: 'all',
             groupSearch: '',
             isSubmitting: false,
+            unsavedModalOpen: false,
+            unsavedDetail: '',
+            pendingNavCallback: null,
             feedbackMsg: '',
             feedbackType: 'success',
             toasts: [],
@@ -153,12 +159,17 @@ $alpinePayload = [
                 });
                 return rows;
             },
-            /** Registers browser `beforeunload` warning for unsaved edits. @returns {void} */
+            /** Registers browser `beforeunload` warning for unsaved edits and Escape key handler. @returns {void} */
             init() {
                 window.addEventListener('beforeunload', (event) => {
                     if (this.isDirty) {
                         event.preventDefault();
                         event.returnValue = '';
+                    }
+                });
+                document.addEventListener('keydown', (event) => {
+                    if (event.key === 'Escape' && this.unsavedModalOpen) {
+                        this.cancelDiscardChanges();
                     }
                 });
             },
@@ -167,14 +178,98 @@ $alpinePayload = [
                 const code = String((row && row.code) || '').trim().toLowerCase();
                 return code !== '' && code === this.defaultLanguage;
             },
-            /** Returns localized default-language lock tooltip text. @returns {string} */
-            defaultLangLockedMsg() {
+            /** Returns localized default-language or read-only lock tooltip text without nested ternaries. @param {Record<string, any>} [row=null] @returns {string} */
+            defaultLangLockedMsg(row = null) {
+                if (!this.canAction) {
+                    return L.readonlyReason || '';
+                }
+                if (row !== null && !this.isDefaultLanguageRow(row)) {
+                    return '';
+                }
                 return L.defaultLocked || '';
             },
-            /** Switches active sidebar group. @param {string} key @returns {void} */
+            /** Returns alert class for floating toast type avoiding nested ternaries. @param {string} type @returns {string} */
+            toastAlertClass(type) {
+                const map = { success: 'alert-success', error: 'alert-error' };
+                return map[type] || 'alert-info';
+            },
+            /** Returns PrimeIcon class for floating toast type avoiding nested ternaries. @param {string} type @returns {string} */
+            toastIconClass(type) {
+                const map = { success: 'pi pi-check-circle', error: 'pi pi-exclamation-triangle' };
+                return map[type] || 'pi pi-info-circle';
+            },
+            /** Resolves localized placeholder for a translation input box. @param {Record<string, any>} lang @returns {string} */
+            langInputPlaceholder(lang) {
+                const names = lang && lang.name && typeof lang.name === 'object' ? lang.name : {};
+                const lbl = names[this.activeLocale] || names.tr || names.en || '';
+                const codeUp = String((lang && lang.code) || '').toUpperCase();
+                return lbl ? `${lbl} (${codeUp})...` : `${codeUp}...`;
+            },
+            /** Opens confirmation modal before discarding unsaved edits. @param {string} detail @param {Function} fn @returns {void} */
+            guardUnsavedNav(detail, fn) {
+                this.unsavedDetail = detail || '';
+                this.pendingNavCallback = fn;
+                this.unsavedModalOpen = true;
+            },
+            /** Confirms discarding dirty changes and executes pending navigation callback. @returns {void} */
+            confirmDiscardChanges() {
+                const cb = this.pendingNavCallback;
+                this.unsavedModalOpen = false;
+                this.unsavedDetail = '';
+                this.pendingNavCallback = null;
+                if (typeof cb === 'function') {
+                    cb();
+                }
+            },
+            /** Closes unsaved-changes confirmation modal without discarding edits. @returns {void} */
+            cancelDiscardChanges() {
+                this.unsavedModalOpen = false;
+                this.unsavedDetail = '';
+                this.pendingNavCallback = null;
+            },
+            /** Switches active sidebar group while guarding unsaved edits when switching modes. @param {string} key @returns {void} */
             selectGroup(key) {
-                this.activeGroupKey = key;
-                this.feedbackMsg = '';
+                const applySelect = () => {
+                    this.activeGroupKey = key;
+                    this.feedbackMsg = '';
+                };
+                if (this.canAction && (this.activeGroupKey === 'languageOptions' || key === 'languageOptions') && this.activeGroupKey !== key) {
+                    try {
+                        const saved = JSON.parse(this.savedSnapshot || '{}');
+                        const modeDirty = this.activeGroupKey === 'languageOptions'
+                            ? JSON.stringify(this.allLanguages) !== JSON.stringify(saved.allLanguages || [])
+                            : JSON.stringify(this.menuTree) !== JSON.stringify(saved.menuTree || []);
+                        if (modeDirty) {
+                            const grp = this.sidebarGroups.find((g) => g.key === key);
+                            this.guardUnsavedNav((grp && grp.title) || key, applySelect);
+                            return;
+                        }
+                    } catch {
+                        // Ignore snapshot parse issues
+                    }
+                }
+                applySelect();
+            },
+            /** Guards navigation link back to `/menumng` when dirty edits exist. @returns {void} */
+            goBackToMenuMng() {
+                const targetUrl = this.urls.menumng || '/menumng';
+                if (this.isDirty) {
+                    this.guardUnsavedNav(L.hierarchyBtn || 'MenuMng', () => window.location.assign(targetUrl));
+                    return;
+                }
+                window.location.assign(targetUrl);
+            },
+            /** Flattens all menu headers and items across all groups for multi-group translation saving. @returns {Array<Record<string, any>>} */
+            collectAllItems() {
+                const flat = [];
+                (this.menuTree || []).forEach((g) => {
+                    if (!g || !g.header) {
+                        return;
+                    }
+                    flat.push(g.header);
+                    (g.items || []).forEach((sub) => flat.push(sub));
+                });
+                return flat;
             },
             /** Syncs Turkish title updates back into item `title`. @param {Record<string, any>} item @param {string} code @returns {void} */
             onItemLangInput(item, code) {
@@ -315,7 +410,7 @@ $alpinePayload = [
                 const url = isLangOpt ? this.urls.saveLanguages : this.urls.save;
                 const payload = isLangOpt
                     ? { languages: this.allLanguages }
-                    : { group_key: this.activeGroupKey, expected_snapshot_hash: this.snapshotHash, items: this.displayedItems };
+                    : { group_key: this.activeGroupKey, expected_snapshot_hash: this.snapshotHash, items: this.collectAllItems() };
                 try {
                     const data = await this.requestJson(url, payload);
                     if (data.redirected) {

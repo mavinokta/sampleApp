@@ -19,7 +19,12 @@
  * @var bool|null                   $marketingConsent
  * @var int|null                    $rememberTokenCount
  */
-$uEmailInit = ! empty($userEmail) ? $userEmail : (is_object($user ?? null) ? ($user->getEmail() ?? ($user->email ?? '')) : ($user['email'] ?? ''));
+$uEmailInit = (string) ($userEmail ?? '');
+if ($uEmailInit === '' && is_object($user ?? null)) {
+    $uEmailInit = (string) ($user->getEmail() ?? ($user->email ?? ''));
+} elseif ($uEmailInit === '' && is_array($user ?? null)) {
+    $uEmailInit = (string) ($user['email'] ?? '');
+}
 $validTabIds = ['profile', 'security'];
 foreach (($moduleProfileTabs ?? []) as $mTabRow) {
     if (! empty($mTabRow['key'])) {
@@ -83,7 +88,15 @@ document.addEventListener('alpine:init', () => {
         rememberTokenCount: 0,
         sessionsRevoking: false,
         deviceRevokingId: '',
+        profileSubmitting: false,
+        passwordSubmitting: false,
+        avatarSubmitting: false,
+        googleUnlinking: false,
+        deleteSubmitting: false,
+        uploadPreviewUrl: '',
+        uploadFileError: '',
         liveToastMsg: '',
+        liveErrorMsg: '',
         csrfTokenName: 'csrf_test_name',
         csrfHeader: 'X-CSRF-TOKEN',
         csrfHash: '',
@@ -238,25 +251,11 @@ document.addEventListener('alpine:init', () => {
          * @returns {void}
          */
         syncCsrfFromResponse(data) {
-            if (!data || !data.csrfHash) {
-                return;
-            }
-            const hash = String(data.csrfHash);
-            this.csrfHash = hash;
-            const meta = document.querySelector(`meta[name="${this.csrfHeader}"]`);
-            if (meta) {
-                meta.setAttribute('content', hash);
-            }
-            document.querySelectorAll(`input[name="${this.csrfTokenName}"]`).forEach((inp) => {
-                inp.value = hash;
-            });
-            if (typeof window.__syncCsrfTokenDom === 'function') {
-                window.__syncCsrfTokenDom(hash);
-            }
+            window.__profileUiHelpers.syncCsrfDom(this, data);
         },
 
         /**
-         * Displays a transient status toast for 3.5 seconds.
+         * Displays a transient success toast for 3.5 seconds.
          *
          * @param {string} msg Notification message
          * @returns {void}
@@ -265,12 +264,32 @@ document.addEventListener('alpine:init', () => {
             if (!msg) {
                 return;
             }
+            this.liveErrorMsg = '';
             this.liveToastMsg = msg;
             setTimeout(() => {
                 if (this.liveToastMsg === msg) {
                     this.liveToastMsg = '';
                 }
             }, 3500);
+        },
+
+        /**
+         * Displays a transient error alert for 5 seconds.
+         *
+         * @param {string} msg Error notification message
+         * @returns {void}
+         */
+        showErrorToast(msg) {
+            if (!msg) {
+                return;
+            }
+            this.liveToastMsg = '';
+            this.liveErrorMsg = msg;
+            setTimeout(() => {
+                if (this.liveErrorMsg === msg) {
+                    this.liveErrorMsg = '';
+                }
+            }, 5000);
         },
 
         /**
@@ -293,9 +312,11 @@ document.addEventListener('alpine:init', () => {
                         this.auditHistory = data.auditHistory;
                     }
                     this.showToast(data.message);
+                } else {
+                    this.showErrorToast((data && data.message) || <?= json_encode(lang('Profile.unexpected_error'), $jsonFlags) ?>);
                 }
             } catch (e) {
-                // Ignore transient errors
+                this.showErrorToast(<?= json_encode(lang('Profile.unexpected_error'), $jsonFlags) ?>);
             } finally {
                 this.marketingSaving = false;
             }
@@ -327,9 +348,11 @@ document.addEventListener('alpine:init', () => {
                         this.auditHistory = data.auditHistory;
                     }
                     this.showToast(data.message);
+                } else {
+                    this.showErrorToast((data && data.message) || <?= json_encode(lang('Profile.unexpected_error'), $jsonFlags) ?>);
                 }
             } catch (e) {
-                // Ignore transient errors
+                this.showErrorToast(<?= json_encode(lang('Profile.unexpected_error'), $jsonFlags) ?>);
             } finally {
                 this.deviceRevokingId = '';
             }
@@ -358,9 +381,11 @@ document.addEventListener('alpine:init', () => {
                         this.auditHistory = data.auditHistory;
                     }
                     this.showToast(data.message);
+                } else {
+                    this.showErrorToast((data && data.message) || <?= json_encode(lang('Profile.unexpected_error'), $jsonFlags) ?>);
                 }
             } catch (e) {
-                // Ignore transient errors
+                this.showErrorToast(<?= json_encode(lang('Profile.unexpected_error'), $jsonFlags) ?>);
             } finally {
                 this.sessionsRevoking = false;
             }
@@ -372,17 +397,7 @@ document.addEventListener('alpine:init', () => {
          * @returns {Promise<void>}
          */
         async refreshCsrf() {
-            try {
-                const r = await fetch(this.initData.csrfUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
-                const d = await r.json().catch(() => ({}));
-                if (d && d.hash) {
-                    this.csrfHeader = d.headerName || 'X-CSRF-TOKEN';
-                    this.csrfTokenName = d.tokenName || this.csrfTokenName;
-                    this.syncCsrfFromResponse({ csrfHash: d.hash });
-                }
-            } catch (e) {
-                // Ignore refresh failure
-            }
+            await window.__profileUiHelpers.refreshCsrf(this);
         },
 
         /**
@@ -393,35 +408,7 @@ document.addEventListener('alpine:init', () => {
          * @returns {Promise<Response>}
          */
         async postWithCsrf(url, formData) {
-            let res = await fetch(url, {
-                method: 'POST',
-                body: formData,
-                headers: { 'X-Requested-With': 'XMLHttpRequest', [this.csrfHeader]: this.csrfHash }
-            });
-            if (res.status === 401) {
-                window.location.assign(this.initData.loginUrl || '/login');
-                return res;
-            }
-            if (res.status === 403) {
-                const body = await res.clone().json().catch(() => null);
-                const isRbacRefusal = body && (body.error_code === 'FORBIDDEN' || body.success === false || body.status === 'error');
-                if (!isRbacRefusal) {
-                    const prevHash = this.csrfHash;
-                    await this.refreshCsrf();
-                    if (this.csrfHash && this.csrfHash !== prevHash) {
-                        res = await fetch(url, {
-                            method: 'POST',
-                            body: formData,
-                            headers: { 'X-Requested-With': 'XMLHttpRequest', [this.csrfHeader]: this.csrfHash }
-                        });
-                    }
-                }
-            }
-            const rotated = res.headers && (res.headers.get(this.csrfHeader) || res.headers.get('x-csrf-token'));
-            if (rotated) {
-                this.syncCsrfFromResponse({ csrfHash: rotated });
-            }
-            return res;
+            return window.__profileUiHelpers.postWithCsrf(this, url, formData);
         },
 
         /**
@@ -550,6 +537,36 @@ document.addEventListener('alpine:init', () => {
         },
 
         /**
+         * Closes the top-most open modal when the Escape key is pressed.
+         *
+         * @returns {void}
+         */
+        handleEscapeKey() {
+            if (this.isSudoModalOpen) {
+                this.isSudoModalOpen = false;
+                return;
+            }
+            if (this.isEmailModalOpen) {
+                this.isEmailModalOpen = false;
+                return;
+            }
+            if (this.isCameraModalOpen) {
+                this.closeCameraModal();
+            }
+        },
+
+        /**
+         * Validates client-side 2 MB avatar file limit and prepares image preview in HTML upload mode.
+         *
+         * @param {Event} ev File input `change` event
+         * @returns {void}
+         */
+        handleHtmlFileSelect(ev) {
+            const errMsg = <?= json_encode(lang('Profile.camera_modal.err_file_size'), $jsonFlags) ?>;
+            window.__profileUiHelpers.validateAndPreviewAvatarFile(ev, this, errMsg);
+        },
+
+        /**
          * Opens the camera/upload modal when edits are permitted.
          *
          * @returns {Promise<void>}
@@ -561,6 +578,7 @@ document.addEventListener('alpine:init', () => {
             this.isCameraModalOpen = true;
             this.cameraMode = 'camera';
             this.capturedPhoto = null;
+            this.uploadFileError = '';
             await this.startWebcamIfAllowed();
         },
 
@@ -585,22 +603,7 @@ document.addEventListener('alpine:init', () => {
          * @returns {Promise<void>}
          */
         async startWebcamIfAllowed() {
-            if (this.cameraStream) {
-                return;
-            }
-            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-                try {
-                    this.useWebcam = true;
-                    this.cameraStream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
-                    if (this.$refs.webcamVideo) {
-                        this.$refs.webcamVideo.srcObject = this.cameraStream;
-                    }
-                } catch (e) {
-                    this.useWebcam = false;
-                }
-            } else {
-                this.useWebcam = false;
-            }
+            await window.__profileUiHelpers.startWebcamStream(this);
         },
 
         /**
@@ -609,10 +612,7 @@ document.addEventListener('alpine:init', () => {
          * @returns {void}
          */
         stopWebcamTracks() {
-            if (this.cameraStream) {
-                this.cameraStream.getTracks().forEach(track => track.stop());
-                this.cameraStream = null;
-            }
+            window.__profileUiHelpers.stopWebcamStream(this);
         },
 
         /**
@@ -623,6 +623,11 @@ document.addEventListener('alpine:init', () => {
         closeCameraModal() {
             this.isCameraModalOpen = false;
             this.stopWebcamTracks();
+            if (this.uploadPreviewUrl) {
+                URL.revokeObjectURL(this.uploadPreviewUrl);
+                this.uploadPreviewUrl = '';
+            }
+            this.uploadFileError = '';
         },
 
         /**
@@ -631,16 +636,10 @@ document.addEventListener('alpine:init', () => {
          * @returns {void}
          */
         takeSnapshot() {
-            const video = this.$refs.webcamVideo;
-            if (!video) {
-                return;
+            const frame = window.__profileUiHelpers.captureVideoFrame(this.$refs.webcamVideo);
+            if (frame) {
+                this.capturedPhoto = frame;
             }
-            const canvas = document.createElement('canvas');
-            canvas.width = video.videoWidth || 640;
-            canvas.height = video.videoHeight || 480;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-            this.capturedPhoto = canvas.toDataURL('image/jpeg', 0.92);
         }
     }));
 });

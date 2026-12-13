@@ -13,6 +13,8 @@ final class AddActiveSortIndexToShieldMenuItems extends Migration
 {
     /**
      * Index name added on `shield_menu_items`.
+     *
+     * @var string
      */
     private const INDEX_NAME = 'idx_shield_menu_active_sort';
 

@@ -51,20 +51,22 @@ final class ProfileValidation
         return [
             'first_name' => [
                 'label'  => lang('Profile.firstName'),
-                'rules'  => ['required', 'min_length[2]', 'max_length[50]'],
+                'rules'  => ['required', 'min_length[2]', 'max_length[50]', 'regex_match[/^[\p{L}\p{M}\s.\'-]+$/u]'],
                 'errors' => [
-                    'required'   => 'Profile.firstName.required',
-                    'min_length' => 'Profile.firstName.min_length',
-                    'max_length' => 'Profile.firstName.max_length',
+                    'required'    => 'Profile.firstName.required',
+                    'min_length'  => 'Profile.firstName.min_length',
+                    'max_length'  => 'Profile.firstName.max_length',
+                    'regex_match' => 'Profile.firstName.regex_match',
                 ],
             ],
             'last_name' => [
                 'label'  => lang('Profile.lastName'),
-                'rules'  => ['required', 'min_length[2]', 'max_length[50]'],
+                'rules'  => ['required', 'min_length[2]', 'max_length[50]', 'regex_match[/^[\p{L}\p{M}\s.\'-]+$/u]'],
                 'errors' => [
-                    'required'   => 'Profile.lastName.required',
-                    'min_length' => 'Profile.lastName.min_length',
-                    'max_length' => 'Profile.lastName.max_length',
+                    'required'    => 'Profile.lastName.required',
+                    'min_length'  => 'Profile.lastName.min_length',
+                    'max_length'  => 'Profile.lastName.max_length',
+                    'regex_match' => 'Profile.lastName.regex_match',
                 ],
             ],
             'phone_country_code' => [
@@ -259,12 +261,30 @@ final class ProfileValidation
     }
 
     /**
-     * Returns validation rules for account closure password confirmation (`deleteMyAccount`).
+     * Returns validation rules for account closure confirmation (`deleteMyAccount`).
+     * Enforces `currentPassword` when a local password exists, or `confirmIdentity`
+     * (account email/username) for passwordless Google OAuth accounts.
+     *
+     * @param bool $requiresPassword True when user has a local `email_password` secret
      *
      * @return array<string, array<string, mixed>>
      */
-    public static function deleteAccountRules(): array
+    public static function deleteAccountRules(bool $requiresPassword = true): array
     {
+        if (! $requiresPassword) {
+            return [
+                'confirmIdentity' => [
+                    'label'  => lang('Profile.profile_page.delete_identity_placeholder'),
+                    'rules'  => ['required', 'string', 'max_length[254]'],
+                    'errors' => [
+                        'required'   => 'Profile.validation.delete_identity_required',
+                        'string'     => 'Profile.validation.delete_identity_required',
+                        'max_length' => 'Profile.validation.delete_identity_mismatch',
+                    ],
+                ],
+            ];
+        }
+
         return [
             'currentPassword' => [
                 'label'  => lang('Profile.profile_page.current_password'),

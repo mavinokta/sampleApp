@@ -106,9 +106,10 @@ final class UserMngAddController extends BaseController
         $this->response->noCache();
 
         return $this->render("Modules\\UserMng\\Views\\{$this->viewFolder}\\{$this->subViewFolder}\\index", [
-            'viewFolder'    => $this->viewFolder,
-            'subViewFolder' => $this->subViewFolder,
-            'groups'        => $groups,
+            'viewFolder'     => $this->viewFolder,
+            'subViewFolder'  => $this->subViewFolder,
+            'groups'         => $groups,
+            'csrfHeaderName' => (string) (config('Security')->headerName ?? 'X-CSRF-TOKEN'),
         ]);
     }
 
@@ -122,7 +123,7 @@ final class UserMngAddController extends BaseController
         if (! auth()->user()?->can('usermng.action')) {
             $msg = lang('UserMng.addmodul.create_denied');
             if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(403)->setJSON(['success' => false, 'message' => $msg]);
+                return $this->response->setStatusCode(403)->setJSON(['success' => false, 'error_code' => 'FORBIDDEN', 'message' => $msg]);
             }
 
             return redirect()->back()
@@ -147,7 +148,7 @@ final class UserMngAddController extends BaseController
         if ($allowedGroupKeys === []) {
             $msg = lang('UserMng.addmodul.create_denied');
             if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(403)->setJSON(['success' => false, 'message' => $msg]);
+                return $this->response->setStatusCode(403)->setJSON(['success' => false, 'error_code' => 'FORBIDDEN', 'message' => $msg]);
             }
 
             return redirect()->back()
@@ -224,6 +225,9 @@ final class UserMngAddController extends BaseController
 
             $assignedGroup = (string) (config('AuthGroups')->defaultGroup ?? 'user');
             if ($createdUser) {
+                if (! $createdUser->active && ! $createdUser->isBanned()) {
+                    $createdUser->ban(null);
+                }
                 $selectedGroup = (string) ($input['group'] ?? '');
                 if ($selectedGroup !== '' && in_array($selectedGroup, $allowedGroupKeys, true)) {
                     $createdUser->syncGroups($selectedGroup);

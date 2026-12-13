@@ -13,10 +13,15 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <div class="fixed top-5 right-5 z-9999 flex flex-col gap-2 max-w-sm w-[calc(100vw-2.5rem)] sm:w-auto pointer-events-none">
+  <div
+    aria-live="polite"
+    aria-atomic="false"
+    class="fixed top-5 right-5 z-9999 flex flex-col gap-2 max-w-sm w-[calc(100vw-2.5rem)] sm:w-auto pointer-events-none"
+  >
     <div
       v-for="toast in toasts"
       :key="toast.id"
+      :role="toast.type === 'error' ? 'alert' : 'status'"
       :class="toastCardClass(toast.type)"
     >
       <div :class="toastIconBoxClass(toast.type)">
@@ -30,7 +35,7 @@ const { t } = useI18n()
         type="button"
         @click="removeToast(toast.id)"
         class="text-muted hover:text-ld transition-colors p-1 cursor-pointer"
-        :aria-label="t('App.action.cancel')"
+        :aria-label="t('App.header.close')"
       >
         <i class="pi pi-times text-xs"></i>
       </button>

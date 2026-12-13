@@ -71,7 +71,7 @@
                     return [];
                 }
                 const root = raw.startsWith('www.') ? raw.slice(4) : raw;
-                const candidates = [`farma.${root}`, `admin.${root}`, `www.${root}`];
+                const candidates = [`portal.${root}`, `admin.${root}`, `www.${root}`];
                 return candidates.filter((c) => !this.hostDraft.hosts.includes(c));
             },
 
@@ -391,6 +391,9 @@
                     if (res.status === 428 || (d && d.sudoRequired)) {
                         this.hostSudoPendingList = candidateList;
                         this.hostSudoContext = context;
+                        if (context === 'delete') {
+                            this.hostDeleteModal.open = false;
+                        }
                         if (this.hostSudoModalOpen) {
                             this.hostSudoError = (d && d.message) || '<?= esc(lang('Settings.sec_policy.sudo_required'), 'js') ?>';
                         } else {
@@ -442,7 +445,10 @@
                 this.secPolicySuccess = '';
                 this.secPolicyError = '';
                 this.secSudoError = '';
-                const payload = { ...this.securityPolicy };
+                const payload = {
+                    ...this.securityPolicy,
+                    expected_policy_hash: this.securityPolicyHash || ''
+                };
                 if (inlinePwd) {
                     payload.sudo_password = inlinePwd;
                 }
@@ -462,6 +468,15 @@
                         this.isSavingSecPolicy = false;
                         return await this.saveSecurityPolicy(inlinePwd, false);
                     }
+                    if (res.status === 409 && d && d.securityPolicy) {
+                        this.securityPolicy = { ...this.securityPolicy, ...d.securityPolicy };
+                        if (typeof d.securityPolicyHash === 'string') {
+                            this.securityPolicyHash = d.securityPolicyHash;
+                        }
+                        this.secPolicyDirty = false;
+                        this.secPolicyError = d.message || '<?= esc(lang('Settings.conn_error'), 'js') ?>';
+                        return;
+                    }
                     if (res.status === 428 || (d && d.sudoRequired)) {
                         if (this.secSudoModalOpen) {
                             this.secSudoError = (d && d.message) || '';
@@ -474,8 +489,12 @@
                     if (d && d.success) {
                         this.secSudoModalOpen = false;
                         this.secSudoPassword = '';
+                        this.secPolicyDirty = false;
                         if (d.securityPolicy) {
                             this.securityPolicy = { ...this.securityPolicy, ...d.securityPolicy };
+                        }
+                        if (typeof d.securityPolicyHash === 'string') {
+                            this.securityPolicyHash = d.securityPolicyHash;
                         }
                         this.secPolicySuccess = d.message || '';
                     } else {
@@ -554,6 +573,7 @@
                         return await this.saveTelegramConfig(false);
                     }
                     if (d && d.success) {
+                        this.tgDirty = false;
                         if (d.tgConfig) {
                             this.tgConfig = {
                                 ...this.tgConfig,

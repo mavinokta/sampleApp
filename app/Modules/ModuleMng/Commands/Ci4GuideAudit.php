@@ -338,12 +338,15 @@ final class Ci4GuideAudit extends BaseCommand
             $shieldViolations === [] ? '0 ihlal (saf auth()->user()->can() standardı)' : implode(', ', $shieldViolations)
         );
 
-        // 12. Red-Line Core File SHA-256 Integrity Lock (app/Config/*.php & app/Controllers/BaseController.php)
+        // 12. Red-Line Core File SHA-256 Integrity Lock (app/Config/**/*.php & app/Controllers/BaseController.php)
         $coreHashes = [
             'app/Config/App.php'                   => '7d786e82fcdeca3ce6155f103cc76aec4917f8c73c968ac981f2c4ee17a41468',
             'app/Config/Auth.php'                  => '67c71301310a2415b34dc0482818aa76194b2eb0d570e4f96598e142985b223e',
             'app/Config/AuthGroups.php'            => 'caa75ae943d4bdce2ee6270e99ad664bb34748ad63fecec768a44707365ac6fb',
             'app/Config/Autoload.php'              => '8cd3ad6a95932fad2b31b1900f6f81c841d50ab4de436d1448fa29a03dba4e70',
+            'app/Config/Boot/development.php'      => '026239a48e21ac1caefaaaf8e9331dbf5523798c2b5c2c004295ceee0a70fa8b',
+            'app/Config/Boot/production.php'       => '24389b89227f83219e94a33b0c46db387764d6bf579fba246aad9179aaab850d',
+            'app/Config/Boot/testing.php'          => '76e1e19dc621fb4d094dc3b0c88ca151180e4a047f552375321c42b80b82b411',
             'app/Config/Cache.php'                 => 'fa9c20d09c71096583168ad17190ab06246791b4a909a580ad3e720331c6f984',
             'app/Config/Constants.php'             => '24d8e197e2c59aeab798ba47c972ae64e442b66b2f778d6098eeba490f04d747',
             'app/Config/ContentSecurityPolicy.php' => 'b319247f1aee2df85b35ff7170258e3cdb9a417f39ea589e7c963c1562e8bc58',
@@ -393,7 +396,7 @@ final class Ci4GuideAudit extends BaseCommand
             }
         }
         $this->record(
-            '12. Çekirdek Dosya Kilidi (`app/Config/*.php` & `BaseController.php` SHA-256 Bütünlük Kilidi)',
+            '12. Çekirdek Dosya Kilidi (`app/Config/**/*.php` & `BaseController.php` SHA-256 Bütünlük Kilidi)',
             $modifiedCoreFiles === [],
             $modifiedCoreFiles === [] ? count($coreHashes) . '/' . count($coreHashes) . ' çekirdek dosya dokunulmamış (SHA-256 doğrulandı)' : 'İzinsiz değiştirilen çekirdek dosya: ' . implode(', ', $modifiedCoreFiles)
         );

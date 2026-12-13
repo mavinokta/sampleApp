@@ -6,6 +6,7 @@ namespace Modules\SettingsMng\Config;
 
 use CodeIgniter\Events\Events;
 use CodeIgniter\Tasks\Scheduler;
+use Modules\SettingsMng\Libraries\SettingsStateLibrary;
 use Modules\SettingsMng\Libraries\TelegramAlertLibrary;
 
 /**
@@ -22,6 +23,7 @@ Events::on('register', static function (mixed $user): void {
 
     $req = service('request');
     $ip  = method_exists($req, 'getIPAddress') ? (string) $req->getIPAddress() : '';
+    SettingsStateLibrary::syncRuntimeLocale($req);
 
     TelegramAlertLibrary::dispatch(
         'user_register',
@@ -45,6 +47,7 @@ Events::on('login', static function (mixed $user): void {
     $req     = service('request');
     $ip      = method_exists($req, 'getIPAddress') ? (string) $req->getIPAddress() : '';
     $isAdmin = method_exists($user, 'inGroup') && $user->inGroup('superadmin', 'admin');
+    SettingsStateLibrary::syncRuntimeLocale($req);
 
     TelegramAlertLibrary::dispatch(
         'user_login',
@@ -69,6 +72,7 @@ Events::on('failedLogin', static function (mixed $credentials): void {
     $ip         = method_exists($req, 'getIPAddress') ? (string) $req->getIPAddress() : '';
     $creds      = is_array($credentials) ? $credentials : [];
     $identifier = (string) ($creds['email'] ?? ($creds['username'] ?? '-'));
+    SettingsStateLibrary::syncRuntimeLocale($req);
 
     TelegramAlertLibrary::recordFailedLoginAndAlert($ip, $identifier, 'Web Login');
 });
@@ -77,6 +81,8 @@ Events::on('security.ip_banned', static function (mixed $payload): void {
     if (is_cli() || ! is_array($payload)) {
         return;
     }
+
+    SettingsStateLibrary::syncRuntimeLocale(service('request'));
 
     TelegramAlertLibrary::dispatch(
         'ip_ban',
@@ -98,6 +104,8 @@ Events::on('security.throttle_exceeded', static function (mixed $payload): void 
         return;
     }
 
+    SettingsStateLibrary::syncRuntimeLocale(service('request'));
+
     TelegramAlertLibrary::dispatch(
         'throttle_429',
         'RATE LIMIT 429',
@@ -117,6 +125,8 @@ Events::on('security.host_blocked', static function (mixed $payload): void {
         return;
     }
 
+    SettingsStateLibrary::syncRuntimeLocale(service('request'));
+
     TelegramAlertLibrary::dispatch(
         'host_block',
         'HOST / ROUTE BLOCK',
@@ -134,7 +144,8 @@ Events::on('security.host_blocked', static function (mixed $payload): void {
 Events::on('tasks.schedule', static function (Scheduler $schedule): void {
     $interval = TelegramAlertLibrary::getImapIntervalMinutes();
     $task     = $schedule->command('settings:check-support-mail')
-        ->named('support-mail-telegram-bridge');
+        ->named('support-mail-telegram-bridge')
+        ->singleInstance(300);
 
     if ($interval === 15) {
         $task->cron('*/15 * * * *');

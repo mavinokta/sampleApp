@@ -17,27 +17,32 @@ final class UserCreatedHandler
     /**
      * Creates a default profile row when a new Shield user account is registered.
      *
-     * @param object $user Newly registered Shield User entity
+     * @param mixed $user Newly registered Shield User entity or event payload
      *
      * @return void
      */
-    public static function handle($user): void
+    public static function handle(mixed $user): void
     {
-        log_message('debug', 'UserCreatedHandler executed for User ID: ' . $user->id);
+        if (! is_object($user) || empty($user->id)) {
+            return;
+        }
+
+        $userId = (int) $user->id;
+        if ($userId <= 0) {
+            return;
+        }
 
         $profileModel    = new ProfileModel();
-        $existingProfile = $profileModel->findByUserId((int) $user->id);
+        $existingProfile = $profileModel->findByUserId($userId);
 
         if ($existingProfile) {
-            log_message('info', 'Profile already exists for User ID: ' . $user->id . '. No action taken.');
-
             return;
         }
 
         $firstName = ! empty($user->username) ? (string) $user->username : 'User';
 
         $profileData = [
-            'user_id'    => (int) $user->id,
+            'user_id'    => $userId,
             'first_name' => $firstName,
             'full_name'  => $firstName,
         ];
@@ -45,14 +50,11 @@ final class UserCreatedHandler
         try {
             $result = $profileModel->insert($profileData);
 
-            if ($result) {
-                log_message('info', 'Profile created successfully for User ID: ' . $user->id);
-            } else {
-                log_message('error', 'Failed to create profile for User ID: ' . $user->id);
+            if (! $result) {
+                log_message('error', 'Failed to create profile for User ID: ' . $userId);
             }
         } catch (\Throwable $e) {
-            log_message('error', 'Error creating profile for User ID ' . $user->id . ': ' . $e->getMessage());
-            log_message('error', 'Stack trace: ' . $e->getTraceAsString());
+            log_message('error', 'Error creating profile for User ID ' . $userId . ': ' . $e->getMessage());
         }
     }
 }

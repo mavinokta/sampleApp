@@ -290,9 +290,12 @@ final class Ci4AuditDatabaseAndMvcLibrary
                             if ($ref->getTraitNames() !== []) {
                                 $failures[] = "{$relPath}: Controller sınıflarında Trait kullanımı yasaktır";
                             }
-                            $parentName = $ref->getParentClass() ? $ref->getParentClass()->getName() : '';
+                            $parentName    = $ref->getParentClass() ? $ref->getParentClass()->getName() : '';
                             $isTabProvider = str_contains($ref->getShortName(), 'Tab');
-                            if (! $isTabProvider && $parentName !== 'App\\Controllers\\BaseController') {
+                            $isApiV1Ctrl   = str_contains($relPath, '/Controllers/Api/V1/');
+                            if ($isApiV1Ctrl && $parentName !== 'CodeIgniter\\Controller') {
+                                $failures[] = "{$relPath}: Stateless API v1 denetleyicisi doğrudan 'CodeIgniter\\Controller' sınıfını genişletmeli (mevcut: {$parentName})";
+                            } elseif (! $isApiV1Ctrl && ! $isTabProvider && $parentName !== 'App\\Controllers\\BaseController') {
                                 $failures[] = "{$relPath}: Doğrudan 'App\\Controllers\\BaseController' sınıfını genişletmeli (mevcut: {$parentName})";
                             }
                             if ($ref->getDocComment() === false) {

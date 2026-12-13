@@ -146,11 +146,14 @@ final class UserMngProfileController extends BaseController
      */
     public function apiDetail(int|string $userId): ResponseInterface
     {
+        $this->response->noCache();
+
         $actor = auth()->user();
         if (! UserAccessPolicyLibrary::canActorViewUser($actor)) {
             return $this->response->setStatusCode(403)->setJSON([
-                'success' => false,
-                'message' => lang('UserMng.access_denied'),
+                'success'    => false,
+                'error_code' => 'FORBIDDEN',
+                'message'    => lang('UserMng.access_denied'),
             ]);
         }
 
@@ -181,19 +184,102 @@ final class UserMngProfileController extends BaseController
     }
 
     /**
-     * Returns JSON on AJAX requests or redirects back with a flash error message.
+     * Authorizes the acting user, resolves target user + profile rows, and enforces role hierarchy.
      *
-     * @param int    $status  HTTP status code for AJAX response
-     * @param string $message Localized feedback message
-     * @return ResponseInterface
+     * @param int|string $id              Target Shield user ID
+     * @param string     $missingPermKey  Language key when actor lacks `usermng.action`
+     * @param bool       $ajaxOnly        When true, always emits JSON error responses
+     *
+     * @return array{0: mixed, 1: object|null, 2: object|null, 3: ResponseInterface|null}
      */
-    private function respondFail(int $status, string $message): ResponseInterface
-    {
-        if ($this->isAjaxRequest()) {
-            return $this->response->setStatusCode($status)->setJSON(['success' => false, 'message' => $message]);
+    private function resolveManageableTarget(
+        int|string $id,
+        string $missingPermKey = 'UserMng.edit_denied',
+        bool $ajaxOnly = false
+    ): array {
+        $actor = auth()->user();
+        if (! $actor?->can('usermng.action')) {
+            return [$actor, null, null, $this->failGuardResponse(403, lang($missingPermKey), $ajaxOnly)];
         }
 
-        return redirect()->back()->with('error', $message);
+        [$user, $profile] = $this->userModel->resolveUserAndProfile($id, true);
+        if (! $user || ! $profile) {
+            return [$actor, null, null, $this->failGuardResponse(404, lang('UserMng.profile_not_found'), $ajaxOnly)];
+        }
+
+        if (! $this->userModel->canActorManageUser($actor, $user)) {
+            return [$actor, $user, $profile, $this->failGuardResponse(403, lang('UserMng.edit_denied'), $ajaxOnly)];
+        }
+
+        return [$actor, $user, $profile, null];
+    }
+
+    /**
+     * Emits a JSON or redirect error response honoring `$ajaxOnly`.
+     *
+     * @param int    $status   HTTP status code
+     * @param string $message  Localized error message
+     * @param bool   $ajaxOnly Forces JSON output when true
+     *
+     * @return ResponseInterface
+     */
+    private function failGuardResponse(int $status, string $message, bool $ajaxOnly = false): ResponseInterface
+    {
+        if (! $ajaxOnly && ! $this->isAjaxRequest()) {
+            return redirect()->back()->with('error', $message);
+        }
+
+        $payload = ['success' => false, 'message' => $message];
+        if ($status === 403) {
+            $payload['error_code'] = 'FORBIDDEN';
+        }
+
+        return $this->response->setStatusCode($status)->setJSON($payload);
+    }
+
+    /**
+     * Checks optimistic concurrency timestamp (`expectedUpdatedAt`) and returns a 409/redirect response on mismatch.
+     *
+     * @param array<string, mixed> $input           Normalized request input
+     * @param object               $profile         Current profile entity
+     * @param bool                 $includeUpdatedAt Includes top-level `updatedAt` key when true
+     * @param string|null          $redirectTab     Optional tab flashdata key for HTML redirects
+     *
+     * @return ResponseInterface|null
+     */
+    private function checkOptimisticConflict(
+        array $input,
+        object $profile,
+        bool $includeUpdatedAt = false,
+        ?string $redirectTab = null
+    ): ?ResponseInterface {
+        $expectedUpdatedAt = (string) ($input['expected_updated_at'] ?? $input['expectedUpdatedAt'] ?? '');
+        $currentUpdatedAt  = (string) ($profile->updated_at ?? '');
+        if ($expectedUpdatedAt === '' || $currentUpdatedAt === '' || $expectedUpdatedAt === $currentUpdatedAt) {
+            return null;
+        }
+
+        $conflictMsg = lang('UserMng.optimistic_conflict');
+        if ($this->isAjaxRequest()) {
+            $body = [
+                'success'  => false,
+                'conflict' => true,
+                'message'  => $conflictMsg,
+                'profile'  => $this->userModel->enrichProfileImageUrls($profile),
+            ];
+            if ($includeUpdatedAt) {
+                $body['updatedAt'] = $currentUpdatedAt;
+            }
+
+            return $this->response->setStatusCode(409)->setJSON($body);
+        }
+
+        $redirect = redirect()->back();
+        if ($redirectTab !== null) {
+            $redirect = $redirect->with('active_tab', $redirectTab);
+        }
+
+        return $redirect->with('error', $conflictMsg);
     }
 
     /**
@@ -204,38 +290,16 @@ final class UserMngProfileController extends BaseController
      */
     public function updateProfile(int|string $id): ResponseInterface
     {
-        $actor = auth()->user();
-        if (! $actor?->can('usermng.action')) {
-            return $this->respondFail(403, lang('UserMng.edit_denied'));
-        }
-
-        [$user, $profile] = $this->userModel->resolveUserAndProfile($id, true);
-        if (! $user || ! $profile) {
-            return $this->respondFail(404, lang('UserMng.profile_not_found'));
-        }
-
-        if (! $this->userModel->canActorManageUser($actor, $user)) {
-            return $this->respondFail(403, lang('UserMng.edit_denied'));
+        [$actor, $user, $profile, $guardErr] = $this->resolveManageableTarget($id);
+        if ($guardErr !== null || ! $user || ! $profile || ! $actor) {
+            return $guardErr ?? $this->failGuardResponse(403, lang('UserMng.edit_denied'));
         }
 
         $input = UserMngValidation::normalizeInput($this->request->getPost() ?: []);
 
-        // Optimistic Concurrency Control (409 Conflict)
-        $expectedUpdatedAt = (string) ($input['expected_updated_at'] ?? $input['expectedUpdatedAt'] ?? '');
-        $currentUpdatedAt  = (string) ($profile->updated_at ?? '');
-        if ($expectedUpdatedAt !== '' && $currentUpdatedAt !== '' && $expectedUpdatedAt !== $currentUpdatedAt) {
-            $conflictMsg = lang('UserMng.optimistic_conflict');
-
-            if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(409)->setJSON([
-                    'success'  => false,
-                    'conflict' => true,
-                    'message'  => $conflictMsg,
-                    'profile'  => $this->userModel->enrichProfileImageUrls($profile),
-                ]);
-            }
-
-            return redirect()->back()->with('error', $conflictMsg);
+        $conflictResp = $this->checkOptimisticConflict($input, $profile);
+        if ($conflictResp !== null) {
+            return $conflictResp;
         }
 
         $genderOptions = $this->userModel->getGenderOptions();
@@ -277,30 +341,7 @@ final class UserMngProfileController extends BaseController
         $db->transBegin();
 
         try {
-            $profileNationality = (string) ($input['nationality'] ?? '');
-            if ($profileNationality === '') {
-                $profileNationality = (string) ($input['country'] ?? '');
-            }
-
-            $firstName = (string) ($input['first_name'] ?? '');
-            $lastName  = (string) ($input['last_name'] ?? '');
-
-            $profileData = [
-                'first_name'         => $firstName,
-                'last_name'          => $lastName,
-                'full_name'          => trim($firstName . ' ' . $lastName),
-                'phone_country_code' => ($input['phone_country_code'] ?? '') !== '' ? $input['phone_country_code'] : null,
-                'phone'              => ($input['phone'] ?? '') !== '' ? $input['phone'] : null,
-                'age'                => ($input['age'] ?? '') !== '' ? (int) $input['age'] : null,
-                'gender'             => ($input['gender'] ?? '') !== '' ? $input['gender'] : null,
-                'country'            => ($input['country'] ?? '') !== '' ? $input['country'] : null,
-                'city'               => ($input['city'] ?? '') !== '' ? $input['city'] : null,
-                'nationality'        => $profileNationality !== '' ? $profileNationality : null,
-            ];
-
-            if ($newImageName !== null) {
-                $profileData['image'] = $newImageName;
-            }
+            $profileData = UserDetailPayloadLibrary::extractProfileUpdateData($input, $newImageName);
 
             $this->profileModel->update((int) $profile->id, $profileData);
 
@@ -312,7 +353,7 @@ final class UserMngProfileController extends BaseController
             }
 
             if ($oldActive !== $newActive) {
-                $this->userModel->update((int) $user->id, ['active' => $newActive]);
+                UserAccountLifecycleLibrary::syncUserActiveAndBanState($this->userModel, $user, $newActive === 1);
                 $this->userModel->logUserActivity('update', (int) $user->id, [
                     'changes' => [
                         'active' => [
@@ -357,20 +398,20 @@ final class UserMngProfileController extends BaseController
             $auditHistory = $this->userModel->getUserActivityHistory((int) $user->id, (int) $profile->id, 20);
 
             if ($this->isAjaxRequest()) {
+                $email   = $this->userModel->resolveUserEmailById((int) $user->id);
+                $userObj = UserDetailPayloadLibrary::buildClientUserSummary(
+                    $user,
+                    $email,
+                    true,
+                    $actor->can('rolemng.action')
+                );
+                $userObj->active = (bool) $newActive;
+
                 return $this->response->setJSON([
                     'success'      => true,
                     'message'      => lang('UserMng.profile_update_success'),
                     'profile'      => $updatedProfile,
-                    'user'         => [
-                        'id'                     => (int) $user->id,
-                        'username'               => (string) ($user->username ?? ''),
-                        'email'                  => $this->userModel->resolveUserEmailById((int) $user->id),
-                        'active'                 => (bool) $newActive,
-                        'is_self'                => ((int) $user->id === (int) (auth()->id() ?? 0)),
-                        'can_edit'               => true,
-                        'is_readonly'            => false,
-                        'can_manage_permissions' => $actor->can('rolemng.action'),
-                    ],
+                    'user'         => $userObj,
                     'auditHistory' => $auditHistory,
                 ]);
             }
@@ -403,28 +444,9 @@ final class UserMngProfileController extends BaseController
      */
     public function updateProfileImage(int|string $id = 0): ResponseInterface
     {
-        $actor = auth()->user();
-        if (! $actor?->can('usermng.action')) {
-            return $this->response->setStatusCode(403)->setJSON([
-                'success' => false,
-                'message' => lang('UserMng.access_denied'),
-            ]);
-        }
-
-        [$user, $profile] = $this->userModel->resolveUserAndProfile($id, true);
-
-        if (! $user || ! $profile) {
-            return $this->response->setStatusCode(404)->setJSON([
-                'success' => false,
-                'message' => lang('UserMng.profile_not_found'),
-            ]);
-        }
-
-        if (! $this->userModel->canActorManageUser($actor, $user)) {
-            return $this->response->setStatusCode(403)->setJSON([
-                'success' => false,
-                'message' => lang('UserMng.edit_denied'),
-            ]);
+        [$actor, $user, $profile, $guardErr] = $this->resolveManageableTarget($id, 'UserMng.access_denied', true);
+        if ($guardErr !== null || ! $user || ! $profile || ! $actor) {
+            return $guardErr ?? $this->failGuardResponse(403, lang('UserMng.access_denied'), true);
         }
 
         $oldImageName = ! empty($profile->image) ? (string) $profile->image : null;
@@ -523,6 +545,8 @@ final class UserMngProfileController extends BaseController
      */
     public function getStatesByCountry(string $countryCode = ''): ResponseInterface
     {
+        $this->response->noCache();
+
         $countryCode = strtoupper(trim($countryCode));
         if (! preg_match('/^[A-Z]{2}$/', $countryCode)) {
             return $this->response->setStatusCode(422)->setJSON([
@@ -556,40 +580,20 @@ final class UserMngProfileController extends BaseController
      */
     public function updateNotes(int|string $id): ResponseInterface
     {
-        $actor = auth()->user();
-        if (! $actor?->can('usermng.action')) {
-            return $this->respondFail(403, lang('UserMng.access_denied'));
+        [$actor, $user, $profile, $guardErr] = $this->resolveManageableTarget($id, 'UserMng.access_denied');
+        if ($guardErr !== null || ! $user || ! $profile || ! $actor) {
+            return $guardErr ?? $this->failGuardResponse(403, lang('UserMng.access_denied'));
         }
 
-        [$user, $profile] = $this->userModel->resolveUserAndProfile($id, true);
-        if (! $user || ! $profile) {
-            return $this->respondFail(404, lang('UserMng.profile_not_found'));
-        }
-
-        if (! $this->userModel->canActorManageUser($actor, $user)) {
-            return $this->respondFail(403, lang('UserMng.edit_denied'));
-        }
-
-        $input             = UserMngValidation::normalizeInput($this->request->getPost() ?: []);
-        $expectedUpdatedAt = (string) ($input['expected_updated_at'] ?? $input['expectedUpdatedAt'] ?? '');
-        $currentUpdatedAt  = (string) ($profile->updated_at ?? '');
-        if ($expectedUpdatedAt !== '' && $currentUpdatedAt !== '' && $expectedUpdatedAt !== $currentUpdatedAt) {
-            $conflictMsg = lang('UserMng.optimistic_conflict');
-            if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(409)->setJSON([
-                    'success'   => false,
-                    'conflict'  => true,
-                    'message'   => $conflictMsg,
-                    'updatedAt' => $currentUpdatedAt,
-                    'profile'   => $this->userModel->enrichProfileImageUrls($profile),
-                ]);
-            }
-
-            return redirect()->back()->with('active_tab', 'notes')->with('error', $conflictMsg);
+        $input        = UserMngValidation::normalizeInput($this->request->getPost() ?: []);
+        $conflictResp = $this->checkOptimisticConflict($input, $profile, true, 'notes');
+        if ($conflictResp !== null) {
+            return $conflictResp;
         }
         if (! $this->validateData($input, UserMngValidation::notesRules())) {
             $errStr = implode(' ', $this->validator->getErrors());
-            return $this->respondFail(422, $errStr ?: lang('UserMng.form_validation_error'));
+
+            return $this->failGuardResponse(422, $errStr ?: lang('UserMng.form_validation_error'));
         }
 
         $notes = (string) ($input['notes'] ?? '');
@@ -626,37 +630,16 @@ final class UserMngProfileController extends BaseController
     {
         $actor = auth()->user();
         if (! $actor?->can('usermng.action')) {
-            if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(403)->setJSON([
-                    'success' => false,
-                    'message' => lang('UserMng.access_denied'),
-                ]);
-            }
-
-            return redirect()->back()->with('error', lang('UserMng.access_denied'));
+            return $this->failGuardResponse(403, lang('UserMng.access_denied'));
         }
 
         $targetUser = $this->userModel->findById((int) $userId);
         if ($targetUser === null) {
-            if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(404)->setJSON([
-                    'success' => false,
-                    'message' => lang('UserMng.user_not_found'),
-                ]);
-            }
-
-            return redirect()->back()->with('error', lang('UserMng.user_not_found'));
+            return $this->failGuardResponse(404, lang('UserMng.user_not_found'));
         }
 
         if (! $this->userModel->canActorManageUser($actor, $targetUser)) {
-            if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(403)->setJSON([
-                    'success' => false,
-                    'message' => lang('UserMng.edit_denied'),
-                ]);
-            }
-
-            return redirect()->back()->with('error', lang('UserMng.edit_denied'));
+            return $this->failGuardResponse(403, lang('UserMng.edit_denied'));
         }
 
         $contentType = $this->request->getHeaderLine('Content-Type');
@@ -684,7 +667,20 @@ final class UserMngProfileController extends BaseController
         }
 
         if ($this->isAjaxRequest()) {
-            return $this->response->setJSON($result);
+            $this->response->noCache();
+            if (! empty($result['success'])) {
+                return $this->response->setJSON($result);
+            }
+
+            $statusCode = (int) ($result['status'] ?? 422);
+            if ($statusCode < 400 || $statusCode > 599) {
+                $statusCode = 422;
+            }
+            if ($statusCode === 403 && ! isset($result['error_code'])) {
+                $result['error_code'] = 'FORBIDDEN';
+            }
+
+            return $this->response->setStatusCode($statusCode)->setJSON($result);
         }
 
         if (! empty($result['success'])) {

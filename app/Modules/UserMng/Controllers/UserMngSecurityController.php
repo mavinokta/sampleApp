@@ -73,8 +73,9 @@ final class UserMngSecurityController extends BaseController
         if (! auth()->user()?->can('usermng.action')) {
             if ($this->isAjaxRequest()) {
                 return $this->response->setStatusCode(403)->setJSON([
-                    'success' => false,
-                    'message' => lang('UserMng.edit_denied'),
+                    'success'    => false,
+                    'error_code' => 'FORBIDDEN',
+                    'message'    => lang('UserMng.edit_denied'),
                 ]);
             }
 
@@ -98,8 +99,9 @@ final class UserMngSecurityController extends BaseController
         if (! $actor || ! $this->userModel->canActorManageUser($actor, $user)) {
             if ($this->isAjaxRequest()) {
                 return $this->response->setStatusCode(403)->setJSON([
-                    'success' => false,
-                    'message' => lang('UserMng.edit_denied'),
+                    'success'    => false,
+                    'error_code' => 'FORBIDDEN',
+                    'message'    => lang('UserMng.edit_denied'),
                 ]);
             }
 
@@ -177,8 +179,12 @@ final class UserMngSecurityController extends BaseController
         try {
             $user->password = $newPassword;
             $this->userModel->save($user);
-            UserDeviceTracker::revokeAllOtherDevices((int) $user->id);
             UserAccountLifecycleLibrary::purgePendingAuthIdentities($user);
+            if ($isSelf) {
+                UserDeviceTracker::revokeAllOtherDevices((int) $user->id);
+            } else {
+                UserAccountLifecycleLibrary::revokeAllSessionsAndTokensForUser($this->userModel->db, (int) $user->id, $user);
+            }
 
             $this->userModel->logUserActivity('update', (int) $user->id, [
                 'changes' => [

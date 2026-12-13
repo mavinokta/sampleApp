@@ -25,6 +25,8 @@
  * @var bool|null                   $canViewDetails
  * @var bool|null                   $isSuperAdmin
  * @var bool|null                   $isMagicLogin
+ * @var bool|null                   $hasLocalPassword
+ * @var bool|null                   $googleOAuthConfigured
  * @var string|null                 $pendingVerifyToken
  */
 $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
@@ -38,6 +40,12 @@ $safeUser = $userData ?? [
     'username' => is_object($user ?? null) ? (string) ($user->username ?? '') : (string) ($user['username'] ?? ''),
     'email'    => (string) ($userEmail ?? ''),
 ];
+$flashSuccess = session()->getFlashdata('status') ?? session()->getFlashdata('success') ?? session()->getFlashdata('message');
+$flashErrors  = session()->getFlashdata('errors');
+$flashError   = session()->getFlashdata('error');
+if ($flashError === null && ! empty($flashErrors)) {
+    $flashError = implode(' ', (array) $flashErrors);
+}
 ?>
 <script>
     window.vueModule = 'profile';
@@ -45,25 +53,31 @@ $safeUser = $userData ?? [
     window.vueComponent = 'UserProfile';
     window.profileCsrf = <?= json_encode($csrfPayload, $jsonFlags) ?>;
     window.vueData = <?= json_encode([
-        'profile'            => $profile ?? [],
-        'user'               => $safeUser,
-        'userEmail'          => $userEmail ?? '',
-        'google'             => $googleData ?? null,
-        'siteUrl'            => site_url(),
-        'allCountries'       => $allCountries ?? [],
-        'cities'             => $cities ?? [],
-        'phoneCodes'         => $phoneCodes ?? [],
-        'genderOptions'      => $yxlOptions['gender'] ?? [],
-        'moduleProfileTabs'  => $moduleProfileTabs ?? [],
-        'auditHistory'       => $auditHistory ?? [],
-        'loginHistory'       => $loginHistory ?? [],
-        'activeDevices'      => $activeDevices ?? [],
-        'rememberTokenCount' => $rememberTokenCount ?? 0,
-        'marketingConsent'   => $marketingConsent ?? false,
-        'canAction'          => $canAction ?? true,
-        'canViewDetails'     => $canViewDetails ?? true,
-        'isSuperAdmin'       => $isSuperAdmin ?? false,
-        'isMagicLogin'       => $isMagicLogin ?? false,
-        'pendingVerifyToken' => $pendingVerifyToken ?? '',
+        'profile'               => $profile ?? [],
+        'user'                  => $safeUser,
+        'userEmail'             => $userEmail ?? '',
+        'google'                => $googleData ?? null,
+        'siteUrl'               => site_url(),
+        'allCountries'          => $allCountries ?? [],
+        'cities'                => $cities ?? [],
+        'phoneCodes'            => $phoneCodes ?? [],
+        'genderOptions'         => $yxlOptions['gender'] ?? [],
+        'moduleProfileTabs'     => $moduleProfileTabs ?? [],
+        'auditHistory'          => $auditHistory ?? [],
+        'loginHistory'          => $loginHistory ?? [],
+        'activeDevices'         => $activeDevices ?? [],
+        'rememberTokenCount'    => $rememberTokenCount ?? 0,
+        'marketingConsent'      => $marketingConsent ?? false,
+        'canAction'             => $canAction ?? true,
+        'canViewDetails'        => $canViewDetails ?? true,
+        'isSuperAdmin'          => $isSuperAdmin ?? false,
+        'isMagicLogin'          => $isMagicLogin ?? false,
+        'hasLocalPassword'      => $hasLocalPassword ?? true,
+        'googleOAuthConfigured' => $googleOAuthConfigured ?? true,
+        'pendingVerifyToken'    => $pendingVerifyToken ?? '',
+        'flash'                 => [
+            'success' => $flashSuccess !== null ? (string) $flashSuccess : '',
+            'error'   => $flashError !== null ? (string) $flashError : '',
+        ],
     ], $jsonFlags) ?>;
 </script>

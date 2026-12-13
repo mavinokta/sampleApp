@@ -7,9 +7,9 @@
  *
  * @var \CodeIgniter\View\View $this
  * @var string|null              $activeTab
+ * @var string|null              $csrfHeaderName
  */
-$secConfig      = config('Security');
-$editCsrfHeader = (string) ($secConfig->headerName ?? 'X-CSRF-TOKEN');
+$editCsrfHeader = (string) ($csrfHeaderName ?? 'X-CSRF-TOKEN');
 $editCsrfHash   = (string) csrf_hash();
 $bEditJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
 ?>
@@ -32,6 +32,7 @@ document.addEventListener('alpine:init', () => {
         categoryMeta: {},
         citiesLoading: false,
         profileSubmitting: false,
+        moduleTabSubmitting: false,
         notesSubmitting: false,
         securitySubmitting: false,
         permissionsSubmitting: false,
@@ -54,29 +55,7 @@ document.addEventListener('alpine:init', () => {
          * @returns {void}
          */
         generatePassword() {
-            const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-            const lower = 'abcdefghijkmnopqrstuvwxyz';
-            const digits = '23456789';
-            const symbols = '!@#$%&*?+-=';
-            const all = upper + lower + digits + symbols;
-            const randInt = (max) => {
-                if (window.crypto && window.crypto.getRandomValues) {
-                    const buf = new Uint32Array(1);
-                    window.crypto.getRandomValues(buf);
-                    return buf[0] % max;
-                }
-                return Math.floor(Math.random() * max);
-            };
-            const pick = (pool) => pool[randInt(pool.length)];
-            const chars = [pick(upper), pick(upper), pick(lower), pick(lower), pick(digits), pick(digits), pick(symbols), pick(symbols)];
-            while (chars.length < 16) {
-                chars.push(pick(all));
-            }
-            for (let i = chars.length - 1; i > 0; i--) {
-                const j = randInt(i + 1);
-                [chars[i], chars[j]] = [chars[j], chars[i]];
-            }
-            this.newPassword = chars.join('');
+            this.newPassword = window.userEditHelpers.generateStrongPassword();
             this.confirmPassword = this.newPassword;
             this.showNewPassword = true;
             this.showConfirmPassword = true;
@@ -112,6 +91,22 @@ document.addEventListener('alpine:init', () => {
                 }
                 window.history.replaceState(null, '', url.pathname + url.search + url.hash);
             }
+        },
+
+        /**
+         * Prevents duplicate submissions for standard POST edit forms.
+         * @param {string}      flagName Reactive lock property name
+         * @param {SubmitEvent} event    Form submit event
+         * @returns {void}
+         */
+        handleFormSubmit(flagName, event) {
+            if (this[flagName]) {
+                if (event && typeof event.preventDefault === 'function') {
+                    event.preventDefault();
+                }
+                return;
+            }
+            this[flagName] = true;
         },
 
         /**
@@ -284,8 +279,7 @@ document.addEventListener('alpine:init', () => {
          * @returns {string}
          */
         getGroupBadgeClass(gKey) {
-            const map = { superadmin: 'badge-error', admin: 'badge-primary', developer: 'badge-secondary', beta: 'badge-warning', user: 'badge-neutral' };
-            return map[String(gKey || 'user').toLowerCase().trim()] || 'badge-info';
+            return window.userEditHelpers.getGroupBadgeClass(gKey);
         },
 
         /**
@@ -429,25 +423,7 @@ document.addEventListener('alpine:init', () => {
          * @returns {string[]}
          */
         getInheritedGroups(permName) {
-            const groups = [];
-            for (const gKey of this.userGroups) {
-                const gInfo = (this.allGroups && this.allGroups[gKey]) || (this.shieldAllGroups && this.shieldAllGroups[gKey]) || {};
-                const matrixPerms = this.shieldMatrix[gKey] || [];
-                for (const rule of matrixPerms) {
-                    if (rule === permName || rule === '*') {
-                        groups.push(gInfo.title || gKey);
-                        break;
-                    }
-                    if (typeof rule === 'string' && rule.endsWith('.*')) {
-                        const prefix = rule.slice(0, -2);
-                        if (permName === prefix || permName.startsWith(prefix + '.')) {
-                            groups.push(gInfo.title || gKey);
-                            break;
-                        }
-                    }
-                }
-            }
-            return groups;
+            return window.userEditHelpers.getInheritedGroups(permName, this.userGroups, this.allGroups, this.shieldAllGroups, this.shieldMatrix);
         },
 
         /**
@@ -536,30 +512,7 @@ document.addEventListener('alpine:init', () => {
          * @returns {number}
          */
         getGroupPermissionCount(groupKey) {
-            const rules = this.shieldMatrix[groupKey] || [];
-            if (!Array.isArray(rules) || rules.length === 0) {
-                return 0;
-            }
-            if (rules.includes('*')) {
-                return this.totalPermissionsCount;
-            }
-            const matched = new Set();
-            this.allPermissionNames.forEach(pName => {
-                for (const rule of rules) {
-                    if (rule === pName || rule === '*') {
-                        matched.add(pName);
-                        break;
-                    }
-                    if (typeof rule === 'string' && rule.endsWith('.*')) {
-                        const prefix = rule.slice(0, -2);
-                        if (pName === prefix || pName.startsWith(prefix + '.')) {
-                            matched.add(pName);
-                            break;
-                        }
-                    }
-                }
-            });
-            return matched.size;
+            return window.userEditHelpers.getGroupPermissionCount(groupKey, this.shieldMatrix, this.allPermissionNames);
         },
 
         /**
@@ -588,24 +541,7 @@ document.addEventListener('alpine:init', () => {
          * @returns {Array<Object>}
          */
         get directPermissionsList() {
-            const directSet = new Set(this.userPermissions || []);
-            const items = [];
-            const seen = new Set();
-            for (const [catKey, perms] of Object.entries(this.permissionGroups || {})) {
-                (perms || []).forEach(p => {
-                    if (p && p.name && directSet.has(p.name) && !seen.has(p.name)) {
-                        seen.add(p.name);
-                        items.push({ ...p, _category: catKey });
-                    }
-                });
-            }
-            (this.userPermissions || []).forEach(pName => {
-                if (pName && !seen.has(pName)) {
-                    seen.add(pName);
-                    items.push({ name: pName, title: pName, description: '', _category: String(pName).split('.')[0] || 'custom' });
-                }
-            });
-            return items;
+            return window.userEditHelpers.buildDirectPermissionsList(this.userPermissions, this.permissionGroups);
         },
 
         /**
@@ -695,13 +631,7 @@ document.addEventListener('alpine:init', () => {
          * @returns {string}
          */
         getGroupIcon(gKey) {
-            const key = String(gKey || '').toLocaleLowerCase('tr');
-            const rules = [
-                ['admin', 'pi pi-shield'], ['editor', 'pi pi-code'], ['write', 'pi pi-code'],
-                ['developer', 'pi pi-code'], ['manager', 'pi pi-briefcase'], ['user', 'pi pi-user'], ['member', 'pi pi-user']
-            ];
-            const found = rules.find(([needle]) => key.includes(needle));
-            return found ? found[1] : 'pi pi-users';
+            return window.userEditHelpers.getGroupIcon(gKey);
         },
 
         /**
@@ -710,13 +640,7 @@ document.addEventListener('alpine:init', () => {
          * @returns {string}
          */
         getCategoryIcon(catKey) {
-            if (this.categoryMeta?.[catKey]?.icon) {
-                return this.categoryMeta[catKey].icon;
-            }
-            const key = String(catKey || '').toLocaleLowerCase('tr');
-            const rules = [['admin', 'pi pi-shield'], ['user', 'pi pi-users'], ['menu', 'pi pi-bars'], ['setting', 'pi pi-sliders-h']];
-            const found = rules.find(([needle]) => key.includes(needle));
-            return found ? found[1] : 'pi pi-cog';
+            return window.userEditHelpers.getCategoryIcon(catKey, this.categoryMeta);
         },
 
         /**
@@ -725,11 +649,7 @@ document.addEventListener('alpine:init', () => {
          * @returns {string}
          */
         formatCategoryName(catKey) {
-            if (!catKey) {
-                return '';
-            }
-            const lbl = this.categoryMeta?.[catKey]?.label;
-            return lbl ? `${lbl} (${String(catKey).toUpperCase()})` : String(catKey).toUpperCase();
+            return window.userEditHelpers.formatCategoryName(catKey, this.categoryMeta);
         }
     }));
 });

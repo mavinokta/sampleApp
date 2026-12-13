@@ -41,9 +41,9 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                 </h1>
                 <nav class="mt-1">
                     <ol class="breadcrumb">
-                        <li><a href="<?= site_url('/dashboard') ?>" class="breadcrumb-link"><?= esc(lang('App.home')) ?></a></li>
+                        <li><a href="<?= site_url('/dashboard') ?>" class="breadcrumb-link inline-flex items-center gap-1.5"><i class="pi pi-home text-xs"></i><span><?= esc(lang('App.home')) ?></span></a></li>
                         <li class="text-muted">/</li>
-                        <li><a href="<?= site_url('/menumng') ?>" class="breadcrumb-link"><?= esc(lang('MenuMng.breadcrumb')) ?></a></li>
+                        <li><a href="<?= site_url('/menumng') ?>" @click.prevent="goBackToMenuMng()" class="breadcrumb-link"><?= esc(lang('MenuMng.breadcrumb')) ?></a></li>
                         <li class="text-muted">/</li>
                         <li class="text-ld font-medium"><?= esc(lang('MenuMng.langmng_breadcrumb')) ?></li>
                     </ol>
@@ -58,7 +58,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                     <span class="w-2 h-2 rounded-full bg-warning"></span>
                     <span><?= esc(lang('MenuMng.langmng_unsaved_changes')) ?></span>
                 </span>
-                <a href="<?= site_url('/menumng') ?>" class="btn-outline">
+                <a href="<?= site_url('/menumng') ?>" @click.prevent="goBackToMenuMng()" class="btn-outline">
                     <i class="pi pi-bars text-xs text-primary"></i>
                     <span><?= esc(lang('MenuMng.menu_hierarchy_btn')) ?></span>
                 </a>
@@ -197,9 +197,10 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                                                     type="text"
                                                     x-model="lRow.code"
                                                     :disabled="!canAction || isDefaultLanguageRow(lRow)"
-                                                    maxlength="10"
+                                                    maxlength="5"
                                                     placeholder="<?= esc(lang('MenuMng.langmng_placeholder_lang_code'), 'attr') ?>"
                                                     aria-label="<?= esc(lang('MenuMng.langmng_col_code'), 'attr') ?>"
+                                                    :title="canAction ? '' : defaultLangLockedMsg(lRow)"
                                                     class="form-control w-full font-mono text-xs lowercase"
                                                 />
                                                 <span x-show="isDefaultLanguageRow(lRow)" class="badge-primary">
@@ -208,7 +209,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                                                 </span>
                                             </td>
                                             <td class="px-4 py-4 text-center">
-                                                <input type="number" x-model.number="lRow.order" :disabled="!canAction" aria-label="<?= esc(lang('MenuMng.langmng_col_order'), 'attr') ?>" class="form-control w-16 text-center font-mono mx-auto text-xs" />
+                                                <input type="number" min="1" max="9999" x-model.number="lRow.order" :disabled="!canAction" aria-label="<?= esc(lang('MenuMng.langmng_col_order'), 'attr') ?>" :title="canAction ? '' : defaultLangLockedMsg(lRow)" class="form-control w-16 text-center font-mono mx-auto text-xs" />
                                             </td>
                                             <td class="px-4 py-4 text-center pt-4">
                                                 <button
@@ -217,7 +218,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                                                     :aria-checked="Number(lRow.status) === 1"
                                                     :aria-label="`${lRow.code} — <?= esc(lang('MenuMng.langmng_col_status'), 'js') ?>`"
                                                     :disabled="!canAction || isDefaultLanguageRow(lRow)"
-                                                    :title="isDefaultLanguageRow(lRow) ? defaultLangLockedMsg() : ''"
+                                                    :title="defaultLangLockedMsg(lRow)"
                                                     @click="toggleLanguageStatus(lRow)"
                                                     :class="[Number(lRow.status) === 1 ? 'badge-success' : 'badge-neutral', (canAction && !isDefaultLanguageRow(lRow)) ? 'cursor-pointer' : 'cursor-not-allowed opacity-80']"
                                                 >
@@ -249,7 +250,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                                                     >
                                                         <i class="pi pi-trash text-xs"></i>
                                                     </button>
-                                                    <span x-show="isDefaultLanguageRow(lRow)" class="text-muted text-xs" :title="defaultLangLockedMsg()">
+                                                    <span x-show="isDefaultLanguageRow(lRow)" class="text-muted text-xs" :title="defaultLangLockedMsg(lRow)">
                                                         <i class="pi pi-lock text-xs"></i>
                                                     </span>
                                                 </div>
@@ -314,6 +315,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                                                     :aria-checked="Number(item.is_active) === 1"
                                                     :aria-label="`${item.title} — <?= esc(lang('MenuMng.langmng_col_status'), 'js') ?>`"
                                                     :disabled="!canAction"
+                                                    :title="canAction ? '' : defaultLangLockedMsg(null)"
                                                     @click="toggleItemStatus(item)"
                                                     :class="[Number(item.is_active) === 1 ? 'badge-success' : 'badge-neutral', canAction ? 'cursor-pointer' : 'cursor-default']"
                                                 >
@@ -332,7 +334,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                                                                 :disabled="!canAction"
                                                                 maxlength="255"
                                                                 @input="onItemLangInput(item, lang.code)"
-                                                                :placeholder="lang.code.toUpperCase() + '...'"
+                                                                :placeholder="langInputPlaceholder(lang)"
                                                                 class="form-control w-full text-xs"
                                                             />
                                                         </div>
@@ -363,9 +365,9 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
         <template x-teleport="body">
             <div class="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none">
                 <template x-for="toast in toasts" :key="toast.id">
-                    <div :class="toast.type === 'success' ? 'alert-success' : (toast.type === 'error' ? 'alert-error' : 'alert-info')" class="pointer-events-auto shadow-lg justify-between">
+                    <div :class="toastAlertClass(toast.type)" class="pointer-events-auto shadow-lg justify-between">
                         <div class="flex items-start gap-2.5 min-w-0">
-                            <i :class="toast.type === 'success' ? 'pi pi-check-circle' : (toast.type === 'error' ? 'pi pi-exclamation-triangle' : 'pi pi-info-circle')" class="text-base shrink-0 mt-0.5"></i>
+                            <i :class="toastIconClass(toast.type)" class="text-base shrink-0 mt-0.5"></i>
                             <div class="min-w-0">
                                 <div class="font-bold text-xs" x-text="toast.title"></div>
                                 <div class="text-xs opacity-90 break-words" x-text="toast.message"></div>
@@ -376,6 +378,26 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                         </button>
                     </div>
                 </template>
+            </div>
+        </template>
+
+        <!-- Unsaved Mode-Switch Confirmation Modal -->
+        <template x-teleport="body">
+            <div x-show="unsavedModalOpen" role="dialog" aria-modal="true" aria-label="<?= esc(lang('MenuMng.unsaved_changes_title'), 'attr') ?>" @click.self="cancelDiscardChanges()" class="modal-backdrop" x-cloak>
+                <div class="modal-card max-w-md w-full p-6 space-y-5">
+                    <div class="flex items-start gap-4">
+                        <div class="section-icon-box-warning w-12 h-12 shrink-0"><i class="pi pi-exclamation-triangle text-xl"></i></div>
+                        <div class="flex-1 min-w-0">
+                            <h3 class="text-base font-bold text-ld"><?= esc(lang('MenuMng.unsaved_changes_title')) ?></h3>
+                            <p class="mt-1.5 text-xs text-muted leading-relaxed"><?= esc(lang('MenuMng.unsaved_changes_desc')) ?></p>
+                            <p x-show="unsavedDetail" class="mt-2 font-mono text-xs text-primary font-semibold truncate" x-text="unsavedDetail"></p>
+                        </div>
+                    </div>
+                    <div class="form-actions">
+                        <button type="button" @click="cancelDiscardChanges()" class="btn-outline"><i class="pi pi-arrow-left text-xs"></i><span><?= esc(lang('MenuMng.stay_on_form')) ?></span></button>
+                        <button type="button" @click="confirmDiscardChanges()" class="btn"><i class="pi pi-check text-xs"></i><span><?= esc(lang('MenuMng.discard_and_continue')) ?></span></button>
+                    </div>
+                </div>
             </div>
         </template>
     </div>

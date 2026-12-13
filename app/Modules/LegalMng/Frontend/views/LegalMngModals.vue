@@ -38,11 +38,15 @@ defineProps({
     type: Object,
     required: true
   },
-  companyImprint: {
+  imprintForm: {
     type: Object,
     required: true
   },
   sudoPassword: {
+    type: String,
+    default: ''
+  },
+  sudoError: {
     type: String,
     default: ''
   },
@@ -84,7 +88,7 @@ const emit = defineEmits([
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="form-label text-xs">{{ t('LegalMng.field_slug') }} *</label>
-              <input v-model="form.slug" type="text" placeholder="about, kvkk, terms, privacy" class="form-control text-xs font-mono" />
+              <input v-model="form.slug" type="text" maxlength="64" required placeholder="about, kvkk, terms, privacy" class="form-control text-xs font-mono" />
             </div>
             <div>
               <label class="form-label text-xs">{{ t('LegalMng.field_sort_order') }}</label>
@@ -94,16 +98,16 @@ const emit = defineEmits([
 
           <div>
             <label class="form-label text-xs">{{ t('LegalMng.field_title_tr') }} *</label>
-            <input v-model="form.title_tr" type="text" class="form-control text-xs" />
+            <input v-model="form.title_tr" type="text" minlength="2" maxlength="255" required class="form-control text-xs" />
           </div>
           <div>
             <label class="form-label text-xs">{{ t('LegalMng.field_content_tr') }} *</label>
-            <textarea v-model="form.content_tr" rows="5" class="form-control text-xs"></textarea>
+            <textarea v-model="form.content_tr" rows="5" minlength="10" required class="form-control text-xs"></textarea>
           </div>
 
           <div class="pt-2 border-t border-ld">
             <label class="form-label text-xs">{{ t('LegalMng.field_title_en') }}</label>
-            <input v-model="form.title_en" type="text" class="form-control text-xs" />
+            <input v-model="form.title_en" type="text" maxlength="255" class="form-control text-xs" />
           </div>
           <div>
             <label class="form-label text-xs">{{ t('LegalMng.field_content_en') }}</label>
@@ -169,27 +173,27 @@ const emit = defineEmits([
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div class="sm:col-span-2">
             <label class="form-label text-xs">{{ t('LegalMng.field_company_name') }}</label>
-            <input v-model="companyImprint.companyName" type="text" class="form-control text-xs" />
+            <input v-model="imprintForm.companyName" type="text" maxlength="255" class="form-control text-xs" />
           </div>
           <div class="sm:col-span-2">
             <label class="form-label text-xs">{{ t('LegalMng.field_company_address') }}</label>
-            <input v-model="companyImprint.companyAddress" type="text" class="form-control text-xs" />
+            <input v-model="imprintForm.companyAddress" type="text" maxlength="255" class="form-control text-xs" />
           </div>
           <div>
             <label class="form-label text-xs">{{ t('LegalMng.field_company_email') }}</label>
-            <input v-model="companyImprint.companyEmail" type="email" class="form-control text-xs font-mono" />
+            <input v-model="imprintForm.companyEmail" type="email" maxlength="190" class="form-control text-xs font-mono" />
           </div>
           <div>
             <label class="form-label text-xs">{{ t('LegalMng.field_company_phone') }}</label>
-            <input v-model="companyImprint.companyPhone" type="text" class="form-control text-xs font-mono" />
+            <input v-model="imprintForm.companyPhone" type="text" maxlength="64" inputmode="tel" class="form-control text-xs font-mono" />
           </div>
           <div>
             <label class="form-label text-xs">{{ t('LegalMng.field_company_tax_no') }}</label>
-            <input v-model="companyImprint.companyTaxNo" type="text" class="form-control text-xs font-mono" />
+            <input v-model="imprintForm.companyTaxNo" type="text" maxlength="120" class="form-control text-xs font-mono" />
           </div>
           <div>
             <label class="form-label text-xs">{{ t('LegalMng.field_company_kep') }}</label>
-            <input v-model="companyImprint.companyKep" type="text" class="form-control text-xs font-mono" />
+            <input v-model="imprintForm.companyKep" type="email" maxlength="190" class="form-control text-xs font-mono" />
           </div>
         </div>
 
@@ -213,6 +217,11 @@ const emit = defineEmits([
             <h3 class="text-sm font-bold text-ld">{{ t('LegalMng.sudo_title') }}</h3>
             <p class="text-xs text-muted mt-0.5">{{ t('LegalMng.sudo_desc') }}</p>
           </div>
+        </div>
+
+        <div v-if="sudoError" class="alert-error text-xs">
+          <i class="pi pi-exclamation-triangle"></i>
+          <span>{{ sudoError }}</span>
         </div>
 
         <div>

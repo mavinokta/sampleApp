@@ -8,6 +8,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { usePageRouter, navigateTo } from '@/composables/usePageRouter'
 import { useI18n } from '@/composables/useI18n'
+import { toSafeHref } from '@/utils/formatters'
 import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
 import { legalmngFetchJson, isLegalMngCancel } from '../utils/legalmngHttp'
 import LEGALMNG_API from '../utils/legalmngApi'
@@ -56,8 +57,9 @@ const syncSlugFromLocation = () => {
     return
   }
   const pathParts = window.location.pathname.split('/').filter(Boolean)
-  if (pathParts[0] === 'legal' && pathParts[1]) {
-    activeSlug.value = pathParts[1].toLowerCase()
+  const legalIdx = pathParts.lastIndexOf('legal')
+  if (legalIdx >= 0 && pathParts[legalIdx + 1]) {
+    activeSlug.value = decodeURIComponent(pathParts[legalIdx + 1]).toLowerCase()
   }
 }
 
@@ -69,8 +71,10 @@ const syncSlugFromLocation = () => {
  */
 const selectTab = (slug) => {
   activeSlug.value = String(slug || '').toLowerCase()
-  if (typeof window !== 'undefined' && window.history && window.history.replaceState) {
-    window.history.replaceState({}, '', `/legal/${activeSlug.value}`)
+  const matched = pages.value.find((p) => String(p.slug || '').toLowerCase() === activeSlug.value)
+  const nextUrl = toSafeHref(matched?.url || `/legal/${activeSlug.value}`, false)
+  if (typeof window !== 'undefined' && window.history && window.history.replaceState && nextUrl !== '#') {
+    window.history.replaceState({}, '', nextUrl)
   }
   if (typeof document !== 'undefined' && activeDoc.value?.title) {
     document.title = `${activeDoc.value.title} — ${siteTitle.value}`
@@ -168,11 +172,13 @@ onUnmounted(() => {
     </PageBreadcrumb>
 
     <!-- Navigation Tabs across Legal Pages -->
-    <nav class="tab-bar print:hidden">
+    <nav class="tab-bar print:hidden" role="tablist">
       <button
         v-for="p in pages"
         :key="p.slug"
         type="button"
+        role="tab"
+        :aria-selected="activeDoc.slug === p.slug ? 'true' : 'false'"
         @click="selectTab(p.slug)"
         :class="activeDoc.slug === p.slug ? 'tab-item-active' : ''"
         class="tab-item"

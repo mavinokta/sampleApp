@@ -13,7 +13,7 @@ import { useSidebar } from '@/composables/useSidebar'
 import { useToast } from '@/composables/useToast'
 import httpClient from '@/utils/httpClient'
 import { submitPostNavigation } from '@/utils/globalCsrf'
-import { toSafeHref } from '@/utils/formatters'
+import { toSafeHref, toSafeSameOriginHref } from '@/utils/formatters'
 
 const { t } = useI18n()
 const { isMobileOpen } = useSidebar()
@@ -23,6 +23,19 @@ const STORAGE_KEY = 'ci4_cookie_consent_v2'
 const siteCfg = window.__SITE_SETTINGS__ || {}
 const siteFooter = ref(siteCfg.siteFooter || `© ${new Date().getFullYear()} ${siteCfg.siteTitle || 'Platform'}`)
 const legalFooterLinks = ref(Array.isArray(siteCfg.legalFooterLinks) ? siteCfg.legalFooterLinks : [])
+const cookiePolicyHref = computed(() => {
+  const direct = toSafeHref(siteCfg.cookiePolicyUrl, false)
+  if (direct !== '#') {
+    return direct
+  }
+  const bySlug = (slug) => legalFooterLinks.value.find((item) => String(item?.slug || '').toLowerCase() === slug)
+  const target = bySlug('privacy') || bySlug('kvkk') || legalFooterLinks.value[0]
+  if (!target) {
+    return ''
+  }
+  const resolved = toSafeHref(target.url || `/legal/${target.slug}`, false)
+  return resolved === '#' ? '' : resolved
+})
 const bannerAnnouncements = ref(Array.isArray(siteCfg.bannerAnnouncements) ? siteCfg.bannerAnnouncements : [])
 const dismissingBannerIds = ref({})
 const isNarrowViewport = ref(typeof window !== 'undefined' ? window.innerWidth < 1024 : false)
@@ -275,7 +288,7 @@ const confirmGlobalDelete = () => {
     return
   }
   if (method === 'GET') {
-    const safeUrl = toSafeHref(targetUrl, false)
+    const safeUrl = toSafeSameOriginHref(targetUrl)
     if (safeUrl !== '#') {
       window.location.href = safeUrl
     }
@@ -343,7 +356,7 @@ onUnmounted(() => {
               </div>
               <div class="flex items-center gap-2 shrink-0">
                 <a
-                  v-if="b.link"
+                  v-if="toSafeHref(b.link, true) !== '#'"
                   :href="toSafeHref(b.link, true)"
                   :target="isExternalBannerLink(b.link) ? '_blank' : undefined"
                   :rel="isExternalBannerLink(b.link) ? 'noopener noreferrer' : undefined"
@@ -371,19 +384,25 @@ onUnmounted(() => {
         <!-- Blocking Mandatory Acknowledgment Modal -->
         <Teleport to="body">
           <div v-if="activeAckBanner" class="modal-backdrop">
-            <div role="dialog" aria-modal="true" class="modal-card max-w-lg">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="vue-ack-banner-title"
+              aria-describedby="vue-ack-banner-desc"
+              class="modal-card max-w-lg"
+            >
               <div class="section-header">
-                <h3 class="text-sm font-bold text-ld flex items-center gap-2">
+                <h3 id="vue-ack-banner-title" class="text-sm font-bold text-ld flex items-center gap-2">
                   <i :class="bannerIconClass(activeAckBanner.type)" class="text-primary"></i>
                   <span>{{ activeAckBanner.title }}</span>
                 </h3>
               </div>
-              <div :class="bannerAlertClass(activeAckBanner.type)" class="text-xs leading-relaxed">
+              <div id="vue-ack-banner-desc" :class="bannerAlertClass(activeAckBanner.type)" class="text-xs leading-relaxed">
                 <span>{{ activeAckBanner.message }}</span>
               </div>
               <div class="form-actions">
                 <a
-                  v-if="activeAckBanner.link"
+                  v-if="toSafeHref(activeAckBanner.link, true) !== '#'"
                   :href="toSafeHref(activeAckBanner.link, true)"
                   :target="isExternalBannerLink(activeAckBanner.link) ? '_blank' : undefined"
                   :rel="isExternalBannerLink(activeAckBanner.link) ? 'noopener noreferrer' : undefined"
@@ -425,7 +444,7 @@ onUnmounted(() => {
               @click="showCookiePrefsModal = true"
               class="hover:text-primary font-medium transition-colors cursor-pointer"
             >
-              {{ t('LegalMng.cookie_footer_link') }}
+              {{ t('LegalMng.cookie_footer_link', t('App.header.cookie_preferences')) }}
             </button>
           </div>
         </footer>
@@ -439,16 +458,22 @@ onUnmounted(() => {
         @click.self="showCookiePrefsModal = false"
         class="modal-backdrop"
       >
-        <div role="dialog" aria-modal="true" class="w-full max-w-xl rounded-md bg-white dark:bg-dark border border-ld shadow-md dark:shadow-dark-md overflow-hidden flex flex-col max-h-[88vh]">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="vue-cookie-prefs-title"
+          class="w-full max-w-xl rounded-md bg-white dark:bg-dark border border-ld shadow-md dark:shadow-dark-md overflow-hidden flex flex-col max-h-[88vh]"
+        >
         <div class="px-6 py-4 border-b border-ld flex items-center justify-between gap-3 bg-lightgray/70 dark:bg-darkgray/20">
           <div class="flex items-center gap-2.5">
             <span class="w-8 h-8 rounded-md bg-lightprimary text-primary dark:bg-darkprimary flex items-center justify-center shrink-0">
               <i class="pi pi-sliders-h text-sm"></i>
             </span>
             <div>
-              <h3 class="text-sm sm:text-base font-bold text-ld">{{ t('LegalMng.cookie_banner_title') }}</h3>
+              <h3 id="vue-cookie-prefs-title" class="text-sm sm:text-base font-bold text-ld">{{ t('LegalMng.cookie_banner_title') }}</h3>
               <a
-                href="/legal/privacy"
+                v-if="cookiePolicyHref"
+                :href="cookiePolicyHref"
                 class="text-xs font-semibold text-primary hover:underline"
               >
                 {{ t('LegalMng.cookie_policy_link') }}
@@ -524,6 +549,8 @@ onUnmounted(() => {
     <!-- KVKK & GDPR 3-Button Cookie Banner -->
     <div
       v-if="showCookieBanner && !cookiePrefs.decided"
+      role="region"
+      :aria-label="t('LegalMng.cookie_banner_title')"
       class="fixed bottom-4 inset-x-4 sm:left-auto sm:right-6 sm:max-w-lg z-40 rounded-md bg-dark text-white border border-darkborder shadow-md p-5 backdrop-blur-md"
     >
       <div class="space-y-3.5">
@@ -534,7 +561,7 @@ onUnmounted(() => {
           <div class="flex-1 space-y-1">
             <div class="text-xs sm:text-sm font-bold text-white flex items-center justify-between gap-2">
               <span>{{ t('LegalMng.cookie_banner_title') }}</span>
-              <a href="/legal/privacy" class="text-xs font-semibold text-primary hover:underline">
+              <a v-if="cookiePolicyHref" :href="cookiePolicyHref" class="text-xs font-semibold text-primary hover:underline">
                 {{ t('LegalMng.cookie_policy_link') }}
               </a>
             </div>

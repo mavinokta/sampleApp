@@ -20,17 +20,17 @@ $routes->group('legal', ['namespace' => 'Modules\LegalMng\Controllers', 'filter'
     $routes->get('(:segment)', 'LegalPublicController::show/$1');
 });
 
-// Administration panel (/legalmng) routes (protected by session, CSRF, Shield permissions, and throttle)
-$routes->group('legalmng', ['namespace' => 'Modules\LegalMng\Controllers', 'filter' => ['session', 'csrf']], static function (RouteCollection $routes): void {
-    $routes->get('', 'LegalMngController::index', ['filter' => ['custom_permission:legalmng.access', 'throttle:60,60,legalmng_read']]);
-    $routes->get('csrf', 'LegalMngController::csrf', ['filter' => ['custom_permission:legalmng.access', 'throttle:60,60,legalmng_read']]);
-    $routes->get('state', 'LegalMngController::state', ['filter' => ['custom_permission:legalmng.access', 'throttle:60,60,legalmng_read']]);
-    $routes->post('save', 'LegalMngController::save', ['filter' => ['custom_permission:legalmng.action', 'throttle:30,60,legalmng_write']]);
-    $routes->post('update/(:num)', 'LegalMngController::update/$1', ['filter' => ['custom_permission:legalmng.action', 'throttle:30,60,legalmng_write']]);
-    $routes->post('active/(:num)', 'LegalMngController::toggleActive/$1', ['filter' => ['custom_permission:legalmng.action', 'throttle:30,60,legalmng_write']]);
-    $routes->post('reorder/(:num)', 'LegalMngController::reorder/$1', ['filter' => ['custom_permission:legalmng.action', 'throttle:30,60,legalmng_write']]);
-    $routes->post('save-imprint', 'LegalMngController::saveImprint', ['filter' => ['custom_permission:legalmng.action', 'throttle:30,60,legalmng_write']]);
-    $routes->post('delete/(:num)', 'LegalMngController::delete/$1', ['filter' => ['custom_permission:legalmng.action', 'throttle:15,60,legalmng_critical']]);
-    $routes->post('toggle-setting', 'LegalMngController::toggleSetting', ['filter' => ['custom_permission:legalmng.action', 'throttle:15,60,legalmng_critical']]);
-    $routes->post('seed-defaults', 'LegalMngController::seedDefaults', ['filter' => ['custom_permission:legalmng.action', 'throttle:15,60,legalmng_critical']]);
+// Administration panel (/legalmng) routes (protected by custom_permission before session, CSRF, and throttle)
+$routes->group('legalmng', ['namespace' => 'Modules\LegalMng\Controllers', 'filter' => ['csrf']], static function (RouteCollection $routes): void {
+    $routes->get('', 'LegalMngController::index', ['filter' => ['custom_permission:legalmng.access', 'session', 'throttle:60,60,legalmng_read']]);
+    $routes->get('csrf', 'LegalMngController::csrf', ['filter' => ['custom_permission:legalmng.access', 'session', 'throttle:60,60,legalmng_read']]);
+    $routes->get('state', 'LegalMngController::state', ['filter' => ['custom_permission:legalmng.access', 'session', 'throttle:60,60,legalmng_read']]);
+    $routes->post('save', 'LegalMngController::save', ['filter' => ['custom_permission:legalmng.action', 'session', 'throttle:30,60,legalmng_write']]);
+    $routes->post('update/(:num)', 'LegalMngController::update/$1', ['filter' => ['custom_permission:legalmng.action', 'session', 'throttle:30,60,legalmng_write']]);
+    $routes->post('active/(:num)', 'LegalMngController::toggleActive/$1', ['filter' => ['custom_permission:legalmng.action', 'session', 'throttle:30,60,legalmng_write']]);
+    $routes->post('reorder/(:num)', 'LegalMngController::reorder/$1', ['filter' => ['custom_permission:legalmng.action', 'session', 'throttle:30,60,legalmng_write']]);
+    $routes->post('save-imprint', 'LegalMngController::saveImprint', ['filter' => ['custom_permission:legalmng.action', 'session', 'throttle:30,60,legalmng_write']]);
+    $routes->post('delete/(:num)', 'LegalMngController::delete/$1', ['filter' => ['custom_permission:legalmng.action', 'session', 'throttle:15,60,legalmng_critical']]);
+    $routes->post('toggle-setting', 'LegalMngController::toggleSetting', ['filter' => ['custom_permission:legalmng.action', 'session', 'throttle:15,60,legalmng_critical']]);
+    $routes->post('seed-defaults', 'LegalMngController::seedDefaults', ['filter' => ['custom_permission:legalmng.action', 'session', 'throttle:15,60,legalmng_critical']]);
 });

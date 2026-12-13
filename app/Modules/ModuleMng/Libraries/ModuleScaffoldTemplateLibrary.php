@@ -131,8 +131,8 @@ use CodeIgniter\Router\RouteCollection;
  *
  * @var RouteCollection \$routes
  */
-\$routes->group('{$moduleKey}', ['namespace' => 'Modules\\{$moduleName}\\Controllers', 'filter' => ['session', 'csrf']], static function (RouteCollection \$routes): void {
-    \$routes->get('', '{$moduleName}Controller::index', ['filter' => ['custom_permission:{$moduleKey}.access', 'throttle:60,60,{$moduleKey}_read']]);
+\$routes->group('{$moduleKey}', ['namespace' => 'Modules\\{$moduleName}\\Controllers', 'filter' => ['csrf']], static function (RouteCollection \$routes): void {
+    \$routes->get('', '{$moduleName}Controller::index', ['filter' => ['custom_permission:{$moduleKey}.access', 'session', 'throttle:60,60,{$moduleKey}_read']]);
 });
 PHP;
     }
@@ -540,7 +540,7 @@ final class {$moduleName}SelfTest extends BaseCommand
             \$htmlResp = clone service('response');
             \$htmlResp->setStatusCode(200)->setBody(\$htmlOut);
             \$trHtml = new TestResponse(\$htmlResp);
-            \$htmlOk = \$trHtml->isOK() && \$trHtml->seeElement('#ci4-html-main') && \$trHtml->seeXPath('//meta[@name="X-CSRF-TOKEN"]');
+            \$htmlOk = \$trHtml->isOK() && \$trHtml->seeElement('#ci4-html-main') && \$trHtml->seeXPath('//meta[@name="' . csrf_header() . '"]');
 
             session()->set('frontend_engine', 'vue');
             \$vueOut  = view('Modules\\\\{$moduleName}\\\\Views\\\\{$moduleKey}\\\\list\\\\index', [
@@ -555,6 +555,7 @@ final class {$moduleName}SelfTest extends BaseCommand
         } finally {
             \$prevEngine === null ? session()->remove('frontend_engine') : session()->set('frontend_engine', \$prevEngine);
             Services::injectMock('request', \$origReq);
+            Services::resetSingle('validation');
             Services::resetSingle('security');
             Services::resetSingle('renderer');
         }

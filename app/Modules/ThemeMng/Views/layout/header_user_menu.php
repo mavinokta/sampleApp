@@ -69,6 +69,7 @@ $userInitial     = mb_strtoupper($firstCharFixed, 'UTF-8');
         @click="profileOpen = !profileOpen"
         :aria-expanded="profileOpen"
         aria-haspopup="menu"
+        aria-label="<?= esc(lang('App.nav.profile') . ' - ' . $rawDisplayUser, 'attr') ?>"
         class="flex items-center gap-3 p-1.5 rounded-md hover:bg-lightprimary dark:hover:bg-darkprimary transition focus:outline-hidden cursor-pointer"
     >
         <div class="w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center font-bold text-xs shadow-sm">
@@ -90,6 +91,8 @@ $userInitial     = mb_strtoupper($firstCharFixed, 'UTF-8');
         x-transition:leave="transition ease-in duration-75"
         x-transition:leave-start="transform opacity-100 scale-100"
         x-transition:leave-end="transform opacity-0 scale-95"
+        role="menu"
+        aria-label="<?= esc(lang('App.nav.profile'), 'attr') ?>"
         class="absolute right-0 mt-2 w-64 rounded-md bg-white dark:bg-dark border border-ld shadow-md dark:shadow-dark-md p-2 z-50 divide-y divide-border dark:divide-darkborder"
         x-cloak
     >
@@ -104,7 +107,7 @@ $userInitial     = mb_strtoupper($firstCharFixed, 'UTF-8');
         </div>
 
         <div class="py-1.5 space-y-0.5">
-            <a href="<?= esc(site_url('/profile'), 'attr') ?>" class="flex items-center gap-3 px-3 py-2 rounded-md text-xs font-medium text-link dark:text-darklink hover:bg-lightprimary dark:hover:bg-darkprimary hover:text-primary transition">
+            <a role="menuitem" href="<?= esc(site_url('/profile'), 'attr') ?>" class="flex items-center gap-3 px-3 py-2 rounded-md text-xs font-medium text-link dark:text-darklink hover:bg-lightprimary dark:hover:bg-darkprimary hover:text-primary transition">
                 <i class="pi pi-user text-sm"></i>
                 <span><?= esc(lang('App.nav.profile')) ?></span>
             </a>
@@ -113,7 +116,7 @@ $userInitial     = mb_strtoupper($firstCharFixed, 'UTF-8');
                 $sUnread = (int) ($sTab['unreadCount'] ?? 0);
                 $sIcon   = (string) ($sTab['icon'] ?? 'pi pi-bell');
             ?>
-            <a href="<?= esc(site_url((string) $sTab['viewAllUrl']), 'attr') ?>" class="flex items-center justify-between gap-3 px-3 py-2 rounded-md text-xs font-medium text-link dark:text-darklink hover:bg-lightprimary dark:hover:bg-darkprimary hover:text-primary transition">
+            <a role="menuitem" href="<?= esc(site_url((string) $sTab['viewAllUrl']), 'attr') ?>" class="flex items-center justify-between gap-3 px-3 py-2 rounded-md text-xs font-medium text-link dark:text-darklink hover:bg-lightprimary dark:hover:bg-darkprimary hover:text-primary transition">
                 <span class="flex items-center gap-3">
                     <i class="<?= esc($sIcon, 'attr') ?> text-sm"></i>
                     <span><?= esc((string) ($sTab['title'] ?? '')) ?></span>
@@ -129,7 +132,7 @@ $userInitial     = mb_strtoupper($firstCharFixed, 'UTF-8');
             <?php if ($canSwitchEngine): ?>
             <form method="post" action="<?= esc(site_url('/switch-engine/vue'), 'attr') ?>" class="sm:hidden">
                 <?= csrf_field() ?>
-                <button type="submit" class="w-full text-left flex items-center gap-3 px-3 py-2 rounded-md text-xs font-medium text-link dark:text-darklink hover:bg-lightprimary dark:hover:bg-darkprimary hover:text-primary transition cursor-pointer">
+                <button type="submit" role="menuitem" class="w-full text-left flex items-center gap-3 px-3 py-2 rounded-md text-xs font-medium text-link dark:text-darklink hover:bg-lightprimary dark:hover:bg-darkprimary hover:text-primary transition cursor-pointer">
                     <i class="pi pi-code text-sm"></i>
                     <span><?= esc(lang('App.dashboard_page.engine_switch_vue')) ?></span>
                 </button>
@@ -138,6 +141,7 @@ $userInitial     = mb_strtoupper($firstCharFixed, 'UTF-8');
         </div>
         <div class="pt-1.5">
             <a
+                role="menuitem"
                 href="<?= esc(site_url('/logout'), 'attr') ?>"
                 onclick="try{sessionStorage.removeItem('ci4_flash_toast');sessionStorage.removeItem('modulemng_selected_key');}catch(e){}"
                 class="flex items-center gap-3 px-3 py-2 rounded-md text-xs font-medium text-error hover:bg-lighterror dark:hover:bg-darkerror transition"

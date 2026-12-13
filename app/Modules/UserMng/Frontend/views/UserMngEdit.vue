@@ -6,6 +6,7 @@
  */
 import { ref, computed, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
+import UserMngEditProfilePanel from './UserMngEditProfilePanel.vue'
 import UserMngEditSecurityPanel from './UserMngEditSecurityPanel.vue'
 import UserMngEditPermissionsPanel from './UserMngEditPermissionsPanel.vue'
 import { useI18n } from '@/composables/useI18n'
@@ -14,10 +15,11 @@ import { navigateTo } from '@/composables/usePageRouter'
 import usermngHttp, { isUserMngCancel } from '../utils/usermngHttp'
 import {
   USERMNG_API, usermngMemoryCache, resolveGroupBadgeClass,
-  resolveUserInitials, resolveEditStatusHint,
+  resolveUserInitials,
   resolveInitialEditCategory, extractUserMngErrorMessage,
   syncUserMngDetailMemoryCache, applyUserMngDetailApiPayload,
-  buildUserMngProfileFormData, applyUserMngImageSaved, applyUserMngModuleTabSaved, resolveUserMngGenderLabel
+  buildUserMngProfileFormData, applyUserMngImageSaved, applyUserMngModuleTabSaved,
+  applyUserMngProfileSaved, applyUserMngConflictRecovery
 } from '../utils/usermngApi'
 
 const moduleProfileTabModules = import.meta.glob(['../../../../Modules/*/Frontend/views/*Tab*.vue'])
@@ -41,10 +43,12 @@ const resolveTargetId = () => {
 const targetUserId = resolveTargetId()
 const windowSeed = typeof window !== 'undefined' ? window.vueData : null
 const windowActiveTab = typeof window !== 'undefined' ? (window.vueActiveTab || '') : ''
+const windowFlash = typeof window !== 'undefined' ? window.vueFlash : null
 const initialSource = (targetUserId > 0 ? usermngMemoryCache.detailsById[targetUserId] : null) || windowSeed || {}
 if (typeof window !== 'undefined') {
   window.vueData = null
   window.vueActiveTab = null
+  window.vueFlash = null
 }
 
 const user = ref({ ...(initialSource.user || {}) })
@@ -84,19 +88,21 @@ const selectedCategory = ref(resolveInitialEditCategory(initialUrlCat, shieldPer
 
 const profileSaving = ref(false)
 const imageUploading = ref(false)
+const avatarPreviewUrl = ref('')
+const avatarFileName = ref('')
 const notesSaving = ref(false)
 const passwordSaving = ref(false)
 const permissionsSaving = ref(false)
 const moduleTabSaving = ref(false)
-const successMsg = ref('')
-const errorMsg = ref('')
+const successMsg = ref(String(windowFlash?.success || ''))
+const errorMsg = ref(String(windowFlash?.error || ''))
 
 const moduleProfileTabs = ref((initialSource.moduleProfileTabs || []).map((tab) => ({ ...tab, values: { ...(tab.values || {}) } })))
-const avatarDisplayUrl = computed(() => profile.value.profileThumbUrl || profile.value.profileImageUrl || (profile.value.image ? `/uploads/profile/${profile.value.image}` : null))
+const avatarDisplayUrl = computed(() => profile.value.profileThumbUrl || profile.value.profileImageUrl || (profile.value.image ? `/uploads/profile/${profile.value.image}` : ''))
+const resolvedHeaderAvatarUrl = computed(() => avatarPreviewUrl.value || avatarDisplayUrl.value)
 const userInitials = computed(() =>
   resolveUserInitials(profile.value.first_name, profile.value.last_name, user.value.username, (locale && locale.value) || 'tr')
 )
-const getGenderLabel = (opt) => resolveUserMngGenderLabel(opt, (locale && locale.value) || 'tr')
 
 const tabs = computed(() => {
   const list = [{ id: 'profile', name: t('UserMng.tab.profile'), icon: 'pi pi-user' }]
@@ -249,7 +255,8 @@ const handleCountryChange = async () => {
 }
 
 /**
- * Validates 2MB limit and immediately uploads a new avatar image via POST.
+ * Validates 2MB limit, shows an immediate ObjectURL preview, uploads the avatar via POST,
+ * and rolls back the preview when the upload fails.
  * @param {Event} event File input change event
  * @returns {Promise<void>}
  */
@@ -265,6 +272,24 @@ const handleImageFileChange = async (event) => {
     }
     return
   }
+
+  const prevPreview = avatarPreviewUrl.value
+  const restorePreview = () => {
+    if (avatarPreviewUrl.value && avatarPreviewUrl.value.startsWith('blob:') && typeof URL !== 'undefined' && URL.revokeObjectURL) {
+      URL.revokeObjectURL(avatarPreviewUrl.value)
+    }
+    avatarPreviewUrl.value = prevPreview
+    avatarFileName.value = ''
+  }
+
+  avatarFileName.value = file.name || ''
+  if (typeof URL !== 'undefined' && URL.createObjectURL) {
+    if (prevPreview && prevPreview.startsWith('blob:') && URL.revokeObjectURL) {
+      URL.revokeObjectURL(prevPreview)
+    }
+    avatarPreviewUrl.value = URL.createObjectURL(file)
+  }
+
   imageUploading.value = true
   errorMsg.value = ''
   successMsg.value = ''
@@ -273,11 +298,17 @@ const handleImageFileChange = async (event) => {
     fd.append('image', file)
     const { data } = await usermngHttp.post(USERMNG_API.updateProfileImage(user.value.id), fd)
     if (applyUserMngImageSaved(getUid(), detailRefs, data)) {
+      if (avatarPreviewUrl.value && avatarPreviewUrl.value.startsWith('blob:') && typeof URL !== 'undefined' && URL.revokeObjectURL) {
+        URL.revokeObjectURL(avatarPreviewUrl.value)
+      }
+      avatarPreviewUrl.value = ''
       showSuccess(data.message || t('UserMng.image_updated_success'))
     } else {
+      restorePreview()
       showError(data?.message || t('UserMng.ajax_error'))
     }
   } catch (err) {
+    restorePreview()
     showError(err?.response?.data?.message || t('UserMng.ajax_error'))
   } finally {
     imageUploading.value = false
@@ -302,29 +333,14 @@ const handleProfileSubmit = async () => {
     const fd = buildUserMngProfileFormData(profile.value, userActiveBool.value, expectedUpdatedAt.value)
     const { data } = await usermngHttp.post(USERMNG_API.updateProfile(user.value.id), fd)
     if (data?.success) {
-      if (data.profile) {
-        profile.value = { ...profile.value, ...data.profile, country: data.profile.country || '' }
-        expectedUpdatedAt.value = data.profile.updated_at || ''
-      }
-      if (data.user) {
-        user.value = { ...user.value, ...data.user }
-      }
-      if (Array.isArray(data.auditHistory)) {
-        auditHistory.value = data.auditHistory
-      }
-      syncDetailCache()
+      applyUserMngProfileSaved(getUid(), detailRefs, data)
       showSuccess(data.message || t('UserMng.profile_update_success'))
     } else {
       showError(extractUserMngErrorMessage(data, t('UserMng.ajax_error')))
     }
   } catch (err) {
-    const resp = err?.response?.data
-    if (err?.response?.status === 409 && resp?.profile) {
-      profile.value = { ...profile.value, ...resp.profile }
-      expectedUpdatedAt.value = resp.profile.updated_at || ''
-      syncDetailCache()
-    }
-    showError(resp?.message || t('UserMng.ajax_error'))
+    applyUserMngConflictRecovery(getUid(), detailRefs, err)
+    showError(err?.response?.data?.message || t('UserMng.ajax_error'))
   } finally {
     profileSaving.value = false
   }
@@ -349,30 +365,14 @@ const handleNotesSubmit = async () => {
     }
     const { data } = await usermngHttp.post(USERMNG_API.updateNotes(user.value.id), fd)
     if (data?.success) {
-      if (data.profile) {
-        profile.value = { ...profile.value, ...data.profile }
-        expectedUpdatedAt.value = data.profile.updated_at || expectedUpdatedAt.value
-      }
-      if (Array.isArray(data.auditHistory)) {
-        auditHistory.value = data.auditHistory
-      }
-      syncDetailCache()
+      applyUserMngProfileSaved(getUid(), detailRefs, data)
       showSuccess(data.message || t('UserMng.notes_saved_success'))
     } else {
       showError(data?.message || t('UserMng.ajax_error'))
     }
   } catch (err) {
-    const resp = err?.response?.data
-    if (err?.response?.status === 409) {
-      if (resp?.profile) {
-        profile.value = { ...profile.value, ...resp.profile }
-        expectedUpdatedAt.value = resp.profile.updated_at || expectedUpdatedAt.value
-        syncDetailCache()
-      } else if (resp?.updatedAt) {
-        expectedUpdatedAt.value = resp.updatedAt
-      }
-    }
-    showError(resp?.message || t('UserMng.ajax_error'))
+    applyUserMngConflictRecovery(getUid(), detailRefs, err)
+    showError(err?.response?.data?.message || t('UserMng.ajax_error'))
   } finally {
     notesSaving.value = false
   }
@@ -560,6 +560,9 @@ onUnmounted(() => {
     window.removeEventListener('beforeunload', handleBeforeUnload)
     window.removeEventListener('popstate', handlePopState)
   }
+  if (avatarPreviewUrl.value && avatarPreviewUrl.value.startsWith('blob:') && typeof URL !== 'undefined' && URL.revokeObjectURL) {
+    URL.revokeObjectURL(avatarPreviewUrl.value)
+  }
   if (revalidateController) {
     revalidateController.abort()
   }
@@ -570,11 +573,11 @@ onUnmounted(() => {
   <div class="py-4 space-y-6 select-text">
     <div v-if="successMsg" class="alert-success justify-between shadow-xs">
       <div class="flex items-center gap-3"><i class="pi pi-check-circle text-success"></i><span class="text-xs font-semibold">{{ successMsg }}</span></div>
-      <button type="button" @click="successMsg = ''" class="text-muted hover:text-ld cursor-pointer"><i class="pi pi-times text-xs"></i></button>
+      <button type="button" @click="successMsg = ''" class="text-muted hover:text-ld cursor-pointer" :aria-label="t('UserMng.camera.close')"><i class="pi pi-times text-xs"></i></button>
     </div>
     <div v-if="errorMsg" class="alert-error justify-between shadow-xs">
       <div class="flex items-center gap-3"><i class="pi pi-exclamation-triangle text-error"></i><span class="text-xs font-semibold">{{ errorMsg }}</span></div>
-      <button type="button" @click="errorMsg = ''" class="text-muted hover:text-ld cursor-pointer"><i class="pi pi-times text-xs"></i></button>
+      <button type="button" @click="errorMsg = ''" class="text-muted hover:text-ld cursor-pointer" :aria-label="t('UserMng.camera.close')"><i class="pi pi-times text-xs"></i></button>
     </div>
     <div v-if="isReadOnly" class="alert-info text-xs font-medium"><i class="pi pi-eye text-base"></i><span>{{ t('UserMng.readonly_notice') }}</span></div>
 
@@ -587,7 +590,7 @@ onUnmounted(() => {
     <!-- User Profile Header Card -->
     <div class="card card-body flex flex-col md:flex-row items-center gap-6">
       <div class="relative w-24 h-24 rounded-full overflow-hidden border-4 border-ld bg-lightprimary flex items-center justify-center text-primary font-bold text-3xl shrink-0">
-        <img v-if="avatarDisplayUrl" :src="avatarDisplayUrl" alt="Avatar" class="w-full h-full object-cover" />
+        <img v-if="resolvedHeaderAvatarUrl" :src="resolvedHeaderAvatarUrl" alt="Avatar" class="w-full h-full object-cover" />
         <span v-else>{{ userInitials }}</span>
       </div>
       <div class="space-y-1 text-center md:text-left grow">
@@ -628,62 +631,27 @@ onUnmounted(() => {
     <!-- Tab Contents Container -->
     <div class="card card-body">
       <!-- 1. TAB: PROFILE INFORMATION -->
-      <form v-if="activeTab === 'profile'" @submit.prevent="handleProfileSubmit" class="space-y-6">
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div class="surface-box space-y-4 text-center">
-            <h4 class="text-xs font-bold text-ld uppercase tracking-wider">{{ t('UserMng.profile_image.title') }}</h4>
-            <div class="relative w-32 h-32 mx-auto rounded-md overflow-hidden border-2 border-ld bg-white dark:bg-dark flex items-center justify-center">
-              <img v-if="avatarDisplayUrl" :src="avatarDisplayUrl" alt="Avatar" class="w-full h-full object-cover" />
-              <div v-else class="w-full h-full flex items-center justify-center text-muted font-bold text-4xl">{{ userInitials }}</div>
-            </div>
-            <div v-if="!isReadOnly" class="space-y-2">
-              <label class="btn w-full justify-center text-xs font-semibold cursor-pointer">
-                <i :class="imageUploading ? 'pi pi-spin pi-spinner' : 'pi pi-upload'" class="text-xs me-1"></i>
-                <span>{{ t('UserMng.upload_image') }}</span>
-                <input type="file" name="image" class="hidden" accept="image/jpeg,image/png,image/webp" :disabled="imageUploading" @change="handleImageFileChange" />
-              </label>
-              <p class="text-xs text-muted">{{ t('UserMng.image_format_hint') }}</p>
-            </div>
-          </div>
-          <div class="lg:col-span-2 space-y-4">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div class="space-y-1"><label class="form-label text-xs">{{ t('UserMng.name') }} <span class="text-error">*</span></label><input type="text" name="first_name" v-model="profile.first_name" minlength="2" maxlength="50" :disabled="isReadOnly" class="form-control" required /></div>
-              <div class="space-y-1"><label class="form-label text-xs">{{ t('UserMng.lastName') }} <span class="text-error">*</span></label><input type="text" name="last_name" v-model="profile.last_name" minlength="2" maxlength="50" :disabled="isReadOnly" class="form-control" required /></div>
-              <div class="space-y-1">
-                <label class="form-label text-xs">{{ t('UserMng.gender') }}</label>
-                <select name="gender" v-model="profile.gender" :disabled="isReadOnly" class="form-select">
-                  <option value="">{{ t('UserMng.select') }}</option>
-                  <template v-if="yxlOptions?.gender && yxlOptions.gender.length"><option v-for="gOpt in yxlOptions.gender" :key="gOpt.code" :value="gOpt.code">{{ getGenderLabel(gOpt) }}</option></template>
-                  <template v-else><option value="male">{{ t('UserMng.gender_male') }}</option><option value="female">{{ t('UserMng.gender_female') }}</option></template>
-                </select>
-              </div>
-              <div class="space-y-1"><label class="form-label text-xs">{{ t('UserMng.age') }}</label><input type="number" name="age" v-model="profile.age" :disabled="isReadOnly" min="1" max="149" class="form-control" /></div>
-              <div class="space-y-1 sm:col-span-2">
-                <label class="form-label text-xs">{{ t('UserMng.phone_number') }}</label>
-                <div class="flex gap-2">
-                  <select name="phone_country_code" v-model="profile.phone_country_code" :disabled="isReadOnly" class="form-select w-36 shrink-0"><option value="">{{ t('UserMng.code_short') }}</option><option v-for="pc in phoneCodes" :key="pc.phonecode" :value="pc.phonecode">+{{ pc.phonecode }} {{ pc.name }}</option></select>
-                  <input type="text" name="phone" v-model="profile.phone" minlength="7" maxlength="20" :disabled="isReadOnly" placeholder="5XX XXX XX XX" class="form-control grow" />
-                </div>
-              </div>
-              <div class="space-y-1"><label class="form-label text-xs">{{ t('UserMng.nationality') }}</label><select name="nationality" v-model="profile.nationality" :disabled="isReadOnly" class="form-select"><option value="">{{ t('UserMng.select') }}</option><option v-for="c in allCountries" :key="c.id" :value="c.id">{{ c.text }}</option></select></div>
-              <div class="space-y-1"><label class="form-label text-xs">{{ t('UserMng.country') }}</label><select name="country" v-model="profile.country" :disabled="isReadOnly" @change="handleCountryChange" class="form-select"><option value="">{{ t('UserMng.select') }}</option><option v-for="c in allCountries" :key="c.id" :value="c.id">{{ c.text }}</option></select></div>
-              <div class="space-y-1 sm:col-span-2"><label class="form-label text-xs">{{ t('UserMng.city') }}</label><select name="city" v-model="profile.city" :disabled="isReadOnly || citiesLoading" class="form-select"><option value="">{{ t('UserMng.select') }}</option><option v-for="c in cities" :key="c.id" :value="c.id">{{ c.name || c.text }}</option></select></div>
-              <div
-                @click="!(isSelf || isReadOnly) && (userActiveBool = !userActiveBool)"
-                :class="(isSelf || isReadOnly) ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer hover:border-primary/40 transition'"
-                class="sm:col-span-2 flex items-center justify-between surface-box"
-              >
-                <div>
-                  <span class="text-xs font-bold text-ld block">{{ userActiveBool ? t('UserMng.user_account_active') : t('UserMng.user_account_passive_label') }}</span>
-                  <span class="text-xs text-muted">{{ resolveEditStatusHint(isSelf, isReadOnly, userActiveBool, t) }}</span>
-                </div>
-                <button type="button" :disabled="isSelf || isReadOnly" :class="[userActiveBool ? 'bg-primary' : 'bg-bodytext/40 dark:bg-darkgray', 'toggle-track', (isSelf || isReadOnly) ? 'cursor-not-allowed' : '']"><span :class="[userActiveBool ? 'ml-5' : 'ml-0', 'toggle-thumb']"></span></button>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div v-if="!isReadOnly" class="form-actions"><button type="submit" :disabled="profileSaving" class="btn"><i :class="profileSaving ? 'pi pi-spin pi-spinner' : 'pi pi-check'" class="text-xs"></i><span>{{ t('UserMng.update_profile_btn') }}</span></button></div>
-      </form>
+      <UserMngEditProfilePanel
+        v-if="activeTab === 'profile'"
+        :profile="profile"
+        :avatarDisplayUrl="avatarDisplayUrl"
+        :avatarPreviewUrl="avatarPreviewUrl"
+        :avatarFileName="avatarFileName"
+        :userInitials="userInitials"
+        :isSelf="isSelf"
+        :isReadOnly="isReadOnly"
+        v-model:userActive="userActiveBool"
+        :imageUploading="imageUploading"
+        :profileSaving="profileSaving"
+        :citiesLoading="citiesLoading"
+        :yxlOptions="yxlOptions"
+        :phoneCodes="phoneCodes"
+        :allCountries="allCountries"
+        :cities="cities"
+        @country-change="handleCountryChange"
+        @image-change="handleImageFileChange"
+        @submit="handleProfileSubmit"
+      />
 
       <!-- 2. DYNAMIC MODULE PROFILE TABS (Sub-View Component Architecture) -->
       <fieldset v-else-if="activeModuleTab && resolveProfileTabComponent(activeModuleTab.vueComponent)" :disabled="isReadOnly" class="border-0 p-0 m-0 min-w-0">

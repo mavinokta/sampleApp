@@ -49,6 +49,11 @@
    <span><?= esc(lang('Settings.hosts_cookie_hint')) ?></span>
   </div>
 
+  <div x-show="!(canAction && isSuperadmin)" x-cloak class="alert-warning text-xs font-medium">
+   <i class="pi pi-info-circle"></i>
+   <span><?= esc(lang('Settings.hosts_superadmin_notice')) ?></span>
+  </div>
+
   <div x-show="hostsSuccess" x-cloak class="alert-success text-xs font-semibold">
    <i class="pi pi-check-circle text-success"></i>
    <span x-text="hostsSuccess"></span>
@@ -287,6 +292,8 @@
        <button
         type="button"
         @click="hostDraft.allowAdmin = !hostDraft.allowAdmin"
+        aria-label="<?= esc(lang('Settings.hosts_allow_admin'), 'attr') ?>"
+        :aria-pressed="hostDraft.allowAdmin ? 'true' : 'false'"
         :class="hostDraft.allowAdmin ? 'bg-primary' : 'bg-bordergray dark:bg-darkgray'"
         class="toggle-track shrink-0"
        >

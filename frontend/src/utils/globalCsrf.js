@@ -7,12 +7,84 @@
  */
 import axios from 'axios'
 
-const CSRF_HEADER_NAME = 'X-CSRF-TOKEN'
 const CSRF_REFRESH_ENDPOINT = '/dashboard/csrf'
 const SAFE_METHODS = new Set(['get', 'head', 'options'])
 const registeredWindowCsrfKeys = new Set()
 
 let refreshPromise = null
+
+/**
+ * Resolves the active CodeIgniter 4 CSRF HTTP header name from `window.__SITE_SETTINGS__`.
+ *
+ * @returns {string} Active CSRF header name
+ */
+export function getCsrfHeaderName() {
+  const configured = typeof window !== 'undefined' ? window.__SITE_SETTINGS__?.csrfHeaderName : ''
+  return String(configured || 'X-CSRF-TOKEN')
+}
+
+/**
+ * Resolves a redirect target safely, permitting only same-origin `http(s):` URLs.
+ *
+ * @param {string|null|undefined} rawUrl Candidate redirect URL
+ * @param {string} [fallback='/login'] Fallback URL when target is external or invalid
+ * @returns {string} Validated same-origin URL or fallback
+ */
+export function resolveSafeSameOriginRedirect(rawUrl, fallback = '/login') {
+  if (typeof window === 'undefined' || !window.location) {
+    return fallback
+  }
+  const clean = String(rawUrl || '').trim()
+  if (!clean) {
+    return fallback
+  }
+  try {
+    const resolved = new URL(clean, window.location.origin)
+    if ((resolved.protocol === 'http:' || resolved.protocol === 'https:') && resolved.origin === window.location.origin) {
+      return resolved.href
+    }
+  } catch {
+    return fallback
+  }
+  return fallback
+}
+
+/**
+ * Checks whether a URL pathname points to Shield login or pending-action screens.
+ *
+ * @param {string|null|undefined} rawUrl Candidate URL
+ * @returns {boolean} True when URL targets `/login` or `/auth/a/`
+ */
+function isAuthRedirectUrl(rawUrl) {
+  const clean = String(rawUrl || '').trim()
+  if (!clean || typeof window === 'undefined' || !window.location) {
+    return false
+  }
+  try {
+    const pathname = new URL(clean, window.location.origin).pathname
+    return pathname === '/login' || pathname.startsWith('/login/') || pathname.startsWith('/auth/a/')
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Reads an HTTP header value case-insensitively from either a `Headers` instance or plain object.
+ *
+ * @param {Headers|Record<string, any>|undefined|null} headers Response headers
+ * @param {string} headerName Target header name
+ * @returns {string} Header value or empty string
+ */
+function readHeaderCaseInsensitive(headers, headerName) {
+  if (!headers) {
+    return ''
+  }
+  const target = String(headerName || 'X-CSRF-TOKEN')
+  if (typeof headers.get === 'function') {
+    return headers.get(target) || headers.get('X-CSRF-TOKEN') || headers.get('x-csrf-token') || ''
+  }
+  return headers[target] || headers[target.toLowerCase()] || headers['X-CSRF-TOKEN'] || headers['x-csrf-token'] || ''
+}
 
 /**
  * Registers a window CSRF state object key (`window[key]`) so token rotations sync dynamically
@@ -86,7 +158,8 @@ export function readCsrfTokenFromDom() {
   if (typeof document === 'undefined') {
     return ''
   }
-  const meta = document.querySelector(`meta[name="${CSRF_HEADER_NAME}"]`)
+  const headerName = getCsrfHeaderName()
+  const meta = document.querySelector(`meta[name="${headerName}"]`) || document.querySelector('meta[name="X-CSRF-TOKEN"]')
   if (meta && meta.getAttribute('content')) {
     return meta.getAttribute('content')
   }
@@ -104,7 +177,7 @@ export function readCsrfTokenFromDom() {
 }
 
 /**
- * Persists a rotated CSRF token hash into `<meta name="X-CSRF-TOKEN">` and window globals.
+ * Persists a rotated CSRF token hash into `<meta>` and window globals.
  *
  * @param {string} hash Rotated CSRF hash
  * @returns {void}
@@ -114,7 +187,8 @@ export function writeCsrfTokenToDom(hash) {
     return
   }
   const clean = String(hash)
-  const meta = document.querySelector(`meta[name="${CSRF_HEADER_NAME}"]`)
+  const headerName = getCsrfHeaderName()
+  const meta = document.querySelector(`meta[name="${headerName}"]`) || document.querySelector('meta[name="X-CSRF-TOKEN"]')
   if (meta) {
     meta.setAttribute('content', clean)
   }
@@ -139,10 +213,12 @@ export function isBusinessOrPermission403(data) {
   if (!data || typeof data !== 'object') {
     return false
   }
+  if (data.error_code === 'FORBIDDEN' || data.code === 'FORBIDDEN' || Boolean(data.forbidden) || Boolean(data.permissionDenied)) {
+    return true
+  }
   const hasAppDenial =
     data.success === false ||
     data.status === 'error' ||
-    Boolean(data.permissionDenied) ||
     Boolean(data.conflict)
   if (!hasAppDenial) {
     return false
@@ -204,11 +280,17 @@ export async function refreshCsrfToken() {
         },
         credentials: 'same-origin'
       })
+      if (res.status === 401 || (res.redirected && isAuthRedirectUrl(res.url))) {
+        if (typeof window !== 'undefined' && window.location) {
+          window.location.assign(resolveSafeSameOriginRedirect(res.url, '/login'))
+        }
+        return ''
+      }
       if (!res.ok || res.redirected) {
         return ''
       }
       const data = await res.json().catch(() => null)
-      const nextHash = data?.csrfHash || data?.hash || data?.csrf?.hash || ''
+      const nextHash = data?.csrfToken || data?.csrfHash || data?.hash || data?.csrf?.hash || ''
       if (nextHash && String(nextHash) !== previousToken) {
         writeCsrfTokenToDom(String(nextHash))
         return String(nextHash)
@@ -250,7 +332,7 @@ export function setupGlobalCsrf() {
     if (!SAFE_METHODS.has(method)) {
       const token = readCsrfTokenFromDom()
       if (token) {
-        config.headers[CSRF_HEADER_NAME] = token
+        config.headers[getCsrfHeaderName()] = token
       }
     }
     return config
@@ -259,8 +341,18 @@ export function setupGlobalCsrf() {
   axios.interceptors.response.use(
     (response) => {
       if (isSameOriginUrl(response?.config?.url, response?.config?.baseURL)) {
-        const headerToken = response?.headers?.['x-csrf-token']
+        const headerToken = readHeaderCaseInsensitive(response?.headers, getCsrfHeaderName())
+        const contentType = String(response?.headers?.['content-type'] || '').toLowerCase()
+        const isHtml = contentType.includes('text/html') || (typeof response?.data === 'string' && response.data.includes('<html'))
+        const respUrl = String(response?.request?.responseURL || response?.headers?.['x-redirect-url'] || '').trim()
+        if (isHtml && isAuthRedirectUrl(respUrl)) {
+          if (typeof window !== 'undefined' && window.location) {
+            window.location.assign(resolveSafeSameOriginRedirect(respUrl, '/login'))
+          }
+          return Promise.reject(new Error('Authentication required'))
+        }
         const bodyToken =
+          response?.data?.csrfToken ||
           response?.data?.csrfHash ||
           response?.data?.csrf_hash ||
           response?.data?.csrf?.hash
@@ -273,19 +365,28 @@ export function setupGlobalCsrf() {
     async (error) => {
       const status = error?.response?.status
       const originalConfig = error?.config
+      const sameOrigin = originalConfig ? isSameOriginUrl(originalConfig.url, originalConfig.baseURL) : false
+      const respUrl = String(error?.response?.request?.responseURL || '').trim()
+      if (sameOrigin && (status === 401 || isAuthRedirectUrl(respUrl))) {
+        if (typeof window !== 'undefined' && window.location) {
+          const bodyRedirect = typeof error?.response?.data?.redirect === 'string' ? error.response.data.redirect : ''
+          window.location.assign(resolveSafeSameOriginRedirect(bodyRedirect || respUrl, '/login'))
+        }
+        return Promise.reject(error)
+      }
       if (
         status === 403 &&
         originalConfig &&
         !originalConfig.__csrfRetried &&
         !isBusinessOrPermission403(error?.response?.data) &&
-        isSameOriginUrl(originalConfig.url, originalConfig.baseURL) &&
+        sameOrigin &&
         !SAFE_METHODS.has(String(originalConfig.method || 'get').toLowerCase())
       ) {
         originalConfig.__csrfRetried = true
         const freshToken = await refreshCsrfToken()
         if (freshToken) {
           originalConfig.headers = originalConfig.headers || {}
-          originalConfig.headers[CSRF_HEADER_NAME] = freshToken
+          originalConfig.headers[getCsrfHeaderName()] = freshToken
           updateRequestBodyCsrfToken(originalConfig.data, freshToken)
           return axios.request(originalConfig)
         }
@@ -319,11 +420,12 @@ export function setupGlobalCsrf() {
         headers.set('X-Requested-With', 'XMLHttpRequest')
       }
       if (isUnsafe) {
+        const csrfHeader = getCsrfHeaderName()
         const token = tokenOverride || readCsrfTokenFromDom()
-        if (token && !headers.has(CSRF_HEADER_NAME)) {
-          headers.set(CSRF_HEADER_NAME, token)
+        if (token && !headers.has(csrfHeader)) {
+          headers.set(csrfHeader, token)
         } else if (tokenOverride) {
-          headers.set(CSRF_HEADER_NAME, tokenOverride)
+          headers.set(csrfHeader, tokenOverride)
         }
       }
       return headers
@@ -336,9 +438,16 @@ export function setupGlobalCsrf() {
 
     let response = await rawFetch(input, firstInit)
 
-    const headerToken = response.headers?.get?.('X-CSRF-TOKEN') || response.headers?.get?.('x-csrf-token')
+    const headerToken = readHeaderCaseInsensitive(response.headers, getCsrfHeaderName())
     if (headerToken) {
       writeCsrfTokenToDom(headerToken)
+    }
+
+    if (response.status === 401 || (response.redirected && isAuthRedirectUrl(response.url))) {
+      const errJson = await response.clone().json().catch(() => null)
+      const bodyRedirect = typeof errJson?.redirect === 'string' ? errJson.redirect : ''
+      window.location.assign(resolveSafeSameOriginRedirect(bodyRedirect || response.url, '/login'))
+      return response
     }
 
     if (response.status === 403 && isUnsafe && !init?.__csrfRetried) {
@@ -352,7 +461,7 @@ export function setupGlobalCsrf() {
             __csrfRetried: true,
             headers: buildHeaders(freshToken)
           })
-          const retryHeaderToken = response.headers?.get?.('X-CSRF-TOKEN') || response.headers?.get?.('x-csrf-token')
+          const retryHeaderToken = readHeaderCaseInsensitive(response.headers, getCsrfHeaderName())
           if (retryHeaderToken) {
             writeCsrfTokenToDom(retryHeaderToken)
           }

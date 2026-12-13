@@ -32,6 +32,7 @@ for (const path in moduleProfileTabModules) {
 const { t, locale } = useI18n()
 const { showToast } = useToast()
 const src = profileStateCache.data || (typeof window !== 'undefined' ? window.vueData : {}) || {}
+const initialFlash = src.flash || null
 if (typeof window !== 'undefined' && window.vueData) {
   window.vueData = null
 }
@@ -56,12 +57,15 @@ const canAction = ref(src.canAction !== undefined ? Boolean(src.canAction) : tru
 const canViewDetails = ref(src.canViewDetails !== undefined ? Boolean(src.canViewDetails) : true)
 const isSuperAdmin = ref(Boolean(src.isSuperAdmin))
 const isMagicLogin = ref(Boolean(src.isMagicLogin))
+const hasLocalPassword = ref(src.hasLocalPassword !== undefined ? Boolean(src.hasLocalPassword) : true)
+const googleOAuthConfigured = ref(src.googleOAuthConfigured !== undefined ? Boolean(src.googleOAuthConfigured) : true)
 const pendingVerifyToken = ref(
   src.pendingVerifyToken
   || (typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('verify_token') || '') : '')
 )
 const emailTokenConfirming = ref(false)
 const deletePasswordInput = ref('')
+const deleteIdentityInput = ref('')
 const marketingSaving = ref(false)
 const sessionsRevoking = ref(false)
 const deviceRevokingId = ref('')
@@ -111,7 +115,7 @@ const passwordFields = computed(() => {
     { key: 'newPassword', label: t('Profile.profile_page.new_password') },
     { key: 'confirmPassword', label: t('Profile.profile_page.new_password_confirm') }
   ]
-  if (!isMagicLogin.value) {
+  if (!isMagicLogin.value && hasLocalPassword.value) {
     fields.unshift({ key: 'currentPassword', label: t('Profile.profile_page.current_password') })
   }
   return fields
@@ -164,7 +168,8 @@ const showError = (msg) => {
 const stateRefs = {
   profile, expectedUpdatedAt, user, userEmail, google, allCountries, cities, phoneCodes,
   genderOptions, moduleProfileTabs, auditHistory, loginHistory, activeDevices,
-  rememberTokenCount, marketingConsent, canAction, canViewDetails, isSuperAdmin, isMagicLogin, pendingVerifyToken
+  rememberTokenCount, marketingConsent, canAction, canViewDetails, isSuperAdmin, isMagicLogin,
+  hasLocalPassword, googleOAuthConfigured, pendingVerifyToken
 }
 const syncCache = () => syncProfileMemoryCache(stateRefs)
 const onModuleTabSaved = (payload) => {
@@ -197,8 +202,9 @@ const {
     passwordSaving, passwordForm, googleDisconnecting, google, confirmModalState, sudoModalState, isEmailModalOpen,
     emailStep, newEmailInput, verificationCodeInput, emailError, emailSuccess, emailLoading, user,
     userEmail, moduleTabSaving, marketingSaving, marketingConsent, deviceRevokingId, activeDevices,
-    rememberTokenCount, sessionsRevoking, canAction, canViewDetails, isSuperAdmin, isMagicLogin, pendingVerifyToken,
-    emailTokenConfirming, accountDeleting, deletePasswordInput, isProfileDirty, dirtyModuleTabKeys
+    rememberTokenCount, sessionsRevoking, canAction, canViewDetails, isSuperAdmin, isMagicLogin,
+    hasLocalPassword, googleOAuthConfigured, pendingVerifyToken, emailTokenConfirming, accountDeleting,
+    deletePasswordInput, deleteIdentityInput, isProfileDirty, dirtyModuleTabKeys
   },
   profileHttp, isProfileCancel, t, showSuccess, showError, syncCache
 )
@@ -244,11 +250,39 @@ const onBeforeUnload = (event) => {
   }
 }
 
+const onKeydown = (event) => {
+  if (event.key !== 'Escape') {
+    return
+  }
+  if (confirmModalState.value.isOpen) {
+    confirmModalState.value.isOpen = false
+    return
+  }
+  if (sudoModalState.value.isOpen) {
+    sudoModalState.value.isOpen = false
+    return
+  }
+  if (isEmailModalOpen.value) {
+    isEmailModalOpen.value = false
+    return
+  }
+  if (isCameraModalOpen.value) {
+    closeCameraModal()
+  }
+}
+
 onMounted(() => {
   syncCache()
   revalidateProfileData()
+  if (initialFlash?.success) {
+    showSuccess(initialFlash.success)
+  }
+  if (initialFlash?.error) {
+    showError(initialFlash.error)
+  }
   window.addEventListener('popstate', onPopState)
   window.addEventListener('beforeunload', onBeforeUnload)
+  window.addEventListener('keydown', onKeydown)
 })
 
 onUnmounted(() => {
@@ -256,6 +290,7 @@ onUnmounted(() => {
   stopCamera()
   window.removeEventListener('popstate', onPopState)
   window.removeEventListener('beforeunload', onBeforeUnload)
+  window.removeEventListener('keydown', onKeydown)
 })
 </script>
 
@@ -299,6 +334,11 @@ onUnmounted(() => {
       <button v-for="tab in tabs" :key="tab.id" type="button" @click="setActiveTab(tab.id)" :class="[activeTab === tab.id ? 'tab-item-active' : '', 'tab-item whitespace-nowrap']"><i :class="tab.icon" class="text-xs"></i><span>{{ tab.name }}</span></button>
     </nav>
 
+    <div v-if="!canAction" class="alert-info items-center text-xs font-semibold">
+      <i class="pi pi-info-circle text-base shrink-0"></i>
+      <span>{{ t('Profile.readonly_notice') }}</span>
+    </div>
+
     <!-- Form Cards -->
     <div class="card card-body">
       <form v-if="activeTab === 'profile'" @submit.prevent="submitProfile" @input="markProfileDirty" class="space-y-6">
@@ -310,8 +350,8 @@ onUnmounted(() => {
           <button v-if="canAction" type="button" @click="openEmailModal" class="btn-outline text-xs font-bold shrink-0"><i class="pi pi-pencil text-xs text-primary"></i><span>{{ t('Profile.profile_page.change_email') }}</span></button>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <div class="space-y-1"><label class="form-label text-xs">{{ t('Profile.profile_page.first_name') }} <span class="text-error">*</span></label><input type="text" name="first_name" v-model="profile.first_name" :disabled="!canAction" class="form-control disabled:opacity-60" required /></div>
-          <div class="space-y-1"><label class="form-label text-xs">{{ t('Profile.profile_page.last_name') }} <span class="text-error">*</span></label><input type="text" name="last_name" v-model="profile.last_name" :disabled="!canAction" class="form-control disabled:opacity-60" required /></div>
+          <div class="space-y-1"><label class="form-label text-xs">{{ t('Profile.profile_page.first_name') }} <span class="text-error">*</span></label><input type="text" name="first_name" v-model="profile.first_name" minlength="2" maxlength="50" :disabled="!canAction" class="form-control disabled:opacity-60" required /></div>
+          <div class="space-y-1"><label class="form-label text-xs">{{ t('Profile.profile_page.last_name') }} <span class="text-error">*</span></label><input type="text" name="last_name" v-model="profile.last_name" minlength="2" maxlength="50" :disabled="!canAction" class="form-control disabled:opacity-60" required /></div>
           <div class="space-y-1"><label class="form-label text-xs">{{ t('Profile.profile_page.gender') }}</label><select name="gender" v-model="profile.gender" :disabled="!canAction" class="form-select disabled:opacity-60"><option value="">{{ t('Profile.profile_page.select_gender') }}</option><option v-for="opt in genderOptions" :key="opt.code" :value="opt.code">{{ getGenderLabel(opt) }}</option></select></div>
           <div class="space-y-1"><label class="form-label text-xs">{{ t('Profile.nationality') }}</label><select name="nationality" v-model="profile.nationality" :disabled="!canAction" class="form-select disabled:opacity-60"><option value="">{{ t('Profile.profile_page.select_country') }}</option><option v-for="c in allCountries" :key="'nat-' + c.id" :value="c.id">{{ c.text || c.id }}</option></select></div>
           <div class="space-y-1"><label class="form-label text-xs">{{ t('Profile.profile_page.country') }}</label><select name="country" v-model="profile.country" :disabled="!canAction" @change="handleCountryChange" class="form-select disabled:opacity-60"><option value="">{{ t('Profile.profile_page.select_country') }}</option><option v-for="c in allCountries" :key="c.id" :value="c.id">{{ c.text || c.id }}</option></select></div>
@@ -320,10 +360,10 @@ onUnmounted(() => {
             <label class="form-label text-xs">{{ t('Profile.profile_page.phone') }}</label>
             <div class="flex gap-2">
               <select name="phone_country_code" v-model="profile.phone_country_code" :disabled="!canAction" class="form-select w-32 shrink-0 disabled:opacity-60"><option value="">{{ t('Profile.phone_code_short') }}</option><option v-for="pc in phoneCodes" :key="'pc-' + (pc.iso2 || pc.phonecode)" :value="pc.phonecode">+{{ pc.phonecode }} {{ pc.name }}</option></select>
-              <input type="text" name="phone" v-model="profile.phone" :disabled="!canAction" placeholder="05XXXXXXXXX" class="form-control grow disabled:opacity-60" />
+              <input type="text" name="phone" v-model="profile.phone" maxlength="20" :disabled="!canAction" placeholder="05XXXXXXXXX" class="form-control grow disabled:opacity-60" />
             </div>
           </div>
-          <div class="space-y-1"><label class="form-label text-xs">{{ t('Profile.profile_page.age') }}</label><input type="number" name="age" v-model="profile.age" :disabled="!canAction" placeholder="25" class="form-control disabled:opacity-60" /></div>
+          <div class="space-y-1"><label class="form-label text-xs">{{ t('Profile.profile_page.age') }}</label><input type="number" name="age" v-model="profile.age" min="1" max="149" :disabled="!canAction" placeholder="25" class="form-control disabled:opacity-60" /></div>
         </div>
         <div v-if="canAction" class="flex justify-end pt-4 border-t border-ld"><button type="submit" :disabled="profileSaving" class="btn"><i :class="profileSaving ? 'pi pi-spin pi-spinner' : 'pi pi-check'" class="text-xs"></i><span>{{ t('Profile.profile_page.update_profile') }}</span></button></div>
       </form>
@@ -356,6 +396,8 @@ onUnmounted(() => {
         :canAction="canAction"
         :canViewDetails="canViewDetails"
         :isSuperAdmin="isSuperAdmin"
+        :hasLocalPassword="hasLocalPassword"
+        :googleOAuthConfigured="googleOAuthConfigured"
         :passwordFields="passwordFields"
         :passwordForm="passwordForm"
         :passwordVisible="passwordVisible"
@@ -367,6 +409,8 @@ onUnmounted(() => {
         :marketingSaving="marketingSaving"
         :deletePasswordInput="deletePasswordInput"
         @update:deletePasswordInput="deletePasswordInput = $event"
+        :deleteIdentityInput="deleteIdentityInput"
+        @update:deleteIdentityInput="deleteIdentityInput = $event"
         :accountDeleting="accountDeleting"
         :activeDevices="activeDevices"
         :rememberTokenCount="rememberTokenCount"

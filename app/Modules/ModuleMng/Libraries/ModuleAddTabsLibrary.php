@@ -219,8 +219,7 @@ final class ModuleAddTabsLibrary
         if ($host === '' && $configuredTheme !== null && $configuredTheme !== '') {
             $actor      = (function_exists('auth') && auth()->loggedIn()) ? auth()->user() : null;
             $canPreview = ($actor instanceof \CodeIgniter\Shield\Entities\User)
-                && ($actor->inGroup('superadmin')
-                    || $actor->can('theme.access')
+                && ($actor->can('theme.access')
                     || $actor->can('theme.view')
                     || $actor->can('modulemng.access')
                     || $actor->can('settings.access')
@@ -347,8 +346,7 @@ final class ModuleAddTabsLibrary
         $rawTab             = ($req !== null && method_exists($req, 'getGet')) ? $req->getGet('tab') : null;
         $requestedTab       = is_string($rawTab) ? trim($rawTab) : '';
         $actor              = (function_exists('auth') && auth()->loggedIn()) ? auth()->user() : null;
-        $canPreviewDisabled = ($actor instanceof \CodeIgniter\Shield\Entities\User)
-            && ($actor->inGroup('superadmin') || $actor->can('modulemng.access'));
+        $canPreviewDisabled = ($actor instanceof \CodeIgniter\Shield\Entities\User) && $actor->can('modulemng.access');
 
         foreach ($modules as $modKey => $mod) {
             if (empty($mod['hasDashboardTab'])) {
@@ -458,7 +456,7 @@ final class ModuleAddTabsLibrary
             if (! ($actor instanceof \CodeIgniter\Shield\Entities\User)) {
                 return [];
             }
-            if (! $actor->inGroup('superadmin') && ! $actor->can('modulemng.access')) {
+            if (! $actor->can('modulemng.access')) {
                 return [];
             }
         }
@@ -517,8 +515,8 @@ final class ModuleAddTabsLibrary
 
                 $canTabSave = is_cli()
                     || ($actor instanceof \CodeIgniter\Shield\Entities\User
-                        && ($actor->inGroup('superadmin')
-                            || ($actor->can('modulemng.action') && self::checkUserModuleTabPermission($actor, $mod, $tabDef, 'action'))));
+                        && $actor->can('modulemng.action')
+                        && self::checkUserModuleTabPermission($actor, $mod, $tabDef, 'action'));
 
                 $tabs[] = [
                     'key' => $tabKey, 'moduleKey' => $modKey,
@@ -572,57 +570,49 @@ final class ModuleAddTabsLibrary
             }
         }
 
-        if (! $foundTab || ! $foundMod) {
+        if (! $foundTab || ! $foundMod || empty($foundMod['features']['settingsActive'])) {
             return ['success' => false, 'message' => lang('ModuleMng.settings_tab_missing')];
         }
 
         $actor = (function_exists('auth') && auth()->loggedIn()) ? auth()->user() : null;
-        if (! ($actor instanceof \CodeIgniter\Shield\Entities\User)) {
-            return ['success' => false, 'message' => lang('RoleMng.no_permission')];
-        }
-
-        $canSaveSettings = $actor->inGroup('superadmin')
-            || ($actor->can('modulemng.action') && self::checkUserModuleTabPermission($actor, $foundMod, $foundTab, 'action'));
-        if (! $canSaveSettings) {
-            return ['success' => false, 'message' => lang('RoleMng.no_permission')];
+        if (! ($actor instanceof \CodeIgniter\Shield\Entities\User)
+            || ! $actor->can('modulemng.action')
+            || ! self::checkUserModuleTabPermission($actor, $foundMod, $foundTab, 'action')
+        ) {
+            return ['success' => false, 'forbidden' => true, 'message' => lang('ModuleMng.unauthorized')];
         }
 
         $modKey          = (string) $foundMod['key'];
         $settingsService = service('settings');
-        $savedValues     = [];
+        $inputData       = \Modules\ModuleMng\Validation\ModuleMngValidation::normalizeInput($inputData);
+        $currentMap      = [];
+
+        foreach ((array) ($foundTab['fields'] ?? []) as $field) {
+            $fName      = (string) ($field['name'] ?? '');
+            $fType      = (string) ($field['type'] ?? 'text');
+            $settingKey = (string) ($field['settingKey'] ?? (ucfirst($modKey) . '.' . $fName));
+            if ($fName === '') {
+                continue;
+            }
+            $curVal = $settingsService->get($settingKey);
+            if ($curVal === null) {
+                $curVal = $field['default'] ?? '';
+            }
+            $currentMap[$fName] = ($fType === 'boolean' || $fType === 'switch') ? (bool) $curVal : (string) $curVal;
+        }
 
         $expectedHash = trim((string) ($inputData['expectedTabHash'] ?? ''));
-        if ($expectedHash !== '') {
-            $currentMap = [];
-            foreach ((array) ($foundTab['fields'] ?? []) as $field) {
-                $fName      = (string) ($field['name'] ?? '');
-                $fType      = (string) ($field['type'] ?? 'text');
-                $settingKey = (string) ($field['settingKey'] ?? (ucfirst($modKey) . '.' . $fName));
-                if ($fName === '') {
-                    continue;
-                }
-                $curVal = $settingsService->get($settingKey);
-                if ($curVal === null) {
-                    $curVal = $field['default'] ?? '';
-                }
-                $currentMap[$fName] = ($fType === 'boolean' || $fType === 'switch') ? (bool) $curVal : (string) $curVal;
-            }
-            $currentHash = self::computeSettingsTabHash($currentMap);
-            if (! hash_equals($currentHash, $expectedHash)) {
-                return ['success' => false, 'conflict' => true, 'message' => lang('ModuleMng.stale_conflict_err')];
-            }
+        $currentHash  = self::computeSettingsTabHash($currentMap);
+        if ($expectedHash === '' || ! hash_equals($currentHash, $expectedHash)) {
+            return ['success' => false, 'conflict' => true, 'message' => lang('ModuleMng.stale_conflict_err')];
         }
 
         $tabRules = \Modules\ModuleMng\Validation\ModuleMngValidation::buildSettingsTabRules($foundTab);
         if ($tabRules !== []) {
-            $normalizedInput = [];
-            foreach ($inputData as $k => $v) {
-                $normalizedInput[(string) $k] = is_scalar($v) ? trim((string) $v) : '';
-            }
             $validation = service('validation');
             $validation->reset();
             $validation->setRules($tabRules);
-            if (! $validation->run($normalizedInput)) {
+            if (! $validation->run($inputData)) {
                 return [
                     'success' => false,
                     'message' => implode(' ', $validation->getErrors()),
@@ -630,33 +620,42 @@ final class ModuleAddTabsLibrary
             }
         }
 
+        $finalValues = $currentMap;
+        $changes     = [];
         try {
             foreach ((array) ($foundTab['fields'] ?? []) as $field) {
                 $fName      = (string) ($field['name'] ?? '');
                 $fType      = (string) ($field['type'] ?? 'text');
                 $settingKey = (string) ($field['settingKey'] ?? (ucfirst($modKey) . '.' . $fName));
-
                 if ($fName === '') {
                     continue;
                 }
 
+                $oldVal = $currentMap[$fName] ?? (($fType === 'boolean' || $fType === 'switch') ? false : '');
                 if ($fType === 'boolean' || $fType === 'switch') {
                     $raw = $inputData[$fName] ?? false;
                     $val = ! empty($raw) && ($raw === '1' || $raw === 1 || $raw === true || $raw === 'true' || $raw === 'on');
                     $settingsService->set($settingKey, (bool) $val);
-                    $savedValues[$fName] = (bool) $val;
+                    $finalValues[$fName] = (bool) $val;
+                    if ((bool) $oldVal !== (bool) $val) {
+                        $changes[$fName] = ['old' => (bool) $oldVal, 'new' => (bool) $val];
+                    }
                 } elseif (array_key_exists($fName, $inputData)) {
                     $val = is_scalar($inputData[$fName]) ? trim((string) $inputData[$fName]) : '';
                     $settingsService->set($settingKey, $val);
-                    $savedValues[$fName] = $val;
+                    $finalValues[$fName] = $val;
+                    if ((string) $oldVal !== $val) {
+                        $changes[$fName] = ['old' => (string) $oldVal, 'new' => $val];
+                    }
                 }
             }
 
             return [
                 'success'    => true,
                 'message'    => ($foundTab['title'] ?? lang('ModuleMng.module_default_label')) . lang('ModuleMng.settings_saved_sfx'),
-                'values'     => $savedValues,
-                'valuesHash' => self::computeSettingsTabHash($savedValues),
+                'values'     => $finalValues,
+                'changes'    => $changes,
+                'valuesHash' => self::computeSettingsTabHash($finalValues),
             ];
         } catch (\Throwable $e) {
             log_message('error', '[ModuleAddTabsLibrary] saveSettingsTab failed: {msg}', ['msg' => $e->getMessage()]);

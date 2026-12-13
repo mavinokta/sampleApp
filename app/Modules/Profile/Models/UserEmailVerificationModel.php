@@ -182,21 +182,24 @@ final class UserEmailVerificationModel extends Model
     }
 
     /**
-     * Verify an email verification request by 6-digit code or token for a given user.
+     * Validates a candidate code or token against the user's latest active verification row
+     * outside any database transaction so brute-force lockout deletions (`MAX_CODE_ATTEMPTS`)
+     * cannot be rolled back (`CWE-307`).
      *
      * @param int    $userId      Target user ID
-     * @param string $codeOrToken 6-digit verification code or token string
+     * @param string $codeOrToken Submitted 6-digit code or verification token
+     * @param bool   $tokenOnly   When true, only compares against the full verification token
      *
-     * @return object|null
+     * @return object|null Matched record on success, or null when invalid/locked out
      */
-    public function verify(int $userId, string $codeOrToken): ?object
+    private function validateAttemptOutsideTransaction(int $userId, string $codeOrToken, bool $tokenOnly = false): ?object
     {
         $codeOrToken = trim($codeOrToken);
         if ($codeOrToken === '' || $userId <= 0) {
             return null;
         }
-        $now = date('Y-m-d H:i:s');
 
+        $now    = date('Y-m-d H:i:s');
         $record = $this->where('user_id', $userId)
             ->where('verified_at IS NULL', null, false)
             ->where('expires_at >=', $now)
@@ -208,7 +211,7 @@ final class UserEmailVerificationModel extends Model
         }
 
         $cacheKey = 'email_verify_attempts_' . (int) $record->id;
-        $matched  = strlen($codeOrToken) <= 10
+        $matched  = (! $tokenOnly && strlen($codeOrToken) <= 10)
             ? hash_equals((string) ($record->code ?? ''), $codeOrToken)
             : hash_equals((string) ($record->token ?? ''), $codeOrToken);
 
@@ -225,8 +228,27 @@ final class UserEmailVerificationModel extends Model
         }
 
         cache()->delete($cacheKey);
+
+        return $record;
+    }
+
+    /**
+     * Verify an email verification request by 6-digit code or token for a given user.
+     *
+     * @param int    $userId      Target user ID
+     * @param string $codeOrToken 6-digit verification code or token string
+     *
+     * @return object|null
+     */
+    public function verify(int $userId, string $codeOrToken): ?object
+    {
+        $record = $this->validateAttemptOutsideTransaction($userId, $codeOrToken, false);
+        if (! $record) {
+            return null;
+        }
+
         $this->update($record->id, [
-            'verified_at' => $now,
+            'verified_at' => date('Y-m-d H:i:s'),
         ]);
 
         return $record;
@@ -242,25 +264,13 @@ final class UserEmailVerificationModel extends Model
      */
     public function verifyByToken(string $token, int $userId): ?object
     {
-        $token = trim($token);
-        if ($token === '' || $userId <= 0) {
-            return null;
-        }
-        $now = date('Y-m-d H:i:s');
-
-        $record = $this->where('user_id', $userId)
-            ->where('verified_at IS NULL', null, false)
-            ->where('expires_at >=', $now)
-            ->orderBy('id', 'DESC')
-            ->first();
-
-        if (! $record || ! hash_equals((string) ($record->token ?? ''), $token)) {
+        $record = $this->validateAttemptOutsideTransaction($userId, $token, true);
+        if (! $record) {
             return null;
         }
 
-        cache()->delete('email_verify_attempts_' . (int) $record->id);
         $this->update($record->id, [
-            'verified_at' => $now,
+            'verified_at' => date('Y-m-d H:i:s'),
         ]);
 
         return $record;
@@ -290,6 +300,7 @@ final class UserEmailVerificationModel extends Model
 
     /**
      * Verifies a 6-digit email verification code and updates the user's Shield email identity inside a transaction.
+     * Failed attempts and 5th-attempt lockout deletions execute outside the transaction so they cannot roll back.
      *
      * @param int    $userId Target user ID
      * @param string $code   6-digit verification code
@@ -298,37 +309,12 @@ final class UserEmailVerificationModel extends Model
      */
     public function verifyAndApplyCode(int $userId, string $code): ?object
     {
-        $this->db->transBegin();
-
-        try {
-            $verified = $this->verify($userId, $code);
-            if (! $verified) {
-                $this->db->transRollback();
-
-                return null;
-            }
-
-            if (! $this->applyEmailToUserTables((int) $verified->user_id, (string) $verified->new_email)) {
-                $this->db->transRollback();
-
-                return null;
-            }
-
-            if ($this->db->transStatus() === false) {
-                $this->db->transRollback();
-
-                return null;
-            }
-            $this->db->transCommit();
-
-            return $verified;
-        } catch (\Throwable $e) {
-            if ($this->db->transStatus() !== false) {
-                $this->db->transRollback();
-            }
-
-            throw $e;
+        $record = $this->validateAttemptOutsideTransaction($userId, $code, false);
+        if (! $record) {
+            return null;
         }
+
+        return $this->finalizeVerifiedRecordInTransaction($record);
     }
 
     /**
@@ -341,17 +327,31 @@ final class UserEmailVerificationModel extends Model
      */
     public function verifyAndApplyToken(string $token, int $userId): ?object
     {
+        $record = $this->validateAttemptOutsideTransaction($userId, $token, true);
+        if (! $record) {
+            return null;
+        }
+
+        return $this->finalizeVerifiedRecordInTransaction($record);
+    }
+
+    /**
+     * Persists the `verified_at` timestamp and updates Shield's user email identity inside an atomic transaction.
+     *
+     * @param object $record Matched pending verification row
+     *
+     * @return object|null Verified record on commit, or null on rollback
+     */
+    private function finalizeVerifiedRecordInTransaction(object $record): ?object
+    {
         $this->db->transBegin();
 
         try {
-            $verified = $this->verifyByToken($token, $userId);
-            if (! $verified) {
-                $this->db->transRollback();
+            $this->update($record->id, [
+                'verified_at' => date('Y-m-d H:i:s'),
+            ]);
 
-                return null;
-            }
-
-            if (! $this->applyEmailToUserTables((int) $verified->user_id, (string) $verified->new_email)) {
+            if (! $this->applyEmailToUserTables((int) $record->user_id, (string) $record->new_email)) {
                 $this->db->transRollback();
 
                 return null;
@@ -364,7 +364,7 @@ final class UserEmailVerificationModel extends Model
             }
             $this->db->transCommit();
 
-            return $verified;
+            return $record;
         } catch (\Throwable $e) {
             if ($this->db->transStatus() !== false) {
                 $this->db->transRollback();
@@ -375,7 +375,8 @@ final class UserEmailVerificationModel extends Model
     }
 
     /**
-     * Updates the user's email address via the official Shield UserModel API.
+     * Updates the user's email address via the official Shield UserModel API
+     * and synchronizes the in-memory `auth()->user()` entity for the current request.
      * Re-checks email uniqueness inside the active transaction to prevent TOCTOU races.
      *
      * @param int    $userId   Target user ID
@@ -397,6 +398,13 @@ final class UserEmailVerificationModel extends Model
 
         $shieldUser->setEmail($newEmail);
         $userModel->save($shieldUser);
+
+        if (function_exists('auth') && auth()->loggedIn() && (int) (auth()->id() ?? 0) === $userId) {
+            $activeUser = auth()->user();
+            if ($activeUser !== null && method_exists($activeUser, 'setEmail')) {
+                $activeUser->setEmail($newEmail);
+            }
+        }
 
         return true;
     }

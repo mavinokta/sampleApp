@@ -10,6 +10,7 @@ use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\SettingsMng\Libraries\HostProfileLibrary;
+use Modules\SettingsMng\Libraries\SettingsStateLibrary;
 
 /**
  * Official CodeIgniter 4 Throttler Rate-Limiting Filter (`libraries/throttler.html`).
@@ -70,6 +71,8 @@ final class ThrottleFilter implements FilterInterface
         $throttler = service('throttler');
 
         if ($throttler->check($bucketKey, $capacity, $seconds) === false) {
+            SettingsStateLibrary::syncRuntimeLocale($request);
+
             $retryAfter = max(1, (int) $throttler->getTokentime());
             $message    = lang('Settings.throttle.too_many_requests');
             $normPath   = HostProfileLibrary::normalizeRoutePath($request->getUri()->getPath());
@@ -87,6 +90,7 @@ final class ThrottleFilter implements FilterInterface
             }
 
             $response = service('response')
+                ->noCache()
                 ->setStatusCode(429)
                 ->setHeader('Retry-After', (string) $retryAfter);
 

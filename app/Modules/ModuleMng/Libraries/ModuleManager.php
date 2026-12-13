@@ -232,10 +232,8 @@ final class ModuleManager
 
     /**
      * Check whether a module is currently installed AND enabled.
-     * Uses the lightweight `isModuleFolderEnabled()` DB lookup when full manifests are not yet needed.
      *
-     * @param string $key
-     *
+     * @param string $key Module key
      * @return bool
      */
     public static function isInstalled(string $key): bool
@@ -250,12 +248,9 @@ final class ModuleManager
     }
 
     /**
-     * Check whether a module folder is installed and enabled.
-     * Used by ModularFileLocator during early route/event/registrar discovery.
-     * Reads the atomic file cache first so BaseConfig registrar discovery avoids DB calls.
+     * Check whether a module folder is installed and enabled (file-cached for early boot).
      *
-     * @param string $folderName
-     *
+     * @param string $folderName PascalCase folder or module key
      * @return bool
      */
     public static function isModuleFolderEnabled(string $folderName): bool

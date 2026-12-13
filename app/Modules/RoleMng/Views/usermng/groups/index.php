@@ -33,16 +33,11 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
         <!-- Floating Toast Container -->
         <div class="fixed top-5 right-5 z-9999 flex flex-col gap-2 max-w-sm pointer-events-none">
             <template x-for="toast in toasts" :key="toast.id">
-                <div
-                    :class="toast.type === 'success'
-                        ? 'border-success/30 bg-white/95 dark:bg-dark/95 text-successemphasis dark:text-success'
-                        : 'border-error/30 bg-white/95 dark:bg-dark/95 text-erroremphasis dark:text-error'"
-                    class="pointer-events-auto p-4 rounded-md border shadow-xl backdrop-blur-md flex items-start gap-3 transition-all"
-                >
-                    <i :class="toast.type === 'success' ? 'pi pi-check-circle text-success' : 'pi pi-exclamation-circle text-error'"></i>
+                <div :class="toastCardClass(toast.type)">
+                    <div :class="toastIconBoxClass(toast.type)"><i :class="toastIconName(toast.type)"></i></div>
                     <div class="flex-1 min-w-0 pr-2">
-                        <div class="text-xs font-bold" x-text="toast.title"></div>
-                        <div class="text-xs opacity-90 mt-0.5 leading-snug" x-text="toast.message"></div>
+                        <div class="text-xs font-bold text-ld" x-text="toast.title"></div>
+                        <div class="text-xs text-muted mt-0.5 leading-snug" x-text="toast.message"></div>
                     </div>
                     <button type="button" @click="removeToast(toast.id)" aria-label="<?= esc(lang('RoleMng.cancel_btn'), 'attr') ?>" class="text-muted hover:text-ld transition-colors p-1 cursor-pointer">
                         <i class="pi pi-times text-xs"></i>
@@ -68,7 +63,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                 </h1>
                 <nav class="mt-1">
                     <ol class="breadcrumb">
-                        <li><a href="<?= site_url('/dashboard') ?>" class="breadcrumb-link"><?= esc(lang('App.home')) ?></a></li>
+                        <li><a href="<?= esc(site_url('/dashboard'), 'attr') ?>" class="breadcrumb-link"><?= esc(lang('App.home')) ?></a></li>
                         <li class="text-muted">/</li>
                         <li><span><?= esc(lang('RoleMng.manifest.menu_header')) ?></span></li>
                         <li class="text-muted">/</li>
@@ -132,9 +127,11 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
         </div>
 
         <!-- Primary Navigation Tabs -->
-        <nav class="tab-bar">
+        <nav class="tab-bar" role="tablist">
             <button
                 type="button"
+                role="tab"
+                :aria-selected="activeTab === 'matrix'"
                 @click="setActiveTab('matrix')"
                 :class="activeTab === 'matrix' ? 'tab-item-active' : ''"
                 class="tab-item"
@@ -144,6 +141,8 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
             </button>
             <button
                 type="button"
+                role="tab"
+                :aria-selected="activeTab === 'direct'"
                 @click="setActiveTab('direct')"
                 :class="activeTab === 'direct' ? 'tab-item-active' : ''"
                 class="tab-item"
@@ -154,6 +153,8 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
             </button>
             <button
                 type="button"
+                role="tab"
+                :aria-selected="activeTab === 'audit'"
                 @click="setActiveTab('audit')"
                 :class="activeTab === 'audit' ? 'tab-item-active' : ''"
                 class="tab-item"
@@ -389,10 +390,15 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                         <div class="page-header gap-2 border-b border-ld pb-3">
                             <div class="flex items-center gap-2">
                                 <div class="section-icon-box">
-                                    <i :class="getCategoryIcon(selectedCategory)"></i>
+                                    <i :class="permissionSearchQuery.trim() !== '' ? 'pi pi-search' : getCategoryIcon(selectedCategory)"></i>
                                 </div>
                                 <div>
-                                    <h4 class="text-xs font-bold text-ld uppercase tracking-wider" x-text="`${formatCategoryName(selectedCategory)} <?= esc(lang('RoleMng.module_permissions_sfx'), 'js') ?>`"></h4>
+                                    <h4
+                                        class="text-xs font-bold text-ld uppercase tracking-wider"
+                                        x-text="permissionSearchQuery.trim() !== ''
+                                            ? '<?= esc(lang('RoleMng.search_all_categories_heading'), 'js') ?>'
+                                            : `${formatCategoryName(selectedCategory)} <?= esc(lang('RoleMng.module_permissions_sfx'), 'js') ?>`"
+                                    ></h4>
                                     <p class="text-xs text-muted">
                                         <?= esc(lang('RoleMng.manifest_permissions_hint')) ?>
                                     </p>
@@ -427,7 +433,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                                         selectedPermissions.includes(p.name)
                                             ? 'border-primary/80 bg-lightprimary ring-1 ring-primary/30'
                                             : 'border-ld bg-white dark:bg-dark hover:border-primary/40',
-                                        canEditSelectedGroup && !isPermissionLocked(p.name) ? 'cursor-pointer' : 'opacity-80 cursor-not-allowed'
+                                        canEditSelectedGroup && !isPermissionLocked(p.name) && isPermissionInActorScope(p) ? 'cursor-pointer' : 'opacity-80 cursor-not-allowed'
                                     ]"
                                     class="flex items-start gap-3 p-3 rounded-md border transition-all"
                                 >
@@ -435,7 +441,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                                         type="checkbox"
                                         :value="p.name"
                                         x-model="selectedPermissions"
-                                        :disabled="!canEditSelectedGroup || isPermissionLocked(p.name)"
+                                        :disabled="!canEditSelectedGroup || isPermissionLocked(p.name) || !isPermissionInActorScope(p)"
                                         class="form-check-input mt-0.5 shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                                     />
                                     <div class="min-w-0 flex-1">
@@ -449,6 +455,15 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                                             >
                                                 <i class="pi pi-lock text-xs"></i>
                                                 <span><?= esc(lang('RoleMng.locked_perm_badge')) ?></span>
+                                            </span>
+                                            <span
+                                                x-show="!isPermissionLocked(p.name) && !isPermissionInActorScope(p)"
+                                                x-cloak
+                                                title="<?= esc(lang('RoleMng.out_of_scope_perm_hint'), 'attr') ?>"
+                                                class="badge-neutral font-mono shrink-0"
+                                            >
+                                                <i class="pi pi-ban text-xs"></i>
+                                                <span><?= esc(lang('RoleMng.out_of_scope_perm_badge')) ?></span>
                                             </span>
                                         </div>
                                         <div class="text-xs font-mono text-primary mt-0.5 truncate" x-text="p.name"></div>
@@ -465,6 +480,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
 
         <?= $this->include('Modules\RoleMng\Views\usermng\groups\direct_and_modal') ?>
     </div>
+    <?= $this->include('Modules\RoleMng\Views\usermng\groups\helpers_script') ?>
     <?= $this->include('Modules\RoleMng\Views\usermng\groups\script') ?>
 <?php endif; ?>
 

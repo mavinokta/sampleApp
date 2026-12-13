@@ -38,6 +38,7 @@ $legalJson = json_encode($legalState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
             legalPages: initData.legalPages || [],
             policySettings: initData.policySettings || { requireRegisterConsent: true, showCookieBanner: true, showPanelFooter: true, showMarketingConsent: true },
             companyImprint: initData.companyImprint || { companyName: '', companyAddress: '', companyEmail: '', companyPhone: '', companyTaxNo: '', companyKep: '' },
+            imprintForm: { ...(initData.companyImprint || { companyName: '', companyAddress: '', companyEmail: '', companyPhone: '', companyTaxNo: '', companyKep: '' }) },
             canAction: !!initData.canAction,
             canView: initData.canView !== undefined ? !!initData.canView : !!initData.canAction,
             canHostPreview: initData.canHostPreview !== undefined ? !!initData.canHostPreview : true,
@@ -47,11 +48,13 @@ $legalJson = json_encode($legalState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
             showImprintModal: false,
             sudoModalOpen: false,
             sudoPassword: '',
+            sudoError: '',
             sudoSubmitting: false,
             pendingSudoFn: null,
             deleteModalOpen: false,
             deleteTarget: null,
             saving: false,
+            busyAction: false,
             feedbackMsg: '',
             errorMsg: '',
             toastTimer: null,
@@ -314,6 +317,27 @@ $legalJson = json_encode($legalState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
             },
 
             /**
+             * Open the corporate imprint modal with an isolated draft copy.
+             *
+             * @returns {void}
+             */
+            openImprintModal() {
+                if (!this.canAction || !this.canView) {
+                    return;
+                }
+                this.imprintForm = {
+                    companyName: '',
+                    companyAddress: '',
+                    companyEmail: '',
+                    companyPhone: '',
+                    companyTaxNo: '',
+                    companyKep: '',
+                    ...(this.companyImprint || {})
+                };
+                this.showImprintModal = true;
+            },
+
+            /**
              * Create a new legal page or update an existing one with conflict checking.
              * Preserves open modal draft on 409 Conflict so user edits are not lost.
              *
@@ -362,9 +386,10 @@ $legalJson = json_encode($legalState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
              * @returns {Promise<void>}
              */
             async toggleActive(row) {
-                if (!this.canAction) {
+                if (!this.canAction || this.busyAction) {
                     return;
                 }
+                this.busyAction = true;
                 try {
                     const { res, data } = await this.postJson('<?= esc(site_url('/legalmng/active'), 'js') ?>/' + row.id);
                     if (res.ok && data.success) {
@@ -375,6 +400,8 @@ $legalJson = json_encode($legalState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
                     this.showError(this.extractErrorMessage(data));
                 } catch (e) {
                     this.showError('<?= esc(lang('LegalMng.msg_error'), 'js') ?>');
+                } finally {
+                    this.busyAction = false;
                 }
             },
 
@@ -386,9 +413,10 @@ $legalJson = json_encode($legalState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
              * @returns {Promise<void>}
              */
             async reorderRow(row, direction) {
-                if (!this.canAction) {
+                if (!this.canAction || this.busyAction) {
                     return;
                 }
+                this.busyAction = true;
                 try {
                     const { res, data } = await this.postJson('<?= esc(site_url('/legalmng/reorder'), 'js') ?>/' + row.id, { direction });
                     if (res.ok && data.success) {
@@ -398,6 +426,8 @@ $legalJson = json_encode($legalState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
                     this.showError(this.extractErrorMessage(data));
                 } catch (e) {
                     this.showError('<?= esc(lang('LegalMng.msg_error'), 'js') ?>');
+                } finally {
+                    this.busyAction = false;
                 }
             },
 
@@ -405,11 +435,13 @@ $legalJson = json_encode($legalState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
              * Open the Sudo password modal and queue a retry callback.
              *
              * @param {Function} retryFn Callback accepting the verified Sudo password
+             * @param {string} [errMsg=''] Optional feedback message from an incorrect attempt
              * @returns {void}
              */
-            openSudoPrompt(retryFn) {
+            openSudoPrompt(retryFn, errMsg = '') {
                 this.pendingSudoFn = retryFn;
                 this.sudoPassword = '';
+                this.sudoError = errMsg || '';
                 this.sudoModalOpen = true;
             },
 
@@ -425,6 +457,7 @@ $legalJson = json_encode($legalState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
                 const pwd = this.sudoPassword;
                 const fn = this.pendingSudoFn;
                 this.sudoSubmitting = true;
+                this.sudoError = '';
                 try {
                     this.sudoModalOpen = false;
                     this.sudoPassword = '';
@@ -442,7 +475,7 @@ $legalJson = json_encode($legalState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
              * @returns {void}
              */
             openDeleteModal(row) {
-                if (!this.canAction) {
+                if (!this.canAction || this.busyAction) {
                     return;
                 }
                 this.deleteTarget = row;
@@ -460,9 +493,10 @@ $legalJson = json_encode($legalState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
                 const target = explicitTarget || this.deleteTarget;
                 this.deleteModalOpen = false;
                 this.deleteTarget = null;
-                if (!this.canAction || !target || !target.id) {
+                if (!this.canAction || this.busyAction || !target || !target.id) {
                     return;
                 }
+                this.busyAction = true;
                 try {
                     const body = pwd ? { sudoPassword: pwd } : null;
                     const { res, data } = await this.postJson('<?= esc(site_url('/legalmng/delete'), 'js') ?>/' + target.id, body);
@@ -472,12 +506,17 @@ $legalJson = json_encode($legalState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
                         return;
                     }
                     if (res.status === 428 || data.sudoRequired) {
-                        this.openSudoPrompt((confirmedPwd) => this.confirmDelete(confirmedPwd, target));
+                        this.openSudoPrompt(
+                            (confirmedPwd) => this.confirmDelete(confirmedPwd, target),
+                            pwd ? this.extractErrorMessage(data) : ''
+                        );
                         return;
                     }
                     this.showError(this.extractErrorMessage(data));
                 } catch (e) {
                     this.showError('<?= esc(lang('LegalMng.msg_error'), 'js') ?>');
+                } finally {
+                    this.busyAction = false;
                 }
             },
 
@@ -489,9 +528,10 @@ $legalJson = json_encode($legalState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
              * @returns {Promise<void>}
              */
             async togglePolicy(settingKey, pwd = '') {
-                if (!this.canAction) {
+                if (!this.canAction || this.busyAction) {
                     return;
                 }
+                this.busyAction = true;
                 try {
                     const body = pwd ? { settingKey, sudoPassword: pwd } : { settingKey };
                     const { res, data } = await this.postJson('<?= esc(site_url('/legalmng/toggle-setting'), 'js') ?>', body);
@@ -501,17 +541,22 @@ $legalJson = json_encode($legalState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
                         return;
                     }
                     if (res.status === 428 || data.sudoRequired) {
-                        this.openSudoPrompt((confirmedPwd) => this.togglePolicy(settingKey, confirmedPwd));
+                        this.openSudoPrompt(
+                            (confirmedPwd) => this.togglePolicy(settingKey, confirmedPwd),
+                            pwd ? this.extractErrorMessage(data) : ''
+                        );
                         return;
                     }
                     this.showError(this.extractErrorMessage(data));
                 } catch (e) {
                     this.showError('<?= esc(lang('LegalMng.msg_error'), 'js') ?>');
+                } finally {
+                    this.busyAction = false;
                 }
             },
 
             /**
-             * Save corporate imprint & data controller settings.
+             * Save corporate imprint & data controller settings from the isolated draft copy.
              *
              * @returns {Promise<void>}
              */
@@ -521,7 +566,7 @@ $legalJson = json_encode($legalState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
                 }
                 this.saving = true;
                 try {
-                    const { res, data } = await this.postJson('<?= esc(site_url('/legalmng/save-imprint'), 'js') ?>', this.companyImprint);
+                    const { res, data } = await this.postJson('<?= esc(site_url('/legalmng/save-imprint'), 'js') ?>', this.imprintForm);
                     if (res.ok && data.success) {
                         this.companyImprint = data.companyImprint || this.companyImprint;
                         this.showSuccess(data.message || '');
@@ -542,9 +587,10 @@ $legalJson = json_encode($legalState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
              * @returns {Promise<void>}
              */
             async seedDefaults() {
-                if (!this.canAction) {
+                if (!this.canAction || this.busyAction) {
                     return;
                 }
+                this.busyAction = true;
                 try {
                     const { res, data } = await this.postJson('<?= esc(site_url('/legalmng/seed-defaults'), 'js') ?>');
                     if (res.ok && data.success) {
@@ -555,6 +601,8 @@ $legalJson = json_encode($legalState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
                     this.showError(this.extractErrorMessage(data));
                 } catch (e) {
                     this.showError('<?= esc(lang('LegalMng.msg_error'), 'js') ?>');
+                } finally {
+                    this.busyAction = false;
                 }
             }
         };

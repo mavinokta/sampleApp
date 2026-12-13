@@ -24,12 +24,18 @@ final class MaintenanceController extends BaseController
     public function index(): ResponseInterface|string
     {
         if (! (bool) (setting('Site.maintenanceMode') ?? false)) {
-            return redirect()->to('/');
+            return redirect()->to(site_url('/'));
         }
 
+        $authViews  = config('Auth')->views ?? [];
+        $authLayout = is_array($authViews) && ! empty($authViews['layout'])
+            ? (string) $authViews['layout']
+            : '\CodeIgniter\Shield\Views\layout';
+
         $html = $this->render('Modules\SettingsMng\Views\maintenance', [
-            'title'     => lang('App.error_pages.maint_title'),
-            'publicCtx' => LayoutViewData::resolvePublicContext(),
+            'title'      => lang('App.error_pages.maint_title'),
+            'publicCtx'  => LayoutViewData::resolvePublicContext(),
+            'authLayout' => $authLayout,
         ]);
 
         return $this->response

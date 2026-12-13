@@ -25,7 +25,10 @@ final class ModuleViewPayloadLibrary
      *     canViewDetails: bool,
      *     canAction: bool,
      *     isSuperadmin: bool,
-     *     canAccessAuditMng: bool
+     *     canAccessAuditMng: bool,
+     *     canAccessMenuMng: bool,
+     *     canAccessRoleMng: bool,
+     *     canAccessUserMng: bool
      * }
      */
     public static function resolveActorFlags(?object $user): array
@@ -37,11 +40,14 @@ final class ModuleViewPayloadLibrary
                 'canAction'         => false,
                 'isSuperadmin'      => false,
                 'canAccessAuditMng' => false,
+                'canAccessMenuMng'  => false,
+                'canAccessRoleMng'  => false,
+                'canAccessUserMng'  => false,
             ];
         }
 
         $isSuperadmin   = method_exists($user, 'inGroup') && $user->inGroup('superadmin') === true;
-        $canAction      = $isSuperadmin || (method_exists($user, 'can') && $user->can('modulemng.action') === true);
+        $canAction      = method_exists($user, 'can') && $user->can('modulemng.action') === true;
         $canViewDetails = $canAction || (method_exists($user, 'can') && $user->can('modulemng.view') === true);
         $canAccess      = $canViewDetails || (method_exists($user, 'can') && $user->can('modulemng.access') === true);
 
@@ -51,7 +57,34 @@ final class ModuleViewPayloadLibrary
             'canAction'         => $canAction,
             'isSuperadmin'      => $isSuperadmin,
             'canAccessAuditMng' => $canViewDetails && self::canAccessAuditMng($user),
+            'canAccessMenuMng'  => $canViewDetails && self::canAccessModule($user, 'menumng', 'menu.access'),
+            'canAccessRoleMng'  => $canViewDetails && self::canAccessModule($user, 'rolemng', 'rolemng.access'),
+            'canAccessUserMng'  => $canViewDetails && self::canAccessModule($user, 'usermng', 'usermng.access'),
         ];
+    }
+
+    /**
+     * Determines whether the active operator may navigate from ModuleMng to a sibling core module.
+     *
+     * @param object|null $user       Active Shield user entity
+     * @param string      $moduleKey  Target sibling module key
+     * @param string      $permission Required Shield permission key
+     *
+     * @return bool
+     */
+    public static function canAccessModule(?object $user, string $moduleKey, string $permission): bool
+    {
+        if ($user === null || ! ModuleManager::isInstalled($moduleKey)) {
+            return false;
+        }
+
+        if (class_exists(\Modules\SettingsMng\Libraries\HostProfileLibrary::class)
+            && ! \Modules\SettingsMng\Libraries\HostProfileLibrary::isModuleAllowedForHost($moduleKey)
+        ) {
+            return false;
+        }
+
+        return method_exists($user, 'can') && $user->can($permission) === true;
     }
 
     /**
@@ -63,25 +96,11 @@ final class ModuleViewPayloadLibrary
      */
     public static function canAccessAuditMng(?object $user): bool
     {
-        if ($user === null || ! ModuleManager::isInstalled('auditmng')) {
-            return false;
-        }
-
-        if (class_exists(\Modules\SettingsMng\Libraries\HostProfileLibrary::class)
-            && ! \Modules\SettingsMng\Libraries\HostProfileLibrary::isModuleAllowedForHost('auditmng')
-        ) {
-            return false;
-        }
-
-        if (method_exists($user, 'inGroup') && $user->inGroup('superadmin') === true) {
-            return true;
-        }
-
-        return method_exists($user, 'can') && $user->can('auditmng.access') === true;
+        return self::canAccessModule($user, 'auditmng', 'auditmng.access');
     }
 
     /**
-     * Fetches recent `modulemng` activity log entries formatted for the timeline tab.
+     * Fetches recent `modulemng` activity log entries sanitized for browser UI consumption.
      *
      * @param int $limit Maximum number of rows to fetch
      *
@@ -93,11 +112,21 @@ final class ModuleViewPayloadLibrary
             return [];
         }
 
-        return SystemActivityLogModel::getModuleActivityHistory(
+        $rows = SystemActivityLogModel::getModuleActivityHistory(
             'modulemng',
             $limit,
             lang('ModuleMng.audit_system_user')
         );
+
+        foreach ($rows as &$row) {
+            unset($row['raw_details']);
+            if (is_array($row['details'] ?? null)) {
+                unset($row['details']['_integrity']);
+            }
+        }
+        unset($row);
+
+        return $rows;
     }
 
     /**
@@ -126,6 +155,9 @@ final class ModuleViewPayloadLibrary
             'canViewDetails'     => $canViewDetails,
             'isSuperadmin'       => $flags['isSuperadmin'],
             'canAccessAuditMng'  => $flags['canAccessAuditMng'],
+            'canAccessMenuMng'   => $flags['canAccessMenuMng'],
+            'canAccessRoleMng'   => $flags['canAccessRoleMng'],
+            'canAccessUserMng'   => $flags['canAccessUserMng'],
         ];
 
         if ($includeCounts) {

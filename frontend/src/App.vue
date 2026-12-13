@@ -51,7 +51,15 @@ const getAsyncView = (viewName) => {
   }
 
   if (!asyncComponentCache[entry.name]) {
-    asyncComponentCache[entry.name] = defineAsyncComponent(entry.loader)
+    asyncComponentCache[entry.name] = defineAsyncComponent({
+      loader: entry.loader,
+      errorComponent: {
+        render() {
+          return h(ZeroBuildHtmlFallback, { viewName: entry.name })
+        }
+      },
+      timeout: 15000
+    })
   }
 
   return asyncComponentCache[entry.name]

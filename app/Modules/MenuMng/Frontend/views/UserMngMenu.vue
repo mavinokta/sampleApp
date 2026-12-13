@@ -224,6 +224,7 @@ const saveReorder = async () => {
   if (!canAction.value || savingReorder.value) {
     return
   }
+  const prevTree = JSON.parse(JSON.stringify(menuTree.value))
   savingReorder.value = true
   errorMsg.value = ''
   try {
@@ -232,10 +233,12 @@ const saveReorder = async () => {
     if (data.success) {
       notifyTreeMutation(data, 'MenuMng.toast_success_title', 'MenuMng.reorder_saved_msg')
     } else {
+      menuTree.value = prevTree
       errorMsg.value = data.message || t('MenuMng.reorder_failed')
       fetchMenuState()
     }
   } catch {
+    menuTree.value = prevTree
     errorMsg.value = t('MenuMng.reorder_conn_error')
     fetchMenuState()
   } finally {
@@ -331,6 +334,7 @@ const saveForm = async () => {
   saving.value = true
   errorMsg.value = ''
   try {
+    const wasUpdate = Boolean(activeForm.value.id)
     const formData = buildMenuSaveFormData(activeForm.value)
     const targetUrl = activeForm.value.id ? MENUMNG_API.update(activeForm.value.id) : MENUMNG_API.save
     const { data } = await menumngFetchJson(targetUrl, { method: 'POST', body: formData })
@@ -338,7 +342,7 @@ const saveForm = async () => {
       selectedController.value = null
       selectedRoute.value = null
       applyEditorFormState(createBlankMenuFormState({ sort_order: menuTree.value.length + 1 }))
-      notifyTreeMutation(data, 'MenuMng.toast_success_title', 'MenuMng.updated_success')
+      notifyTreeMutation(data, 'MenuMng.toast_success_title', wasUpdate ? 'MenuMng.updated_success' : 'MenuMng.created_success')
     } else {
       errorMsg.value = data.message || t('MenuMng.save_error')
       document.querySelector('main')?.scrollTo({ top: 0, behavior: 'smooth' })
@@ -441,6 +445,12 @@ const handleBeforeUnload = (event) => {
 }
 
 onMounted(() => {
+  if (initData.flash?.error) {
+    errorMsg.value = String(initData.flash.error)
+    pushToast({ type: 'error', title: t('MenuMng.toast_error_title'), message: String(initData.flash.error) })
+  } else if (initData.flash?.success) {
+    pushToast({ type: 'success', title: t('MenuMng.toast_success_title'), message: String(initData.flash.success) })
+  }
   fetchMenuState()
   window.addEventListener('popstate', handlePopState)
   window.addEventListener('beforeunload', handleBeforeUnload)
@@ -485,12 +495,12 @@ onUnmounted(() => {
       <button type="button" @click="errorMsg = ''" :aria-label="t('MenuMng.btn_close')" class="opacity-70 hover:opacity-100 cursor-pointer"><i class="pi pi-times text-xs"></i></button>
     </div>
 
-    <nav v-if="canViewDetails" class="tab-bar">
-      <button type="button" @click="setActiveTab('tree')" :class="['tab-item', { 'tab-item-active': activeTab === 'tree' }]">
+    <nav v-if="canViewDetails" role="tablist" class="tab-bar">
+      <button type="button" role="tab" :aria-selected="activeTab === 'tree'" @click="setActiveTab('tree')" :class="['tab-item', { 'tab-item-active': activeTab === 'tree' }]">
         <i class="pi pi-sitemap text-xs"></i>
         <span>{{ t('MenuMng.tab_tree') }}</span>
       </button>
-      <button type="button" @click="setActiveTab('audit')" :class="['tab-item', { 'tab-item-active': activeTab === 'audit' }]">
+      <button type="button" role="tab" :aria-selected="activeTab === 'audit'" @click="setActiveTab('audit')" :class="['tab-item', { 'tab-item-active': activeTab === 'audit' }]">
         <i class="pi pi-history text-xs"></i>
         <span>{{ t('MenuMng.tab_audit') }}</span>
         <span class="badge-pill-primary">{{ auditLogs.length }}</span>
@@ -556,7 +566,7 @@ onUnmounted(() => {
                 <span v-if="group.header.permission_name" class="badge-warning font-mono"><i class="pi pi-lock text-xs"></i><span>{{ group.header.permission_name }}</span></span>
                 <span v-if="isRouteBroken(group.header)" class="badge-warning" :title="t('MenuMng.broken_route_tooltip')"><i class="pi pi-exclamation-triangle text-xs"></i><span>{{ t('MenuMng.broken_route_badge') }}</span></span>
                 <span v-if="Number(activeForm.id) === Number(group.header.id)" class="badge-pill-primary animate-pulse">{{ t('MenuMng.editing_badge') }}</span>
-                <button type="button" role="switch" :aria-checked="Number(group.header.is_active) === 1" :aria-label="`${group.header.title} — ${t('MenuMng.toggle_status_tooltip')}`" :disabled="!canAction || Boolean(togglingIds[group.header.id])" @click.stop="toggleActiveStatus(group.header)" :class="statusBadgeCls(group.header.is_active)" :title="canAction ? t('MenuMng.toggle_status_tooltip') : ''">
+                <button type="button" role="switch" :aria-checked="Number(group.header.is_active) === 1" :aria-label="`${group.header.title} — ${t('MenuMng.toggle_status_tooltip')}`" :disabled="!canAction || Boolean(togglingIds[group.header.id])" @click.stop="toggleActiveStatus(group.header)" :class="statusBadgeCls(group.header.is_active)" :title="canAction ? t('MenuMng.toggle_status_tooltip') : t('MenuMng.readonly_reason')">
                   <i v-if="togglingIds[group.header.id]" class="pi pi-spin pi-spinner text-xs"></i>
                   <span v-else :class="group.header.is_active ? 'bg-success' : 'bg-error'" class="w-1.5 h-1.5 rounded-full"></span>
                   <span>{{ group.header.is_active ? t('App.active') : t('App.passive') }}</span>
@@ -598,7 +608,7 @@ onUnmounted(() => {
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
                   <span class="text-xs font-mono text-muted px-1.5">{{ t('MenuMng.order_prefix') }}: {{ item.sort_order }}</span>
-                  <button type="button" role="switch" :aria-checked="Number(item.is_active) === 1" :aria-label="`${item.title} — ${t('MenuMng.toggle_status_tooltip')}`" :disabled="!canAction || Boolean(togglingIds[item.id])" @click.stop="toggleActiveStatus(item)" :class="statusBadgeCls(item.is_active)" :title="canAction ? t('MenuMng.toggle_status_tooltip') : ''">
+                  <button type="button" role="switch" :aria-checked="Number(item.is_active) === 1" :aria-label="`${item.title} — ${t('MenuMng.toggle_status_tooltip')}`" :disabled="!canAction || Boolean(togglingIds[item.id])" @click.stop="toggleActiveStatus(item)" :class="statusBadgeCls(item.is_active)" :title="canAction ? t('MenuMng.toggle_status_tooltip') : t('MenuMng.readonly_reason')">
                     <i v-if="togglingIds[item.id]" class="pi pi-spin pi-spinner text-xs"></i>
                     <span v-else :class="item.is_active ? 'bg-success' : 'bg-error'" class="w-1.5 h-1.5 rounded-full"></span>
                     <span>{{ item.is_active ? t('App.active') : t('App.passive') }}</span>
@@ -647,6 +657,7 @@ onUnmounted(() => {
       :normalizedIcons="normalizedIcons"
       :unsavedModalOpen="unsavedModalState.open"
       :unsavedDetail="unsavedModalState.detail"
+      :deleteModalOpen="deleteModalState.isOpen"
       @select-icon="activeForm.icon = $event"
       @confirm-discard="confirmDiscardChanges"
       @cancel-discard="cancelDiscardChanges"

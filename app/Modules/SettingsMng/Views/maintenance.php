@@ -1,4 +1,4 @@
-<?= $this->extend(config('Auth')->views['layout']) ?>
+<?= $this->extend((string) ($authLayout ?? '\CodeIgniter\Shield\Views\layout')) ?>
 
 <?= $this->section('title') ?><?= esc(lang('App.error_pages.maint_title')) ?><?= $this->endSection() ?>
 
@@ -10,6 +10,7 @@
  * - Called By : `Modules\SettingsMng\Controllers\MaintenanceController::index()`
  *
  * @var \CodeIgniter\View\View    $this
+ * @var string|null               $authLayout
  * @var array<string, mixed>|null $publicCtx
  */
 $publicCtx = is_array($publicCtx ?? null) ? $publicCtx : [];
@@ -52,14 +53,13 @@ $sitePhone = (string) ($publicCtx['sitePhone'] ?? '');
 
         <!-- Actions -->
         <div class="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
-            <button 
-                type="button" 
-                onclick="window.location.reload()" 
+            <a 
+                href="<?= esc(site_url('maintenance'), 'attr') ?>" 
                 class="w-full sm:w-auto btn-outline text-xs gap-2"
             >
                 <i class="pi pi-refresh text-xs"></i>
                 <span><?= esc(lang('App.error_pages.refresh_page')) ?></span>
-            </button>
+            </a>
 
             <a 
                 href="<?= site_url('login') ?>" 

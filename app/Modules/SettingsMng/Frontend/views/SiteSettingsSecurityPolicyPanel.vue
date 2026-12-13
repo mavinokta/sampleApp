@@ -30,10 +30,14 @@ const props = defineProps({
   canAccessAuditMng: {
     type: Boolean,
     default: false
+  },
+  policyHash: {
+    type: String,
+    default: ''
   }
 })
 
-const emit = defineEmits(['saved'])
+const emit = defineEmits(['saved', 'dirtyChange'])
 const { t } = useI18n()
 const canEditSecurity = computed(() => props.canAction && props.isSuperadmin)
 
@@ -66,6 +70,22 @@ watch(
   },
   { deep: true }
 )
+
+const isDirty = computed(() => (
+  Number(form.autoBanMinutes) !== Number(props.policy?.autoBanMinutes ?? 15)
+  || Number(form.globalGetLimitPerMinute) !== Number(props.policy?.globalGetLimitPerMinute ?? 180)
+  || Number(form.strikeHoneypot) !== Number(props.policy?.strikeHoneypot ?? 2)
+  || Number(form.strikeHostScope) !== Number(props.policy?.strikeHostScope ?? 10)
+  || Number(form.strikeHttp403) !== Number(props.policy?.strikeHttp403 ?? 15)
+  || Number(form.strikeHttp404) !== Number(props.policy?.strikeHttp404 ?? 30)
+  || Number(form.sudoTtlMinutes) !== Number(props.policy?.sudoTtlMinutes ?? 15)
+  || Number(form.auditRetentionDays) !== Number(props.policy?.auditRetentionDays ?? 365)
+  || String(form.cspMode) !== String(props.policy?.cspMode || 'enforce')
+))
+
+watch(isDirty, (val) => {
+  emit('dirtyChange', val)
+})
 
 const isSaving = ref(false)
 const successMsg = ref('')
@@ -119,7 +139,10 @@ const handleSave = async (inlinePwd = '') => {
   errorMsg.value = ''
   sudoError.value = ''
   try {
-    const payload = { ...form }
+    const payload = {
+      ...form,
+      expected_policy_hash: props.policyHash || ''
+    }
     if (inlinePwd) {
       payload.sudo_password = inlinePwd
     }
@@ -129,6 +152,7 @@ const handleSave = async (inlinePwd = '') => {
       sudoPassword.value = ''
       successMsg.value = data.message || t('Settings.sec_policy.saved_msg')
       emit('saved', data)
+      emit('dirtyChange', false)
     }
   } catch (err) {
     const status = err?.response?.status
@@ -140,6 +164,13 @@ const handleSave = async (inlinePwd = '') => {
         sudoPassword.value = ''
         sudoModalOpen.value = true
       }
+      return
+    }
+    if (status === 409) {
+      if (resData.securityPolicy) {
+        emit('saved', resData)
+      }
+      errorMsg.value = resData.message || t('Settings.conn_error')
       return
     }
     errorMsg.value = resData.message || t('Settings.conn_error')
@@ -215,21 +246,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscapeKey))
         <div>
           <label class="form-label flex items-center gap-1.5">
             <span>{{ t('Settings.sec_policy.auto_ban_minutes') }} (1–1440)</span>
-            <button type="button" @click="focusPolicyHelp('auto_ban')" class="text-muted hover:text-primary transition-colors cursor-pointer" :title="t('Settings.sec_policy.help_tooltip')"><i class="pi pi-question-circle text-xs"></i></button>
+            <button type="button" @click="focusPolicyHelp('auto_ban')" class="text-muted hover:text-primary transition-colors cursor-pointer" :title="t('Settings.sec_policy.help_tooltip')" :aria-label="t('Settings.sec_policy.help_tooltip')"><i class="pi pi-question-circle text-xs"></i></button>
           </label>
           <input type="number" min="1" max="1440" v-model.number="form.autoBanMinutes" :disabled="!canEditSecurity" class="form-control text-xs" />
         </div>
         <div>
           <label class="form-label flex items-center gap-1.5">
             <span>{{ t('Settings.sec_policy.global_get_limit') }} (60–1000)</span>
-            <button type="button" @click="focusPolicyHelp('global_get')" class="text-muted hover:text-primary transition-colors cursor-pointer" :title="t('Settings.sec_policy.help_tooltip')"><i class="pi pi-question-circle text-xs"></i></button>
+            <button type="button" @click="focusPolicyHelp('global_get')" class="text-muted hover:text-primary transition-colors cursor-pointer" :title="t('Settings.sec_policy.help_tooltip')" :aria-label="t('Settings.sec_policy.help_tooltip')"><i class="pi pi-question-circle text-xs"></i></button>
           </label>
           <input type="number" min="60" max="1000" v-model.number="form.globalGetLimitPerMinute" :disabled="!canEditSecurity" class="form-control text-xs" />
         </div>
         <div>
           <label class="form-label flex items-center gap-1.5">
             <span>{{ t('Settings.sec_policy.csp_mode') }}</span>
-            <button type="button" @click="focusPolicyHelp('csp_mode')" class="text-muted hover:text-primary transition-colors cursor-pointer" :title="t('Settings.sec_policy.help_tooltip')"><i class="pi pi-question-circle text-xs"></i></button>
+            <button type="button" @click="focusPolicyHelp('csp_mode')" class="text-muted hover:text-primary transition-colors cursor-pointer" :title="t('Settings.sec_policy.help_tooltip')" :aria-label="t('Settings.sec_policy.help_tooltip')"><i class="pi pi-question-circle text-xs"></i></button>
           </label>
           <select v-model="form.cspMode" :disabled="!canEditSecurity" class="form-select text-xs cursor-pointer">
             <option value="enforce">{{ t('Settings.sec_policy.csp_enforce') }}</option>
@@ -239,42 +270,42 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscapeKey))
         <div>
           <label class="form-label flex items-center gap-1.5">
             <span>{{ t('Settings.sec_policy.strike_honeypot') }} (1–10)</span>
-            <button type="button" @click="focusPolicyHelp('honeypot')" class="text-muted hover:text-primary transition-colors cursor-pointer" :title="t('Settings.sec_policy.help_tooltip')"><i class="pi pi-question-circle text-xs"></i></button>
+            <button type="button" @click="focusPolicyHelp('honeypot')" class="text-muted hover:text-primary transition-colors cursor-pointer" :title="t('Settings.sec_policy.help_tooltip')" :aria-label="t('Settings.sec_policy.help_tooltip')"><i class="pi pi-question-circle text-xs"></i></button>
           </label>
           <input type="number" min="1" max="10" v-model.number="form.strikeHoneypot" :disabled="!canEditSecurity" class="form-control text-xs" />
         </div>
         <div>
           <label class="form-label flex items-center gap-1.5">
             <span>{{ t('Settings.sec_policy.strike_host_scope') }} (3–50)</span>
-            <button type="button" @click="focusPolicyHelp('host_scope')" class="text-muted hover:text-primary transition-colors cursor-pointer" :title="t('Settings.sec_policy.help_tooltip')"><i class="pi pi-question-circle text-xs"></i></button>
+            <button type="button" @click="focusPolicyHelp('host_scope')" class="text-muted hover:text-primary transition-colors cursor-pointer" :title="t('Settings.sec_policy.help_tooltip')" :aria-label="t('Settings.sec_policy.help_tooltip')"><i class="pi pi-question-circle text-xs"></i></button>
           </label>
           <input type="number" min="3" max="50" v-model.number="form.strikeHostScope" :disabled="!canEditSecurity" class="form-control text-xs" />
         </div>
         <div>
           <label class="form-label flex items-center gap-1.5">
             <span>{{ t('Settings.sec_policy.strike_403') }} (5–50)</span>
-            <button type="button" @click="focusPolicyHelp('http_403')" class="text-muted hover:text-primary transition-colors cursor-pointer" :title="t('Settings.sec_policy.help_tooltip')"><i class="pi pi-question-circle text-xs"></i></button>
+            <button type="button" @click="focusPolicyHelp('http_403')" class="text-muted hover:text-primary transition-colors cursor-pointer" :title="t('Settings.sec_policy.help_tooltip')" :aria-label="t('Settings.sec_policy.help_tooltip')"><i class="pi pi-question-circle text-xs"></i></button>
           </label>
           <input type="number" min="5" max="50" v-model.number="form.strikeHttp403" :disabled="!canEditSecurity" class="form-control text-xs" />
         </div>
         <div>
           <label class="form-label flex items-center gap-1.5">
             <span>{{ t('Settings.sec_policy.strike_404') }} (10–100)</span>
-            <button type="button" @click="focusPolicyHelp('http_404')" class="text-muted hover:text-primary transition-colors cursor-pointer" :title="t('Settings.sec_policy.help_tooltip')"><i class="pi pi-question-circle text-xs"></i></button>
+            <button type="button" @click="focusPolicyHelp('http_404')" class="text-muted hover:text-primary transition-colors cursor-pointer" :title="t('Settings.sec_policy.help_tooltip')" :aria-label="t('Settings.sec_policy.help_tooltip')"><i class="pi pi-question-circle text-xs"></i></button>
           </label>
           <input type="number" min="10" max="100" v-model.number="form.strikeHttp404" :disabled="!canEditSecurity" class="form-control text-xs" />
         </div>
         <div>
           <label class="form-label flex items-center gap-1.5">
             <span>{{ t('Settings.sec_policy.sudo_ttl_minutes') }} (5–60)</span>
-            <button type="button" @click="focusPolicyHelp('sudo_ttl')" class="text-muted hover:text-primary transition-colors cursor-pointer" :title="t('Settings.sec_policy.help_tooltip')"><i class="pi pi-question-circle text-xs"></i></button>
+            <button type="button" @click="focusPolicyHelp('sudo_ttl')" class="text-muted hover:text-primary transition-colors cursor-pointer" :title="t('Settings.sec_policy.help_tooltip')" :aria-label="t('Settings.sec_policy.help_tooltip')"><i class="pi pi-question-circle text-xs"></i></button>
           </label>
           <input type="number" min="5" max="60" v-model.number="form.sudoTtlMinutes" :disabled="!canEditSecurity" class="form-control text-xs" />
         </div>
         <div>
           <label class="form-label flex items-center gap-1.5">
             <span>{{ t('Settings.sec_policy.audit_retention_days') }} (30–3650)</span>
-            <button type="button" @click="focusPolicyHelp('audit_retention')" class="text-muted hover:text-primary transition-colors cursor-pointer" :title="t('Settings.sec_policy.help_tooltip')"><i class="pi pi-question-circle text-xs"></i></button>
+            <button type="button" @click="focusPolicyHelp('audit_retention')" class="text-muted hover:text-primary transition-colors cursor-pointer" :title="t('Settings.sec_policy.help_tooltip')" :aria-label="t('Settings.sec_policy.help_tooltip')"><i class="pi pi-question-circle text-xs"></i></button>
           </label>
           <input type="number" min="30" max="3650" v-model.number="form.auditRetentionDays" :disabled="!canEditSecurity" class="form-control text-xs" />
         </div>

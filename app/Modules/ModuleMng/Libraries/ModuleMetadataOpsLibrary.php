@@ -292,6 +292,30 @@ final class ModuleMetadataOpsLibrary
     }
 
     /**
+     * Applies an exact-or-slash-bounded `route_path` prefix match onto a query builder.
+     * Prevents `/menu` from over-matching `/menumng` or `/menulangmng`.
+     *
+     * @param \CodeIgniter\Database\BaseBuilder $builder Active query builder
+     * @param string                            $prefix  Raw or leading-slash route prefix
+     *
+     * @return bool False when prefix normalizes to root `'/'` or empty
+     */
+    public static function applyRoutePrefixFilter(\CodeIgniter\Database\BaseBuilder $builder, string $prefix): bool
+    {
+        $cleanPrefix = trim('/' . ltrim(trim($prefix), '/'), '/');
+        if ($cleanPrefix === '') {
+            return false;
+        }
+        $normalized = '/' . $cleanPrefix;
+        $builder->groupStart()
+            ->where('route_path', $normalized)
+            ->orLike('route_path', $normalized . '/', 'after')
+            ->groupEnd();
+
+        return true;
+    }
+
+    /**
      * Updates active status across `shield_menu_items` rows matching any module route prefix.
      *
      * @param BaseConnection $db            Active database connection
@@ -303,8 +327,10 @@ final class ModuleMetadataOpsLibrary
     public static function syncMenuItemsVisibility(BaseConnection $db, array $routePrefixes, int $activeFlag): void
     {
         foreach ($routePrefixes as $prefix) {
-            $cleanPrefix = '/' . ltrim((string) $prefix, '/');
-            $db->table('shield_menu_items')->like('route_path', $cleanPrefix, 'after')->update(['is_active' => $activeFlag]);
+            $builder = $db->table('shield_menu_items');
+            if (self::applyRoutePrefixFilter($builder, (string) $prefix)) {
+                $builder->update(['is_active' => $activeFlag]);
+            }
         }
         if (class_exists(\Modules\MenuMng\Models\MenuModel::class)) {
             \Modules\MenuMng\Models\MenuModel::clearCache();

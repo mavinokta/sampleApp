@@ -6,9 +6,15 @@
  * Included By: `Modules\ModuleMng\Views\modulemng\index`
  *
  * @var \CodeIgniter\View\View $this
+ * @var bool|null              $canAction
  * @var bool|null              $canViewDetails
+ * @var bool|null              $canAccessMenuMng
+ * @var bool|null              $canAccessUserMng
  */
-$canViewDetails = ! isset($canViewDetails) || ! empty($canViewDetails);
+$canAction        = ! empty($canAction);
+$canViewDetails   = ! empty($canViewDetails);
+$canAccessMenuMng = ! empty($canAccessMenuMng);
+$canAccessUserMng = ! empty($canAccessUserMng);
 ?>
 <!-- FULL-WIDTH MODULE MANAGEMENT & EDIT WORKSPACE -->
 <div x-show="activeTab === 'modules' && editModal.open" x-cloak class="space-y-6">
@@ -35,7 +41,7 @@ $canViewDetails = ! isset($canViewDetails) || ! empty($canViewDetails);
      <button type="button" @click="window.toggleModuleStatus(editModal.key, !editModal.enabled, $el)" :class="editModal.enabled ? 'bg-lightsuccess dark:bg-darksuccess text-successemphasis dark:text-success border-success/30' : 'bg-lightgray dark:bg-darkgray text-muted border-ld'" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-md border text-xs font-bold transition cursor-pointer"><span :class="editModal.enabled ? 'bg-success' : 'bg-darklink'" class="w-2 h-2 rounded-full"></span><span x-text="editModal.enabled ? '<?= esc(lang('ModuleMng.active_deactivate'), 'js') ?>' : '<?= esc(lang('ModuleMng.passive_activate'), 'js') ?>'"></span></button>
     </template>
     <template x-if="!editModal.isCore && (!canAction || (editModal.enabled && !canControlProtected(editModal.key)))">
-     <span :class="editModal.enabled ? 'bg-lightsuccess dark:bg-darksuccess text-successemphasis dark:text-success border-success/30' : 'bg-lightgray dark:bg-darkgray text-muted border-ld'" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-md border text-xs font-bold"><span :class="editModal.enabled ? 'bg-success' : 'bg-darklink'" class="w-2 h-2 rounded-full"></span><span x-text="editModal.enabled ? '<?= esc(lang('ModuleMng.active'), 'js') ?>' : '<?= esc(lang('ModuleMng.passive'), 'js') ?>'"></span></span>
+     <span :class="editModal.enabled ? 'bg-lightsuccess dark:bg-darksuccess text-successemphasis dark:text-success border-success/30' : 'bg-lightgray dark:bg-darkgray text-muted border-ld'" title="<?= esc(lang('ModuleMng.readonly_reason'), 'attr') ?>" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-md border text-xs font-bold"><span :class="editModal.enabled ? 'bg-success' : 'bg-darklink'" class="w-2 h-2 rounded-full"></span><span x-text="editModal.enabled ? '<?= esc(lang('ModuleMng.active'), 'js') ?>' : '<?= esc(lang('ModuleMng.passive'), 'js') ?>'"></span></span>
     </template>
     <template x-if="canAction && !editModal.isCore && !editModal.enabled && canControlProtected(editModal.key)">
      <button type="button" @click="window.uninstallModuleSetup(editModal.key, $el, $data)" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-md border border-error/30 bg-lighterror dark:bg-darkerror hover:bg-error text-erroremphasis dark:text-error hover:text-white text-xs font-bold transition cursor-pointer" title="<?= esc(lang('ModuleMng.uninstall_hint'), 'attr') ?>"><i class="pi pi-trash text-xs"></i><span><?= esc(lang('ModuleMng.uninstall_btn')) ?></span></button>
@@ -47,11 +53,11 @@ $canViewDetails = ! isset($canViewDetails) || ! empty($canViewDetails);
   </div>
   <!-- Sub-Tabs Navigation -->
   <div class="pt-4 border-t border-ld">
-   <nav class="sub-tab-bar">
-    <button type="button" @click="setEditSubTab('info')" :class="editModal.subTab === 'info' ? 'sub-tab-item-active' : ''" class="sub-tab-item"><i class="pi pi-id-card text-xs"></i><span>1. <?= esc(lang('ModuleMng.subtab_info_title')) ?></span></button>
-    <button type="button" @click="setEditSubTab('ui')" :class="editModal.subTab === 'ui' ? 'sub-tab-item-active' : ''" class="sub-tab-item"><i class="pi pi-th-large text-xs"></i><span>2. <?= esc(lang('ModuleMng.coltab_ui')) ?></span><span class="badge-primary font-mono" x-text="((editModal.capabilities && editModal.capabilities.userPages) ? editModal.capabilities.userPages.length : 0) + ' <?= esc(lang('ModuleMng.page_unit'), 'js') ?>'"></span></button>
+   <nav class="sub-tab-bar" role="tablist">
+    <button type="button" role="tab" :aria-selected="editModal.subTab === 'info'" @click="setEditSubTab('info')" :class="editModal.subTab === 'info' ? 'sub-tab-item-active' : ''" class="sub-tab-item"><i class="pi pi-id-card text-xs"></i><span>1. <?= esc(lang('ModuleMng.subtab_info_title')) ?></span></button>
+    <button type="button" role="tab" :aria-selected="editModal.subTab === 'ui'" @click="setEditSubTab('ui')" :class="editModal.subTab === 'ui' ? 'sub-tab-item-active' : ''" class="sub-tab-item"><i class="pi pi-th-large text-xs"></i><span>2. <?= esc(lang('ModuleMng.coltab_ui')) ?></span><span class="badge-primary font-mono" x-text="((editModal.capabilities && editModal.capabilities.userPages) ? editModal.capabilities.userPages.length : 0) + ' <?= esc(lang('ModuleMng.page_unit'), 'js') ?>'"></span></button>
     <?php if ($canViewDetails): ?>
-     <button type="button" @click="setEditSubTab('system')" :class="editModal.subTab === 'system' ? 'sub-tab-item-active' : ''" class="sub-tab-item"><i class="pi pi-database text-xs"></i><span>3. <?= esc(lang('ModuleMng.coltab_sys')) ?> <?= esc(lang('ModuleMng.subtab_sys_suffix')) ?></span><span class="badge-secondary font-mono" x-text="((editModal.dbStatus && editModal.dbStatus.installedTables !== undefined) ? (editModal.dbStatus.installedTables + '/' + editModal.dbStatus.totalTables + ' <?= esc(lang('ModuleMng.table_unit'), 'js') ?>') : '0 <?= esc(lang('ModuleMng.table_unit'), 'js') ?>')"></span></button>
+     <button type="button" role="tab" :aria-selected="editModal.subTab === 'system'" @click="setEditSubTab('system')" :class="editModal.subTab === 'system' ? 'sub-tab-item-active' : ''" class="sub-tab-item"><i class="pi pi-database text-xs"></i><span>3. <?= esc(lang('ModuleMng.coltab_sys')) ?> <?= esc(lang('ModuleMng.subtab_sys_suffix')) ?></span><span class="badge-secondary font-mono" x-text="((editModal.dbStatus && editModal.dbStatus.installedTables !== undefined) ? (editModal.dbStatus.installedTables + '/' + editModal.dbStatus.totalTables + ' <?= esc(lang('ModuleMng.table_unit'), 'js') ?>') : '0 <?= esc(lang('ModuleMng.table_unit'), 'js') ?>')"></span></button>
     <?php endif; ?>
    </nav>
   </div>
@@ -74,11 +80,11 @@ $canViewDetails = ! isset($canViewDetails) || ! empty($canViewDetails);
     <div class="space-y-5">
      <div class="space-y-2">
       <label class="form-label mb-0"><?= esc(lang('ModuleMng.field_module_title')) ?> <span class="text-error">*</span></label>
-      <input type="text" x-model="editModal.title" :disabled="!canAction" class="form-control px-4 py-3 text-sm font-medium disabled:opacity-75">
+      <input type="text" x-model="editModal.title" minlength="2" maxlength="191" :disabled="!canAction" title="<?= ! $canAction ? esc(lang('ModuleMng.readonly_reason'), 'attr') : '' ?>" class="form-control px-4 py-3 text-sm font-medium disabled:opacity-75">
      </div>
      <div class="space-y-2">
       <label class="form-label mb-0"><?= esc(lang('ModuleMng.field_module_desc')) ?></label>
-      <textarea rows="3" x-model="editModal.description" :disabled="!canAction" class="form-control px-4 py-3 text-sm leading-relaxed disabled:opacity-75"></textarea>
+      <textarea rows="3" x-model="editModal.description" maxlength="1000" :disabled="!canAction" title="<?= ! $canAction ? esc(lang('ModuleMng.readonly_reason'), 'attr') : '' ?>" class="form-control px-4 py-3 text-sm leading-relaxed disabled:opacity-75"></textarea>
      </div>
      <!-- Visual Icon Picker -->
      <div class="space-y-3 pt-2 border-t border-ld">
@@ -86,7 +92,7 @@ $canViewDetails = ! isset($canViewDetails) || ! empty($canViewDetails);
        <label class="form-label mb-0"><?= esc(lang('ModuleMng.field_module_icon')) ?></label>
        <div class="flex items-center gap-2 w-full sm:w-64">
         <span class="section-icon-box"><i :class="editModal.icon || 'pi pi-box'" class="text-sm"></i></span>
-        <input type="text" x-model="editModal.icon" :disabled="!canAction" placeholder="pi pi-box" class="form-control px-3.5 py-2 text-xs font-mono disabled:opacity-75">
+        <input type="text" x-model="editModal.icon" maxlength="64" :disabled="!canAction" title="<?= ! $canAction ? esc(lang('ModuleMng.readonly_reason'), 'attr') : '' ?>" placeholder="pi pi-box" class="form-control px-3.5 py-2 text-xs font-mono disabled:opacity-75">
        </div>
       </div>
       <div class="grid grid-cols-4 sm:grid-cols-8 gap-2">
@@ -104,11 +110,13 @@ $canViewDetails = ! isset($canViewDetails) || ! empty($canViewDetails);
        <?php
        $presetColors = [
         ['val' => 'brand',   'label' => lang('ModuleMng.color_brand'),   'dot' => 'bg-primary'],
+        ['val' => 'sky',     'label' => lang('ModuleMng.color_sky'),     'dot' => 'bg-info'],
         ['val' => 'emerald', 'label' => lang('ModuleMng.color_emerald'), 'dot' => 'bg-success'],
         ['val' => 'teal',    'label' => lang('ModuleMng.color_teal'),    'dot' => 'theme-swatch-cyan'],
         ['val' => 'cyan',    'label' => lang('ModuleMng.color_cyan'),    'dot' => 'bg-info'],
         ['val' => 'indigo',  'label' => lang('ModuleMng.color_indigo'),  'dot' => 'bg-secondary'],
         ['val' => 'violet',  'label' => lang('ModuleMng.color_violet'),  'dot' => 'theme-swatch-purple'],
+        ['val' => 'purple',  'label' => lang('ModuleMng.color_purple'),  'dot' => 'theme-swatch-purple'],
         ['val' => 'amber',   'label' => lang('ModuleMng.color_amber'),   'dot' => 'bg-warning'],
         ['val' => 'rose',    'label' => lang('ModuleMng.color_rose'),    'dot' => 'bg-error'],
        ];
@@ -131,11 +139,11 @@ $canViewDetails = ! isset($canViewDetails) || ! empty($canViewDetails);
     <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
      <div class="space-y-2">
       <label class="form-label mb-0"><?= esc(lang('ModuleMng.field_site_title')) ?></label>
-      <input type="text" x-model="editModal.siteTitle" :disabled="!canAction" placeholder="<?= esc(lang('ModuleMng.site_title_placeholder'), 'attr') ?>" class="form-control px-4 py-3 text-sm disabled:opacity-75">
+      <input type="text" x-model="editModal.siteTitle" maxlength="191" :disabled="!canAction" title="<?= ! $canAction ? esc(lang('ModuleMng.readonly_reason'), 'attr') : '' ?>" placeholder="<?= esc(lang('ModuleMng.site_title_placeholder'), 'attr') ?>" class="form-control px-4 py-3 text-sm disabled:opacity-75">
      </div>
      <div class="space-y-2">
       <label class="form-label mb-0"><?= esc(lang('ModuleMng.field_site_slogan')) ?></label>
-      <input type="text" x-model="editModal.siteSlogan" :disabled="!canAction" placeholder="<?= esc(lang('ModuleMng.site_slogan_placeholder'), 'attr') ?>" class="form-control px-4 py-3 text-sm disabled:opacity-75">
+      <input type="text" x-model="editModal.siteSlogan" maxlength="255" :disabled="!canAction" title="<?= ! $canAction ? esc(lang('ModuleMng.readonly_reason'), 'attr') : '' ?>" placeholder="<?= esc(lang('ModuleMng.site_slogan_placeholder'), 'attr') ?>" class="form-control px-4 py-3 text-sm disabled:opacity-75">
      </div>
     </div>
    </div>
@@ -199,13 +207,13 @@ $canViewDetails = ! isset($canViewDetails) || ! empty($canViewDetails);
     ['path' => '/preview-page/maintenance?theme=',     'label' => lang('ModuleMng.preview_maint'),    'cls' => 'px-2 py-1 rounded-md text-xs font-mono bg-lightsecondary dark:bg-darksecondary hover:opacity-90 text-secondary border border-secondary/30 transition'],
    ];
    $addTabCards = [
-    ['feature' => 'landing',   'capKey' => 'hasLanding',      'activeKey' => 'landingActive',   'titlesKey' => '',                   'firstKey' => '',                  'icon' => 'pi pi-desktop',   'iconBoxCls' => 'bg-lightsuccess dark:bg-darksuccess text-successemphasis dark:text-success border-success/30', 'title' => lang('ModuleMng.col_landing'),       'desc' => lang('ModuleMng.ui_landing_desc'),   'targetLabel' => '',                                 'baseHref' => '',           'tabHrefPfx' => '',                'goLabel' => ''],
-    ['feature' => 'dashboard', 'capKey' => 'hasDashboardTab', 'activeKey' => 'dashboardActive', 'titlesKey' => 'dashboardTabTitles', 'firstKey' => 'dashboardTabFirst', 'icon' => 'pi pi-th-large',  'iconBoxCls' => 'bg-lightprimary text-primary border-primary/20',                                               'title' => lang('ModuleMng.col_dashboard_tab'), 'desc' => lang('ModuleMng.ui_dashboard_desc'), 'targetLabel' => lang('ModuleMng.target_dashboard'), 'baseHref' => '/dashboard', 'tabHrefPfx' => '/dashboard?tab=', 'goLabel' => lang('ModuleMng.go_to_dashboard')],
-    ['feature' => 'profile',   'capKey' => 'hasProfileTab',   'activeKey' => 'profileActive',   'titlesKey' => 'profileTabTitles',   'firstKey' => 'profileTabFirst',   'icon' => 'pi pi-id-card',   'iconBoxCls' => 'bg-lightsecondary text-secondary border-secondary/30',                                         'title' => lang('ModuleMng.col_profile_tab'),   'desc' => lang('ModuleMng.ui_profile_desc'),   'targetLabel' => lang('ModuleMng.target_profile'),   'baseHref' => '/profile',   'tabHrefPfx' => '/profile?tab=',   'goLabel' => lang('ModuleMng.go_to_profile')],
-    ['feature' => 'usermng',   'capKey' => 'hasUsermngTab',   'activeKey' => 'usermngActive',   'titlesKey' => 'usermngTabTitles',   'firstKey' => 'usermngTabFirst',   'icon' => 'pi pi-user-edit', 'iconBoxCls' => 'bg-lightinfo dark:bg-darkinfo text-info border-info/30',                                       'title' => lang('ModuleMng.col_usermng_tab'),   'desc' => lang('ModuleMng.ui_usermng_desc'),   'targetLabel' => lang('ModuleMng.target_usermng'),   'baseHref' => '/usermng',   'tabHrefPfx' => '/usermng/edit/1?tab=', 'goLabel' => lang('ModuleMng.go_to_usermng')],
-    ['feature' => 'usermenu',  'capKey' => 'hasUsermenuTab',  'activeKey' => 'usermenuActive',  'titlesKey' => 'usermenuTabTitles',  'firstKey' => '',                  'icon' => 'pi pi-bell',      'iconBoxCls' => 'bg-lighterror dark:bg-darkerror text-erroremphasis dark:text-error border-error/30',           'title' => lang('ModuleMng.col_usermenu_tab'),  'desc' => lang('ModuleMng.ui_usermenu_desc'),  'targetLabel' => lang('ModuleMng.target_usermenu'),  'baseHref' => '',           'tabHrefPfx' => '',                'goLabel' => ''],
-    ['feature' => 'settings',  'capKey' => 'hasSettingsTab',  'activeKey' => 'settingsActive',  'titlesKey' => 'settingsTabTitles',  'firstKey' => 'settingsTabFirst',  'icon' => 'pi pi-cog',       'iconBoxCls' => 'bg-lightwarning dark:bg-darkwarning text-warningemphasis dark:text-warning border-warning/30', 'title' => lang('ModuleMng.col_settings_tab'),  'desc' => lang('ModuleMng.ui_settings_desc'),  'targetLabel' => lang('ModuleMng.target_modulemng'), 'baseHref' => '@settings',  'tabHrefPfx' => '',                'goLabel' => lang('ModuleMng.open_settings_tab_btn')],
-    ['feature' => 'menu',      'capKey' => 'hasMenu',         'activeKey' => 'menuActive',      'titlesKey' => '',                   'firstKey' => '',                  'icon' => 'pi pi-bars',      'iconBoxCls' => 'bg-lightsecondary text-secondary border-secondary/30',                                         'title' => lang('ModuleMng.col_sidebar_menu'), 'desc' => lang('ModuleMng.ui_menu_desc'),      'targetLabel' => '',                                 'baseHref' => '/menumng',   'tabHrefPfx' => '',                'goLabel' => lang('ModuleMng.go_to_menumng')],
+    ['feature' => 'landing',   'capKey' => 'hasLanding',      'activeKey' => 'landingActive',   'titlesKey' => '',                   'firstKey' => '',                  'icon' => 'pi pi-desktop',   'iconBoxCls' => 'bg-lightsuccess dark:bg-darksuccess text-successemphasis dark:text-success border-success/30', 'title' => lang('ModuleMng.col_landing'),       'desc' => lang('ModuleMng.ui_landing_desc'),   'targetLabel' => '',                                 'baseHref' => '',                     'tabHrefPfx' => '',                                 'canGo' => true,               'goLabel' => ''],
+    ['feature' => 'dashboard', 'capKey' => 'hasDashboardTab', 'activeKey' => 'dashboardActive', 'titlesKey' => 'dashboardTabTitles', 'firstKey' => 'dashboardTabFirst', 'icon' => 'pi pi-th-large',  'iconBoxCls' => 'bg-lightprimary text-primary border-primary/20',                                               'title' => lang('ModuleMng.col_dashboard_tab'), 'desc' => lang('ModuleMng.ui_dashboard_desc'), 'targetLabel' => lang('ModuleMng.target_dashboard'), 'baseHref' => site_url('/dashboard'), 'tabHrefPfx' => site_url('/dashboard') . '?tab=', 'canGo' => true,               'goLabel' => lang('ModuleMng.go_to_dashboard')],
+    ['feature' => 'profile',   'capKey' => 'hasProfileTab',   'activeKey' => 'profileActive',   'titlesKey' => 'profileTabTitles',   'firstKey' => 'profileTabFirst',   'icon' => 'pi pi-id-card',   'iconBoxCls' => 'bg-lightsecondary text-secondary border-secondary/30',                                         'title' => lang('ModuleMng.col_profile_tab'),   'desc' => lang('ModuleMng.ui_profile_desc'),   'targetLabel' => lang('ModuleMng.target_profile'),   'baseHref' => site_url('/profile'),   'tabHrefPfx' => site_url('/profile') . '?tab=',   'canGo' => true,               'goLabel' => lang('ModuleMng.go_to_profile')],
+    ['feature' => 'usermng',   'capKey' => 'hasUsermngTab',   'activeKey' => 'usermngActive',   'titlesKey' => 'usermngTabTitles',   'firstKey' => 'usermngTabFirst',   'icon' => 'pi pi-user-edit', 'iconBoxCls' => 'bg-lightinfo dark:bg-darkinfo text-info border-info/30',                                       'title' => lang('ModuleMng.col_usermng_tab'),   'desc' => lang('ModuleMng.ui_usermng_desc'),   'targetLabel' => lang('ModuleMng.target_usermng'),   'baseHref' => site_url('/usermng'),   'tabHrefPfx' => '',                                 'canGo' => $canAccessUserMng,  'goLabel' => lang('ModuleMng.go_to_usermng')],
+    ['feature' => 'usermenu',  'capKey' => 'hasUsermenuTab',  'activeKey' => 'usermenuActive',  'titlesKey' => 'usermenuTabTitles',  'firstKey' => '',                  'icon' => 'pi pi-bell',      'iconBoxCls' => 'bg-lighterror dark:bg-darkerror text-erroremphasis dark:text-error border-error/30',           'title' => lang('ModuleMng.col_usermenu_tab'),  'desc' => lang('ModuleMng.ui_usermenu_desc'),  'targetLabel' => lang('ModuleMng.target_usermenu'),  'baseHref' => '',                     'tabHrefPfx' => '',                                 'canGo' => true,               'goLabel' => ''],
+    ['feature' => 'settings',  'capKey' => 'hasSettingsTab',  'activeKey' => 'settingsActive',  'titlesKey' => 'settingsTabTitles',  'firstKey' => 'settingsTabFirst',  'icon' => 'pi pi-cog',       'iconBoxCls' => 'bg-lightwarning dark:bg-darkwarning text-warningemphasis dark:text-warning border-warning/30', 'title' => lang('ModuleMng.col_settings_tab'),  'desc' => lang('ModuleMng.ui_settings_desc'),  'targetLabel' => lang('ModuleMng.target_modulemng'), 'baseHref' => '@settings',            'tabHrefPfx' => '',                                 'canGo' => true,               'goLabel' => lang('ModuleMng.open_settings_tab_btn')],
+    ['feature' => 'menu',      'capKey' => 'hasMenu',         'activeKey' => 'menuActive',      'titlesKey' => '',                   'firstKey' => '',                  'icon' => 'pi pi-bars',      'iconBoxCls' => 'bg-lightsecondary text-secondary border-secondary/30',                                         'title' => lang('ModuleMng.col_sidebar_menu'), 'desc' => lang('ModuleMng.ui_menu_desc'),      'targetLabel' => '',                                 'baseHref' => site_url('/menumng'),   'tabHrefPfx' => '',                                 'canGo' => $canAccessMenuMng,  'goLabel' => lang('ModuleMng.go_to_menumng')],
    ];
    foreach ($addTabCards as $tCard): ?>
     <div class="card card-body p-5 flex flex-col justify-between gap-4">
@@ -238,7 +246,7 @@ $canViewDetails = ! isset($canViewDetails) || ! empty($canViewDetails);
         <div class="text-xs font-bold uppercase tracking-wider text-muted"><?= esc(lang('ModuleMng.preview_header')) ?> <?= esc(lang('ModuleMng.new_tab_suffix')) ?></div>
         <div class="flex flex-wrap gap-1.5">
          <?php foreach ($previewLinks as $pLink): ?>
-          <a :href="'<?= esc($pLink['path'], 'js') ?>' + encodeURIComponent(editModal.capabilities.landingKey || editModal.key)" target="_blank" rel="noopener noreferrer" class="<?= esc($pLink['cls'], 'attr') ?>"><?= esc($pLink['label']) ?></a>
+          <a :href="modulemngPathUrl('<?= esc($pLink['path'], 'js') ?>' + encodeURIComponent(editModal.capabilities.landingKey || editModal.key))" target="_blank" rel="noopener noreferrer" class="<?= esc($pLink['cls'], 'attr') ?>"><?= esc($pLink['label']) ?></a>
          <?php endforeach; ?>
         </div>
        </div>
@@ -254,9 +262,9 @@ $canViewDetails = ! isset($canViewDetails) || ! empty($canViewDetails);
         <template x-if="editModal.capabilities && editModal.capabilities.settingsTabFirst">
          <button type="button" @click="setActiveTab(editModal.capabilities.settingsTabFirst)" class="font-semibold text-primary hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"><span><?= esc($tCard['goLabel']) ?></span><i class="pi pi-arrow-right text-xs"></i></button>
         </template>
-       <?php elseif ($tCard['firstKey'] !== ''): ?>
+       <?php elseif (! empty($tCard['canGo']) && $tCard['firstKey'] !== '' && $tCard['tabHrefPfx'] !== ''): ?>
         <a :href="editModal.capabilities && editModal.capabilities.<?= esc($tCard['firstKey'], 'js') ?> ? ('<?= esc($tCard['tabHrefPfx'], 'js') ?>' + encodeURIComponent(editModal.capabilities.<?= esc($tCard['firstKey'], 'js') ?>)) : '<?= esc($tCard['baseHref'], 'js') ?>'" class="font-semibold text-primary hover:underline inline-flex items-center gap-1 shrink-0"><span><?= esc($tCard['goLabel']) ?></span><i class="pi pi-arrow-right text-xs"></i></a>
-       <?php elseif ($tCard['baseHref'] !== ''): ?>
+       <?php elseif (! empty($tCard['canGo']) && $tCard['baseHref'] !== ''): ?>
         <a href="<?= esc($tCard['baseHref'], 'attr') ?>" class="font-semibold text-primary hover:underline inline-flex items-center gap-1 shrink-0"><span><?= esc($tCard['goLabel']) ?></span><i class="pi pi-arrow-right text-xs"></i></a>
        <?php endif; ?>
       </div>
@@ -279,7 +287,7 @@ $canViewDetails = ! isset($canViewDetails) || ! empty($canViewDetails);
    <template x-if="editModal.capabilities && editModal.capabilities.userPages && editModal.capabilities.userPages.length > 0">
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
      <template x-for="(pg, pIdx) in editModal.capabilities.userPages" :key="pIdx">
-      <a :href="pg.path" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between gap-3 p-3.5 rounded-md border border-ld bg-lightgray/60 hover:bg-lightprimary dark:bg-darkgray/40 hover:border-primary/40 transition group">
+      <a :href="modulemngPathUrl(pg.path)" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between gap-3 p-3.5 rounded-md border border-ld bg-lightgray/60 hover:bg-lightprimary dark:bg-darkgray/40 hover:border-primary/40 transition group">
        <div class="flex items-center gap-3 min-w-0">
         <span class="w-8 h-8 rounded-md bg-white dark:bg-dark border border-ld flex items-center justify-center text-muted group-hover:text-primary shrink-0"><i :class="pg.type === 'add' ? 'pi pi-plus-circle text-success' : 'pi pi-compass text-primary'" class="text-xs"></i></span>
         <div class="min-w-0">

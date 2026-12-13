@@ -80,7 +80,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                 <i class="pi pi-exclamation-triangle text-error"></i>
                 <span class="text-xs font-semibold" x-text="ajaxError"></span>
             </div>
-            <button type="button" @click="ajaxError = ''" class="text-muted hover:text-ld cursor-pointer"><i class="pi pi-times text-xs"></i></button>
+            <button type="button" @click="ajaxError = ''" class="text-muted hover:text-ld cursor-pointer" aria-label="<?= esc(lang('UserMng.camera.close'), 'attr') ?>"><i class="pi pi-times text-xs"></i></button>
         </div>
 
         <!-- Page Header & Action Bar -->
@@ -101,10 +101,12 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                 </nav>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                <a href="<?= esc(site_url('/usermng/export'), 'attr') ?>" class="btn-outline" title="<?= esc(lang('UserMng.export_csv_excel'), 'attr') ?>">
-                    <i class="pi pi-download text-xs"></i>
-                    <span><?= esc(lang('UserMng.csv_excel')) ?></span>
-                </a>
+                <?php if ($allowView || $allowAction): ?>
+                    <a href="<?= esc(site_url('/usermng/export'), 'attr') ?>" class="btn-outline" title="<?= esc(lang('UserMng.export_csv_excel'), 'attr') ?>">
+                        <i class="pi pi-download text-xs"></i>
+                        <span><?= esc(lang('UserMng.csv_excel')) ?></span>
+                    </a>
+                <?php endif; ?>
                 <?php if ($allowRoles): ?>
                     <a href="<?= esc(site_url('/rolemng'), 'attr') ?>" class="btn-outline">
                         <i class="pi pi-shield text-xs"></i>
@@ -120,7 +122,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
             </div>
         </div>
 
-        <!-- KPI Summary Strip -->
+        <!-- KPI Summary Strip & Search Filters -->
         <?php
         $sumTotal               = (int) ($summary['total'] ?? $total ?? count($users ?? []));
         $sumActive              = (int) ($summary['active'] ?? 0);
@@ -134,113 +136,17 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
         $currentSortCol         = strtolower((string) ($orderParts[0] ?? 'id'));
         $currentSortDir         = strtoupper((string) ($orderParts[1] ?? 'ASC')) === 'DESC' ? 'DESC' : 'ASC';
         ?>
-        <form x-ref="kpiFilterForm" action="<?= esc(site_url('/usermng'), 'attr') ?>" method="post" class="hidden">
-            <?= csrf_field() ?>
-            <input type="hidden" name="active" x-ref="kpiActiveInput" value="">
-            <input type="hidden" name="has_direct_perms" x-ref="kpiDirectInput" value="">
-        </form>
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <button type="button" @click="applyKpiFilter('all')" class="card p-4 flex items-center justify-between gap-3 text-left cursor-pointer hover:border-primary/40 transition-colors <?= $isAllKpiActive ? 'border-primary/60' : '' ?>">
-                <div>
-                    <p class="text-xs text-muted font-medium"><?= esc(lang('UserMng.kpi_total_users')) ?></p>
-                    <p class="text-xl font-bold text-ld mt-0.5 font-mono"><?= esc((string) $sumTotal) ?></p>
-                </div>
-                <div class="section-icon-box"><i class="pi pi-users text-base"></i></div>
-            </button>
-            <button type="button" @click="applyKpiFilter('active')" class="card p-4 flex items-center justify-between gap-3 text-left cursor-pointer hover:border-success/40 transition-colors <?= $selectedStatusFilter === '1' ? 'border-success/60' : '' ?>">
-                <div>
-                    <p class="text-xs text-muted font-medium"><?= esc(lang('UserMng.kpi_active_users')) ?></p>
-                    <p class="text-xl font-bold text-ld mt-0.5 font-mono" x-text="kpiActive"><?= esc((string) $sumActive) ?></p>
-                </div>
-                <div class="section-icon-box-success"><i class="pi pi-check-circle text-base"></i></div>
-            </button>
-            <button type="button" @click="applyKpiFilter('inactive')" class="card p-4 flex items-center justify-between gap-3 text-left cursor-pointer hover:border-secondary/40 transition-colors <?= $selectedStatusFilter === '0' ? 'border-secondary/60' : '' ?>">
-                <div>
-                    <p class="text-xs text-muted font-medium"><?= esc(lang('UserMng.kpi_inactive_users')) ?></p>
-                    <p class="text-xl font-bold text-ld mt-0.5 font-mono" x-text="kpiInactive"><?= esc((string) $sumInactive) ?></p>
-                </div>
-                <div class="section-icon-box-secondary"><i class="pi pi-ban text-base"></i></div>
-            </button>
-            <button type="button" @click="applyKpiFilter('direct')" class="card p-4 flex items-center justify-between gap-3 text-left cursor-pointer hover:border-warning/40 transition-colors <?= $onlyDirectPermsChecked ? 'border-warning/60' : '' ?>">
-                <div>
-                    <p class="text-xs text-muted font-medium"><?= esc(lang('UserMng.kpi_direct_perm_users')) ?></p>
-                    <p class="text-xl font-bold text-ld mt-0.5 font-mono"><?= esc((string) $sumDirectPerms) ?></p>
-                </div>
-                <div class="section-icon-box-warning"><i class="pi pi-key text-base"></i></div>
-            </button>
-        </div>
-
-        <!-- Search Input Card -->
-        <form x-ref="sortForm" action="<?= esc(site_url('/usermng'), 'attr') ?>" method="post" class="hidden">
-            <?= csrf_field() ?>
-            <input type="hidden" name="orderBy" x-ref="sortOrderInput" value="">
-        </form>
-        <form action="<?= esc(site_url('/usermng'), 'attr') ?>" method="post" class="card p-4 flex flex-col xl:flex-row xl:items-end justify-between gap-4">
-            <?= csrf_field() ?>
-            <div class="flex flex-col sm:flex-row sm:items-end flex-wrap gap-3 flex-1">
-                <div class="flex flex-col flex-1 w-full min-w-44 max-w-xs">
-                    <label class="form-label text-xs"><?= esc(lang('UserMng.search')) ?></label>
-                    <div class="relative">
-                        <i class="pi pi-search input-icon-left z-10"></i>
-                        <input
-                            type="text"
-                            name="q"
-                            value="<?= esc($search ?? ($dataLike['q'] ?? ''), 'attr') ?>"
-                            x-model="search"
-                            placeholder="<?= esc(lang('UserMng.search_placeholder'), 'attr') ?>"
-                            class="form-control pl-9"
-                        >
-                    </div>
-                </div>
-                <div class="flex flex-col w-full sm:w-44">
-                    <label class="form-label text-xs"><?= esc(lang('UserMng.email')) ?></label>
-                    <input
-                        type="text"
-                        name="email"
-                        value="<?= esc($emailFilter, 'attr') ?>"
-                        placeholder="<?= esc(lang('UserMng.email_filter_placeholder'), 'attr') ?>"
-                        class="form-control"
-                    >
-                </div>
-                <div class="flex flex-col w-full sm:w-44">
-                    <label class="form-label text-xs"><?= esc(lang('UserMng.groups_section')) ?></label>
-                    <select name="group" class="form-select w-full">
-                        <option value=""><?= esc(lang('UserMng.all')) ?></option>
-                        <?php foreach (($groups ?? []) as $grp): ?>
-                            <?php
-                            $grpKey   = (string) ($grp['name'] ?? ($grp['key'] ?? ''));
-                            $grpTitle = (string) ($grp['title'] ?? $grpKey);
-                            ?>
-                            <option value="<?= esc($grpKey, 'attr') ?>" <?= $selectedGroupFilter === $grpKey ? 'selected' : '' ?>>
-                                <?= esc($grpTitle) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="flex flex-col w-full sm:w-36">
-                    <label class="form-label text-xs"><?= esc(lang('UserMng.status')) ?></label>
-                    <select name="active" class="form-select w-full">
-                        <option value=""><?= esc(lang('UserMng.all')) ?></option>
-                        <option value="1" <?= $selectedStatusFilter === '1' ? 'selected' : '' ?>><?= esc(lang('UserMng.active')) ?></option>
-                        <option value="0" <?= $selectedStatusFilter === '0' ? 'selected' : '' ?>><?= esc(lang('UserMng.inactive')) ?></option>
-                    </select>
-                </div>
-                <label class="inline-flex items-center gap-2 text-xs font-semibold text-ld cursor-pointer whitespace-nowrap pb-2">
-                    <input
-                        type="checkbox"
-                        name="has_direct_perms"
-                        value="1"
-                        <?= $onlyDirectPermsChecked ? 'checked' : '' ?>
-                        class="form-check-input"
-                    >
-                    <span><?= esc(lang('UserMng.filter_direct_perms_only')) ?></span>
-                </label>
-            </div>
-            <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
-                <a href="<?= esc(site_url('/usermng/reset'), 'attr') ?>" class="btn-outline"><?= esc(lang('App.action.reset')) ?></a>
-                <button type="submit" class="btn"><?= esc(lang('UserMng.search')) ?></button>
-            </div>
-        </form>
+        <?= $this->setData([
+            'sumTotal'               => $sumTotal,
+            'sumActive'              => $sumActive,
+            'sumInactive'            => $sumInactive,
+            'sumDirectPerms'         => $sumDirectPerms,
+            'selectedGroupFilter'    => $selectedGroupFilter,
+            'selectedStatusFilter'   => $selectedStatusFilter,
+            'onlyDirectPermsChecked' => $onlyDirectPermsChecked,
+            'isAllKpiActive'         => $isAllKpiActive,
+            'emailFilter'            => $emailFilter,
+        ])->include('Modules\UserMng\Views\usermng\list\filters_strip') ?>
 
         <!-- Top Pagination Bar -->
         <div class="card px-5 py-3 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted">
@@ -290,7 +196,13 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                                         $sortIcon = $currentSortDir === 'ASC' ? 'pi-sort-amount-up text-primary' : 'pi-sort-amount-down text-primary';
                                     }
                                 ?>
-                                    <th @click="submitSort('<?= esc($colKey, 'js') ?>', '<?= esc($currentSortCol, 'js') ?>', '<?= esc($currentSortDir, 'js') ?>')" class="<?= esc($colMeta['cls'], 'attr') ?> cursor-pointer hover:text-ld transition-colors">
+                                    <th
+                                        tabindex="0"
+                                        @click="submitSort('<?= esc($colKey, 'js') ?>', '<?= esc($currentSortCol, 'js') ?>', '<?= esc($currentSortDir, 'js') ?>')"
+                                        @keydown.enter.prevent="submitSort('<?= esc($colKey, 'js') ?>', '<?= esc($currentSortCol, 'js') ?>', '<?= esc($currentSortDir, 'js') ?>')"
+                                        @keydown.space.prevent="submitSort('<?= esc($colKey, 'js') ?>', '<?= esc($currentSortCol, 'js') ?>', '<?= esc($currentSortDir, 'js') ?>')"
+                                        class="<?= esc($colMeta['cls'], 'attr') ?> cursor-pointer hover:text-ld transition-colors"
+                                    >
                                         <div class="flex items-center <?= $colMeta['center'] ? 'justify-center ' : '' ?>gap-1">
                                             <span><?= esc($colMeta['label']) ?></span>
                                             <i class="pi text-xs <?= esc($sortIcon, 'attr') ?>"></i>
@@ -305,23 +217,25 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                         <?php if (isset($users) && count($users) > 0) : ?>
                             <?php foreach ($users as $user) : ?>
                                 <?php
-                                    $uId        = is_object($user) ? ($user->id ?? '') : ($user['id'] ?? '');
-                                    $uName      = is_object($user) ? ($user->username ?? '') : ($user['username'] ?? '');
-                                    $uEmail     = is_object($user) ? ($user->email ?? '') : ($user['email'] ?? '');
-                                    $uFirstName = is_object($user) ? ($user->first_name ?? '') : ($user['first_name'] ?? '');
-                                    $uLastName  = is_object($user) ? ($user->last_name ?? '') : ($user['last_name'] ?? '');
-                                    $uFullName  = trim("{$uFirstName} {$uLastName}") ?: '-';
-                                    $uActive     = is_object($user) ? ($user->active ?? 1) : ($user['active'] ?? 1);
-                                    $uThumb      = is_object($user) ? ($user->profileThumbUrl ?? $user->profileImageUrl ?? null) : ($user['profileThumbUrl'] ?? $user['profileImageUrl'] ?? null);
-                                    $uIsSelf      = (bool) (is_object($user) ? ($user->is_self ?? false) : ($user['is_self'] ?? false));
-                                    $uCanManage   = (bool) (is_object($user) ? ($user->can_manage ?? true) : ($user['can_manage'] ?? true));
+                                    $uArr         = is_object($user) ? (array) $user : (is_array($user) ? $user : []);
+                                    $uId          = $uArr['id'] ?? '';
+                                    $uName        = (string) ($uArr['username'] ?? '');
+                                    $uEmail       = (string) ($uArr['email'] ?? '');
+                                    $uFirstName   = (string) ($uArr['first_name'] ?? '');
+                                    $uLastName    = (string) ($uArr['last_name'] ?? '');
+                                    $uRawFull     = (string) ($uArr['full_name'] ?? '');
+                                    $uFullName    = trim("{$uFirstName} {$uLastName}") ?: (trim($uRawFull) ?: '-');
+                                    $uActive      = $uArr['active'] ?? 1;
+                                    $uThumb       = $uArr['profileThumbUrl'] ?? ($uArr['profileImageUrl'] ?? null);
+                                    $uIsSelf      = (bool) ($uArr['is_self'] ?? false);
+                                    $uCanManage   = (bool) ($uArr['can_manage'] ?? true);
                                     $rowCanManage = $allowAction && $uCanManage;
-                                    $uLastActive  = is_object($user) ? ($user->last_active_display ?? null) : ($user['last_active_display'] ?? null);
+                                    $uLastActive  = $uArr['last_active_display'] ?? null;
 
-                                    $uGroups = is_object($user) ? ($user->groups ?? []) : ($user['groups'] ?? []);
+                                    $uGroups = $uArr['groups'] ?? [];
                                     if (empty($uGroups)) {
-                                        $uGroupVal = is_object($user) ? ($user->group ?? 'User') : ($user['group'] ?? 'User');
-                                        $uGroups   = [['key' => 'user', 'title' => ucfirst((string) $uGroupVal)]];
+                                        $uGroupVal = (string) ($uArr['group'] ?? 'User');
+                                        $uGroups   = [['key' => 'user', 'title' => ucfirst($uGroupVal)]];
                                     }
                                     $uInitial = mb_strtoupper(mb_substr($uName ?: 'U', 0, 1, 'UTF-8'), 'UTF-8');
                                 ?>
@@ -363,9 +277,9 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                                     </td>
                                     <td class="p-3.5">
                                         <?php
-                                        $rawDirectPerms  = is_object($user) ? ($user->direct_permissions ?? []) : ($user['direct_permissions'] ?? []);
+                                        $rawDirectPerms  = $uArr['direct_permissions'] ?? [];
                                         $directPerms     = is_array($rawDirectPerms) ? $rawDirectPerms : [];
-                                        $directPermCount = (int) (is_object($user) ? ($user->direct_permission_count ?? count($directPerms)) : ($user['direct_permission_count'] ?? count($directPerms)));
+                                        $directPermCount = (int) ($uArr['direct_permission_count'] ?? count($directPerms));
                                         $canClickPerms   = $rowCanManage && $allowManageRoles;
                                         $directPermTitle = ($canClickPerms ? lang('UserMng.direct_perms_tooltip') : lang('UserMng.direct_perms_readonly_tooltip')) . ' ' . implode(', ', $directPerms);
                                         ?>
@@ -537,34 +451,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
         </div>
 
         <!-- Delete Confirmation Modal -->
-        <template x-teleport="body">
-            <div x-show="deleteModalOpen" @keydown.escape.window="if (!deleting) { deleteModalOpen = false }" @click.self="if (!deleting) { deleteModalOpen = false }" x-transition.opacity class="modal-backdrop" x-cloak>
-                <div x-show="deleteModalOpen" x-transition class="modal-card max-w-md space-y-5">
-                    <div class="flex items-start gap-4">
-                        <div class="section-icon-box-error w-12 h-12 text-xl">
-                            <i class="pi pi-exclamation-triangle"></i>
-                        </div>
-                        <div>
-                            <h3 class="text-sm font-bold text-ld"><?= esc(lang('UserMng.delete_user')) ?></h3>
-                            <p class="text-xs text-muted mt-1"><?= esc(lang('UserMng.delete_confirm')) ?></p>
-                        </div>
-                    </div>
-
-                    <div class="p-3 rounded-xl bg-lightgray/70 dark:bg-darkgray/50 border border-ld font-mono text-xs font-semibold text-ld truncate">
-                        "<span x-text="deleteTitle"></span>"
-                    </div>
-
-                    <form method="post" :action="deleteUrl" @submit="if (deleting) { $event.preventDefault(); return; } deleting = true" class="form-actions">
-                        <?= csrf_field() ?>
-                        <button type="button" :disabled="deleting" @click="deleteModalOpen = false" class="btn-outline w-full sm:w-auto"><?= esc(lang('App.action.cancel')) ?></button>
-                        <button type="submit" :disabled="!deleteUrl || deleting" class="btn-error w-full sm:w-auto">
-                            <i :class="deleting ? 'pi pi-spin pi-spinner' : 'pi pi-trash'" class="text-xs"></i>
-                            <span><?= esc(lang('UserMng.delete')) ?></span>
-                        </button>
-                    </form>
-                </div>
-            </div>
-        </template>
+        <?= $this->include('Modules\UserMng\Views\usermng\list\delete_modal') ?>
     </div>
     <?= $this->include('Modules\UserMng\Views\usermng\list\script') ?>
 <?php endif; ?>

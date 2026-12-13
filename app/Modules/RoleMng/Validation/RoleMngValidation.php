@@ -13,6 +13,30 @@ namespace Modules\RoleMng\Validation;
 final class RoleMngValidation
 {
     /**
+     * Maximum number of array items permitted per bulk permission or group request (`SEC-08`).
+     *
+     * @var int
+     */
+    public const MAX_BULK_ITEMS = 500;
+
+    /**
+     * Verifies that a submitted array parameter does not exceed the bulk item safety cap.
+     *
+     * @param mixed $items Raw POST value (`groups` or `permissions`)
+     * @param int   $max   Maximum allowed element count
+     *
+     * @return bool
+     */
+    public static function isWithinBulkLimit(mixed $items, int $max = self::MAX_BULK_ITEMS): bool
+    {
+        if ($items === null || is_scalar($items)) {
+            return true;
+        }
+
+        return is_array($items) && count($items) <= $max;
+    }
+
+    /**
      * Safely sanitizes an array of permission or group keys (`string[]`),
      * removing empty values and duplicates.
      *
@@ -29,6 +53,7 @@ final class RoleMngValidation
         if (! is_array($items)) {
             return [];
         }
+        $items = array_slice($items, 0, self::MAX_BULK_ITEMS);
 
         $clean = [];
         foreach ($items as $item) {

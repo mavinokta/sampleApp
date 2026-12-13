@@ -11,7 +11,12 @@ import { toSafeHref } from '@/utils/formatters'
 import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
 import LegalMngModals from './LegalMngModals.vue'
 import { legalmngFetchJson, isLegalMngCancel } from '../utils/legalmngHttp'
-import LEGALMNG_API, { legalmngStateCache } from '../utils/legalmngApi'
+import LEGALMNG_API, {
+  legalmngStateCache,
+  syncLegalmngCache,
+  createEmptyImprint,
+  createPageForm
+} from '../utils/legalmngApi'
 
 const { t } = useI18n()
 const { showToast } = useToast()
@@ -27,7 +32,8 @@ if (initState) {
 
 const legalPages = ref(Array.isArray(seed.legalPages) ? seed.legalPages : [])
 const policySettings = ref(seed.policySettings || { requireRegisterConsent: true, showCookieBanner: true, showPanelFooter: true, showMarketingConsent: true })
-const companyImprint = ref(seed.companyImprint || { companyName: '', companyAddress: '', companyEmail: '', companyPhone: '', companyTaxNo: '', companyKep: '' })
+const companyImprint = ref(seed.companyImprint || createEmptyImprint())
+const imprintForm = ref({ ...companyImprint.value })
 const canAction = ref(Boolean(seed.canAction ?? false))
 const canView = ref(Boolean(seed.canView ?? canAction.value))
 const canHostPreview = ref(Boolean(seed.canHostPreview ?? true))
@@ -37,28 +43,17 @@ const showModal = ref(false)
 const showImprintModal = ref(false)
 const sudoModalOpen = ref(false)
 const sudoPassword = ref('')
+const sudoError = ref('')
 const sudoSubmitting = ref(false)
 const deleteModalOpen = ref(false)
 const itemToDelete = ref(null)
 const saving = ref(false)
+const busyAction = ref(false)
 
 let pendingSudoRetry = null
 let fetchController = null
 
-const form = ref({
-  id: 0,
-  module_key: 'global',
-  slug: 'about',
-  title_tr: '',
-  content_tr: '',
-  title_en: '',
-  content_en: '',
-  show_in_footer: 1,
-  show_in_register: 0,
-  sort_order: 1,
-  is_active: 1,
-  updated_at: ''
-})
+const form = ref(createPageForm(null, 1))
 
 /**
  * Filter legal pages by the search keyword across slug and bilingual titles/content.
@@ -147,38 +142,21 @@ const openModal = (row = null) => {
   if (!canAction.value || (row && !canView.value)) {
     return
   }
-  if (row) {
-    form.value = {
-      id: Number(row.id),
-      module_key: 'global',
-      slug: row.slug || 'about',
-      title_tr: row.title_tr || '',
-      content_tr: row.content_tr || '',
-      title_en: row.title_en || '',
-      content_en: row.content_en || '',
-      show_in_footer: Number(row.show_in_footer ?? 1),
-      show_in_register: Number(row.show_in_register ?? 0),
-      sort_order: Number(row.sort_order || 1),
-      is_active: Number(row.is_active ?? 1),
-      updated_at: row.updated_at || ''
-    }
-  } else {
-    form.value = {
-      id: 0,
-      module_key: 'global',
-      slug: 'custom-page',
-      title_tr: '',
-      content_tr: '',
-      title_en: '',
-      content_en: '',
-      show_in_footer: 1,
-      show_in_register: 0,
-      sort_order: legalPages.value.length + 1,
-      is_active: 1,
-      updated_at: ''
-    }
-  }
+  form.value = createPageForm(row, legalPages.value.length + 1)
   showModal.value = true
+}
+
+/**
+ * Open the corporate imprint modal with an isolated editable draft copy.
+ *
+ * @returns {void}
+ */
+const openImprintModal = () => {
+  if (!canAction.value || !canView.value) {
+    return
+  }
+  imprintForm.value = { ...createEmptyImprint(), ...companyImprint.value }
+  showImprintModal.value = true
 }
 
 /**
@@ -202,13 +180,14 @@ const handleSave = async () => {
     const { ok, status, data } = await legalmngFetchJson(url, { method: 'POST', body })
     if (ok && data?.success) {
       legalPages.value = Array.isArray(data.legalPages) ? data.legalPages : []
-      legalmngStateCache.data = { ...(legalmngStateCache.data || {}), legalPages: legalPages.value }
+      syncLegalmngCache({ legalPages: legalPages.value })
       showToast('success', t('App.status.success'), data.message || t('LegalMng.msg_saved'))
       showModal.value = false
       return
     }
     if (status === 409 && Array.isArray(data?.legalPages)) {
       legalPages.value = data.legalPages
+      syncLegalmngCache({ legalPages: legalPages.value })
       const latest = data.legalPages.find((p) => Number(p.id) === Number(form.value.id))
       if (latest?.updated_at) {
         form.value.updated_at = latest.updated_at
@@ -229,16 +208,22 @@ const handleSave = async () => {
  * @returns {Promise<void>}
  */
 const handleToggleActive = async (row) => {
-  if (!canAction.value) {
+  if (!canAction.value || busyAction.value) {
     return
   }
-  const { ok, data } = await legalmngFetchJson(LEGALMNG_API.active(row.id), { method: 'POST' })
-  if (ok && data?.success) {
-    legalPages.value = Array.isArray(data.legalPages) ? data.legalPages : []
-    showToast('success', t('App.status.success'), data.message || t('LegalMng.msg_status_updated'))
-    return
+  busyAction.value = true
+  try {
+    const { ok, data } = await legalmngFetchJson(LEGALMNG_API.active(row.id), { method: 'POST' })
+    if (ok && data?.success) {
+      legalPages.value = Array.isArray(data.legalPages) ? data.legalPages : []
+      syncLegalmngCache({ legalPages: legalPages.value })
+      showToast('success', t('App.status.success'), data.message || t('LegalMng.msg_status_updated'))
+      return
+    }
+    showToast('error', t('App.status.error'), extractErrorMessage(data))
+  } finally {
+    busyAction.value = false
   }
-  showToast('error', t('App.status.error'), extractErrorMessage(data))
 }
 
 /**
@@ -249,18 +234,24 @@ const handleToggleActive = async (row) => {
  * @returns {Promise<void>}
  */
 const handleReorder = async (row, direction) => {
-  if (!canAction.value) {
+  if (!canAction.value || busyAction.value) {
     return
   }
-  const { ok, data } = await legalmngFetchJson(LEGALMNG_API.reorder(row.id), {
-    method: 'POST',
-    body: { direction }
-  })
-  if (ok && data?.success) {
-    legalPages.value = Array.isArray(data.legalPages) ? data.legalPages : []
-    return
+  busyAction.value = true
+  try {
+    const { ok, data } = await legalmngFetchJson(LEGALMNG_API.reorder(row.id), {
+      method: 'POST',
+      body: { direction }
+    })
+    if (ok && data?.success) {
+      legalPages.value = Array.isArray(data.legalPages) ? data.legalPages : []
+      syncLegalmngCache({ legalPages: legalPages.value })
+      return
+    }
+    showToast('error', t('App.status.error'), extractErrorMessage(data))
+  } finally {
+    busyAction.value = false
   }
-  showToast('error', t('App.status.error'), extractErrorMessage(data))
 }
 
 /**
@@ -270,7 +261,7 @@ const handleReorder = async (row, direction) => {
  * @returns {void}
  */
 const confirmDelete = (row) => {
-  if (!canAction.value) {
+  if (!canAction.value || busyAction.value) {
     return
   }
   itemToDelete.value = row
@@ -281,11 +272,13 @@ const confirmDelete = (row) => {
  * Prompt the Sudo password modal and store a retry closure on HTTP 428 responses.
  *
  * @param {(pwd: string) => Promise<void>} retryFn Retry callback accepting the sudo password
+ * @param {string} [errMsg=''] Optional feedback message from an incorrect attempt
  * @returns {void}
  */
-const openSudoPrompt = (retryFn) => {
+const openSudoPrompt = (retryFn, errMsg = '') => {
   pendingSudoRetry = retryFn
   sudoPassword.value = ''
+  sudoError.value = errMsg
   sudoModalOpen.value = true
 }
 
@@ -301,6 +294,7 @@ const confirmSudoAction = async () => {
   const pwd = sudoPassword.value
   const fn = pendingSudoRetry
   sudoSubmitting.value = true
+  sudoError.value = ''
   try {
     sudoModalOpen.value = false
     sudoPassword.value = ''
@@ -320,23 +314,33 @@ const confirmSudoAction = async () => {
  */
 const executeDelete = async (pwd = '', explicitTarget = null) => {
   const target = explicitTarget || itemToDelete.value
+  deleteModalOpen.value = false
   itemToDelete.value = null
-  if (!canAction.value || !target?.id) {
+  if (!canAction.value || busyAction.value || !target?.id) {
     return
   }
 
-  const body = pwd ? { sudoPassword: pwd } : {}
-  const { ok, status, data } = await legalmngFetchJson(LEGALMNG_API.delete(target.id), { method: 'POST', body })
-  if (ok && data?.success) {
-    legalPages.value = Array.isArray(data.legalPages) ? data.legalPages : []
-    showToast('success', t('App.status.success'), data.message || t('LegalMng.msg_deleted'))
-    return
+  busyAction.value = true
+  try {
+    const body = pwd ? { sudoPassword: pwd } : {}
+    const { ok, status, data } = await legalmngFetchJson(LEGALMNG_API.delete(target.id), { method: 'POST', body })
+    if (ok && data?.success) {
+      legalPages.value = Array.isArray(data.legalPages) ? data.legalPages : []
+      syncLegalmngCache({ legalPages: legalPages.value })
+      showToast('success', t('App.status.success'), data.message || t('LegalMng.msg_deleted'))
+      return
+    }
+    if (status === 428 || data?.sudoRequired) {
+      openSudoPrompt(
+        (confirmedPwd) => executeDelete(confirmedPwd, target),
+        pwd ? extractErrorMessage(data) : ''
+      )
+      return
+    }
+    showToast('error', t('App.status.error'), extractErrorMessage(data))
+  } finally {
+    busyAction.value = false
   }
-  if (status === 428 || data?.sudoRequired) {
-    openSudoPrompt((confirmedPwd) => executeDelete(confirmedPwd, target))
-    return
-  }
-  showToast('error', t('App.status.error'), extractErrorMessage(data))
 }
 
 /**
@@ -347,27 +351,36 @@ const executeDelete = async (pwd = '', explicitTarget = null) => {
  * @returns {Promise<void>}
  */
 const handleTogglePolicy = async (settingKey, pwd = '') => {
-  if (!canAction.value) {
+  if (!canAction.value || busyAction.value) {
     return
   }
-  const body = pwd ? { settingKey, sudoPassword: pwd } : { settingKey }
-  const { ok, status, data } = await legalmngFetchJson(LEGALMNG_API.toggleSetting, { method: 'POST', body })
-  if (ok && data?.success) {
-    if (data.policySettings) {
-      policySettings.value = data.policySettings
+  busyAction.value = true
+  try {
+    const body = pwd ? { settingKey, sudoPassword: pwd } : { settingKey }
+    const { ok, status, data } = await legalmngFetchJson(LEGALMNG_API.toggleSetting, { method: 'POST', body })
+    if (ok && data?.success) {
+      if (data.policySettings) {
+        policySettings.value = data.policySettings
+        syncLegalmngCache({ policySettings: data.policySettings })
+      }
+      showToast('success', t('App.status.success'), data.message || t('LegalMng.msg_policy_updated'))
+      return
     }
-    showToast('success', t('App.status.success'), data.message || t('LegalMng.msg_policy_updated'))
-    return
+    if (status === 428 || data?.sudoRequired) {
+      openSudoPrompt(
+        (confirmedPwd) => handleTogglePolicy(settingKey, confirmedPwd),
+        pwd ? extractErrorMessage(data) : ''
+      )
+      return
+    }
+    showToast('error', t('App.status.error'), extractErrorMessage(data))
+  } finally {
+    busyAction.value = false
   }
-  if (status === 428 || data?.sudoRequired) {
-    openSudoPrompt((confirmedPwd) => handleTogglePolicy(settingKey, confirmedPwd))
-    return
-  }
-  showToast('error', t('App.status.error'), extractErrorMessage(data))
 }
 
 /**
- * Save corporate imprint & data controller details.
+ * Save corporate imprint & data controller details from the isolated modal draft.
  *
  * @returns {Promise<void>}
  */
@@ -379,11 +392,12 @@ const handleSaveImprint = async () => {
   try {
     const { ok, data } = await legalmngFetchJson(LEGALMNG_API.saveImprint, {
       method: 'POST',
-      body: companyImprint.value
+      body: imprintForm.value
     })
     if (ok && data?.success) {
       if (data.companyImprint) {
         companyImprint.value = data.companyImprint
+        syncLegalmngCache({ companyImprint: data.companyImprint })
       }
       showToast('success', t('App.status.success'), data.message || t('LegalMng.msg_imprint_saved'))
       showImprintModal.value = false
@@ -401,26 +415,32 @@ const handleSaveImprint = async () => {
  * @returns {Promise<void>}
  */
 const handleSeedDefaults = async () => {
-  if (!canAction.value) {
+  if (!canAction.value || busyAction.value) {
     return
   }
-  const { ok, data } = await legalmngFetchJson(LEGALMNG_API.seedDefaults, { method: 'POST' })
-  if (ok && data?.success) {
-    legalPages.value = Array.isArray(data.legalPages) ? data.legalPages : []
-    showToast('success', t('App.status.success'), data.message || t('LegalMng.msg_seeded'))
-    return
+  busyAction.value = true
+  try {
+    const { ok, data } = await legalmngFetchJson(LEGALMNG_API.seedDefaults, { method: 'POST' })
+    if (ok && data?.success) {
+      legalPages.value = Array.isArray(data.legalPages) ? data.legalPages : []
+      syncLegalmngCache({ legalPages: legalPages.value })
+      showToast('success', t('App.status.success'), data.message || t('LegalMng.msg_seeded'))
+      return
+    }
+    showToast('error', t('App.status.error'), extractErrorMessage(data))
+  } finally {
+    busyAction.value = false
   }
-  showToast('error', t('App.status.error'), extractErrorMessage(data))
 }
 
 /**
- * Close open modals when Escape is pressed.
+ * Close open modals when Escape is pressed (`ConfirmDeleteModal` manages itself).
  *
  * @param {KeyboardEvent} ev Keyboard event
  * @returns {void}
  */
 const handleEscapeKeydown = (ev) => {
-  if (ev.key !== 'Escape') {
+  if (ev.key !== 'Escape' || deleteModalOpen.value) {
     return
   }
   if (sudoModalOpen.value) {
@@ -459,7 +479,7 @@ onUnmounted(() => {
       :items="[{ title: t('LegalMng.page_title') }]"
     >
       <template #actions>
-        <span v-if="!canAction" class="badge-warning">
+        <span v-if="!canAction" :title="t('LegalMng.readonly_tooltip')" class="badge-warning">
           <i class="pi pi-eye text-xs"></i> {{ t('LegalMng.readonly_badge') }}
         </span>
 
@@ -468,12 +488,12 @@ onUnmounted(() => {
           <span>{{ t('LegalMng.btn_preview_register') }}</span>
         </a>
 
-        <button v-if="canAction && canView" type="button" @click="showImprintModal = true" class="btn-outline">
+        <button v-if="canAction && canView" type="button" @click="openImprintModal()" class="btn-outline">
           <i class="pi pi-building text-xs"></i>
           <span>{{ t('LegalMng.btn_company_imprint') }}</span>
         </button>
 
-        <button v-if="canAction" type="button" @click="handleSeedDefaults" class="btn-outline">
+        <button v-if="canAction" type="button" :disabled="busyAction" @click="handleSeedDefaults" class="btn-outline disabled:opacity-50">
           <i class="pi pi-sync text-xs"></i>
           <span>{{ t('LegalMng.btn_seed_defaults') }}</span>
         </button>
@@ -511,7 +531,9 @@ onUnmounted(() => {
             ]"
             :key="pol.key"
             type="button"
-            :disabled="!canAction"
+            :disabled="!canAction || busyAction"
+            :aria-pressed="policySettings[pol.key] ? 'true' : 'false'"
+            :title="!canAction ? t('LegalMng.readonly_tooltip') : ''"
             @click="handleTogglePolicy(pol.key)"
             :class="[policySettings[pol.key] ? 'bg-lightsuccess dark:bg-darksuccess border-success/30 text-successemphasis dark:text-success' : 'bg-lightgray dark:bg-darkgray/50 border-ld text-muted', canAction ? 'cursor-pointer' : 'cursor-default opacity-85']"
             class="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs font-semibold transition"
@@ -559,13 +581,13 @@ onUnmounted(() => {
             </tr>
           </thead>
           <tbody class="divide-y divide-border dark:divide-darkborder text-xs">
-            <tr v-for="row in filteredPages" :key="row.id" class="light-dark-hoverbg transition-colors">
+            <tr v-for="(row, idx) in filteredPages" :key="row.id" class="table-row">
               <td class="px-4 py-3 text-center">
                 <div class="inline-flex items-center gap-1">
                   <span class="px-2 py-0.5 rounded-md bg-lightgray dark:bg-darkgray font-mono font-bold text-ld">{{ row.sort_order }}</span>
                   <div v-if="canAction" class="flex flex-col">
-                    <button type="button" @click="handleReorder(row, 'up')" class="text-muted hover:text-primary cursor-pointer leading-none p-0.5"><i class="pi pi-chevron-up text-xs"></i></button>
-                    <button type="button" @click="handleReorder(row, 'down')" class="text-muted hover:text-primary cursor-pointer leading-none p-0.5"><i class="pi pi-chevron-down text-xs"></i></button>
+                    <button type="button" :disabled="busyAction || (!searchQuery && idx === 0)" @click="handleReorder(row, 'up')" :aria-label="t('LegalMng.reorder_up')" :title="t('LegalMng.reorder_up')" class="text-muted hover:text-primary cursor-pointer leading-none p-0.5 disabled:opacity-35 disabled:cursor-default"><i class="pi pi-chevron-up text-xs"></i></button>
+                    <button type="button" :disabled="busyAction || (!searchQuery && idx === filteredPages.length - 1)" @click="handleReorder(row, 'down')" :aria-label="t('LegalMng.reorder_down')" :title="t('LegalMng.reorder_down')" class="text-muted hover:text-primary cursor-pointer leading-none p-0.5 disabled:opacity-35 disabled:cursor-default"><i class="pi pi-chevron-down text-xs"></i></button>
                   </div>
                 </div>
               </td>
@@ -609,7 +631,9 @@ onUnmounted(() => {
               <td class="px-4 py-3 text-center">
                 <button
                   type="button"
-                  :disabled="!canAction"
+                  :disabled="!canAction || busyAction"
+                  :aria-pressed="Number(row.is_active) === 1 ? 'true' : 'false'"
+                  :title="!canAction ? t('LegalMng.readonly_tooltip') : ''"
                   @click="handleToggleActive(row)"
                   :class="[Number(row.is_active) === 1 ? 'bg-lightsuccess dark:bg-darksuccess text-successemphasis dark:text-success border-success/30' : 'bg-lightgray dark:bg-darkgray text-muted border-ld', canAction ? 'cursor-pointer' : 'cursor-default opacity-85']"
                   class="px-2.5 py-1 rounded-full text-xs font-semibold border transition"
@@ -625,11 +649,12 @@ onUnmounted(() => {
                     rel="noopener noreferrer"
                     class="btn-action-view"
                     :title="t('LegalMng.btn_view_page')"
+                    :aria-label="t('LegalMng.btn_view_page')"
                   >
                     <i class="pi pi-eye text-xs"></i>
                   </a>
-                  <button v-if="canAction && canView" type="button" @click="openModal(row)" class="btn-action-edit" :title="t('App.action.edit')"><i class="pi pi-pencil text-xs"></i></button>
-                  <button v-if="canAction" type="button" @click="confirmDelete(row)" class="btn-action-delete" :title="t('LegalMng.btn_delete')"><i class="pi pi-trash text-xs"></i></button>
+                  <button v-if="canAction && canView" type="button" @click="openModal(row)" class="btn-action-edit" :title="t('App.action.edit')" :aria-label="t('App.action.edit')"><i class="pi pi-pencil text-xs"></i></button>
+                  <button v-if="canAction" type="button" :disabled="busyAction" @click="confirmDelete(row)" class="btn-action-delete disabled:opacity-50" :title="t('LegalMng.btn_delete')" :aria-label="t('LegalMng.btn_delete')"><i class="pi pi-trash text-xs"></i></button>
                 </div>
               </td>
             </tr>
@@ -649,8 +674,9 @@ onUnmounted(() => {
       v-model:sudoPassword="sudoPassword"
       :saving="saving"
       :sudoSubmitting="sudoSubmitting"
+      :sudoError="sudoError"
       :form="form"
-      :companyImprint="companyImprint"
+      :imprintForm="imprintForm"
       :itemToDelete="itemToDelete"
       @save-page="handleSave"
       @save-imprint="handleSaveImprint"

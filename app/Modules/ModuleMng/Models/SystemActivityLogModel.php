@@ -59,22 +59,30 @@ final class SystemActivityLogModel extends Model
     /**
      * Records a system module activity entry into `activity_logs` (`modulemng`, `settings`, `rolemng`, `shield_users`, etc.).
      *
-     * @param string                    $module   Module key
-     * @param string                    $action   Action type (`create`, `update`, `delete`, `status_change`, `sync`)
-     * @param int                       $recordId Target record ID (defaults to `0`)
-     * @param array<string, mixed>|null $details  JSON-serializable change details
+     * @param string                    $module         Module key
+     * @param string                    $action         Action type (`create`, `update`, `delete`, `status_change`, `sync`)
+     * @param int                       $recordId       Target record ID (defaults to `0`)
+     * @param array<string, mixed>|null $details        JSON-serializable change details
+     * @param int|null                  $explicitUserId Optional explicit actor ID for pre-login flows (`register` events)
      *
      * @return bool
      */
-    public static function recordModuleActivity(string $module, string $action, int $recordId = 0, ?array $details = null): bool
-    {
+    public static function recordModuleActivity(
+        string $module,
+        string $action,
+        int $recordId = 0,
+        ?array $details = null,
+        ?int $explicitUserId = null
+    ): bool {
         try {
             $instance = new self();
             if (! $instance->db->tableExists($instance->table)) {
                 return false;
             }
 
-            $userId = (function_exists('auth') && auth()->loggedIn()) ? auth()->id() : null;
+            $userId = ($explicitUserId !== null && $explicitUserId > 0)
+                ? $explicitUserId
+                : ((function_exists('auth') && auth()->loggedIn()) ? auth()->id() : null);
             $ipAddr = '127.0.0.1';
             try {
                 $ipAddr = (string) (service('request')->getIPAddress() ?: '127.0.0.1');

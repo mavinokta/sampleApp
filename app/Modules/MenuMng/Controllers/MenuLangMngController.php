@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Modules\MenuMng\Controllers;
 
 use App\Controllers\BaseController;
+use CodeIgniter\Events\Events;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
+use Modules\MenuMng\Libraries\MenuHierarchyService;
 use Modules\MenuMng\Models\MenuModel;
 use Modules\MenuMng\Validation\MenuMngValidation;
+use Modules\ThemeMng\Libraries\PublicLayoutContextLibrary;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -67,14 +70,17 @@ final class MenuLangMngController extends BaseController
      */
     protected function jsonResponse(array $payload, int $statusCode = 200): ResponseInterface
     {
-        $payload['csrfName'] = csrf_token();
-        $payload['csrfHash'] = csrf_hash();
+        $hash                 = csrf_hash();
+        $payload['csrfName']  = csrf_token();
+        $payload['csrfHash']  = $hash;
+        $payload['csrfToken'] = $hash;
 
         if ($statusCode === 403 && ! isset($payload['error_code'])) {
             $payload['error_code'] = 'FORBIDDEN';
         }
 
         $this->response->noCache();
+        $this->response->setHeader(csrf_header(), $hash);
 
         return $this->response->setStatusCode($statusCode)->setJSON($payload);
     }
@@ -88,12 +94,7 @@ final class MenuLangMngController extends BaseController
      */
     protected function computeSnapshotHash(array $rows): string
     {
-        $sigParts = [];
-        foreach ($rows as $row) {
-            $sigParts[] = ((int) ($row['id'] ?? 0)) . ':' . ((string) ($row['updated_at'] ?? ''));
-        }
-
-        return hash('sha256', implode('|', $sigParts));
+        return MenuHierarchyService::computeSnapshotHash($rows);
     }
 
     /**
@@ -103,45 +104,10 @@ final class MenuLangMngController extends BaseController
      */
     protected function buildLangMngPayload(): array
     {
-        $allRows      = $this->menuModel->getOrderedMenuItems();
-        $snapshotHash = $this->computeSnapshotHash($allRows);
-
-        $rootEntries   = [];
-        $headers       = [];
-        $itemsByParent = [];
-
-        foreach ($allRows as $row) {
-            $row['id']         = (int) $row['id'];
-            $row['sort_order'] = (int) $row['sort_order'];
-            $row['is_header']  = (int) $row['is_header'];
-            $row['is_active']  = (int) $row['is_active'];
-            $row['parent_id']  = $row['parent_id'] ? (int) $row['parent_id'] : null;
-            $row['title_lang'] = $this->menuModel->decodeTitleLang(
-                isset($row['title_lang']) ? (string) $row['title_lang'] : null,
-                (string) ($row['title'] ?? ''),
-                isset($row['route_path']) ? (string) $row['route_path'] : null
-            );
-
-            $parentId = (int) ($row['parent_id'] ?? 0);
-            if ($row['is_header'] === 1) {
-                $headers[] = $row;
-            }
-            if ($parentId <= 0) {
-                $rootEntries[] = $row;
-            } else {
-                $itemsByParent[$parentId][] = $row;
-            }
-        }
-
-        $menuTree = [];
-        foreach ($rootEntries as $root) {
-            $rId        = (int) $root['id'];
-            $children   = $itemsByParent[$rId] ?? [];
-            $menuTree[] = [
-                'header' => $root,
-                'items'  => $children,
-            ];
-        }
+        $user           = auth()->user();
+        $canAction      = (bool) ($user?->can('menu.action'));
+        $canViewDetails = $canAction || (bool) ($user?->can('menu.view'));
+        $treeData       = MenuHierarchyService::buildLangMngTree($this->menuModel, $canViewDetails);
 
         $defaultSiteLang = strtolower(trim((string) (setting('Site.defaultLanguage') ?: 'tr')));
         if ($defaultSiteLang === '') {
@@ -153,12 +119,13 @@ final class MenuLangMngController extends BaseController
         }
 
         return [
-            'canAction'       => (bool) (auth()->user()?->can('menu.action')),
+            'canAction'       => $canAction,
+            'canViewDetails'  => $canViewDetails,
             'activeLocale'    => $activeLocale,
             'defaultLanguage' => $defaultSiteLang,
-            'snapshotHash'    => $snapshotHash,
-            'menuTree'        => $menuTree,
-            'headers'         => $headers,
+            'snapshotHash'    => $treeData['snapshotHash'],
+            'menuTree'        => $treeData['menuTree'],
+            'headers'         => $treeData['headers'],
             'languages'       => $this->menuModel->getMenuLanguages(true),
             'allLanguages'    => $this->menuModel->getMenuLanguages(false),
         ];
@@ -172,7 +139,7 @@ final class MenuLangMngController extends BaseController
     public function index(): ResponseInterface|string
     {
         if (! auth()->user()?->can('menu.access')) {
-            return redirect()->back()->with('error', lang('MenuMng.no_access'));
+            return redirect()->to(site_url('dashboard'))->with('error', lang('MenuMng.no_access'));
         }
 
         $this->response->noCache();
@@ -235,11 +202,17 @@ final class MenuLangMngController extends BaseController
             return $this->jsonResponse(['success' => false, 'message' => lang('MenuMng.payload_limit_exceeded')], 422);
         }
 
-        if ($expectedHash !== '') {
-            $currentSnapshotHash = $this->computeSnapshotHash($this->menuModel->getOrderedMenuItems());
-            if (! hash_equals($currentSnapshotHash, $expectedHash)) {
+        $orderedRows = $this->menuModel->getOrderedMenuItems();
+        if ($orderedRows !== []) {
+            $currentSnapshotHash = $this->computeSnapshotHash($orderedRows);
+            if ($expectedHash === '' || ! hash_equals($currentSnapshotHash, $expectedHash)) {
                 return $this->jsonResponse(['success' => false, 'message' => lang('MenuMng.conflict_error')], 409);
             }
+        }
+
+        $rowsById = [];
+        foreach ($orderedRows as $existingRow) {
+            $rowsById[(int) $existingRow['id']] = $existingRow;
         }
 
         $db           = $this->menuModel->db;
@@ -247,40 +220,27 @@ final class MenuLangMngController extends BaseController
         $db->transBegin();
 
         try {
-            foreach ($items as $row) {
-                if (! is_array($row)) {
+            foreach ($items as $rawRow) {
+                if (! is_array($rawRow)) {
                     continue;
                 }
-                $id = (int) ($row['id'] ?? 0);
-                if ($id <= 0) {
+                $row = MenuMngValidation::normalizeInput($rawRow);
+                $id  = (int) ($row['id'] ?? 0);
+                if ($id <= 0 || ! isset($rowsById[$id])) {
                     continue;
                 }
+                $existing = $rowsById[$id];
 
-                $existing = $this->menuModel->find($id);
-                if (! is_array($existing)) {
-                    continue;
+                $sanitizedLang = MenuHierarchyService::sanitizeTitleLangMap($row['title_lang'] ?? null);
+                if (! $sanitizedLang['ok']) {
+                    $db->transRollback();
+
+                    return $this->jsonResponse([
+                        'success' => false,
+                        'message' => lang($sanitizedLang['errorKey']),
+                    ], 422);
                 }
-
-                $rawLangs = is_array($row['title_lang'] ?? null) ? $row['title_lang'] : [];
-                $cleanMap = [];
-                foreach ($rawLangs as $lc => $val) {
-                    if (! is_string($lc) || ! is_scalar($val)) {
-                        continue;
-                    }
-                    $cleanVal = trim(strip_tags((string) $val));
-                    if ($cleanVal === '') {
-                        continue;
-                    }
-                    if (mb_strlen($cleanVal) > 255) {
-                        $db->transRollback();
-
-                        return $this->jsonResponse([
-                            'success' => false,
-                            'message' => lang('MenuMng.validation.translation_max'),
-                        ], 422);
-                    }
-                    $cleanMap[strtolower(trim($lc))] = $cleanVal;
-                }
+                $cleanMap = $sanitizedLang['map'];
 
                 $primaryTitle = trim(strip_tags((string) ($cleanMap['tr'] ?? ($row['title'] ?? $existing['title'] ?? ''))));
                 if ($primaryTitle === '' && ! empty($cleanMap)) {
@@ -297,13 +257,29 @@ final class MenuLangMngController extends BaseController
                 }
 
                 $isActive = (int) $existing['is_active'];
-                if (isset($row['is_active'])) {
+                if (isset($row['is_active']) && $row['is_active'] !== '') {
                     $isActive = ! empty($row['is_active']) ? 1 : 0;
+                }
+
+                ksort($cleanMap);
+                $newLangJson     = (string) json_encode($cleanMap, JSON_UNESCAPED_UNICODE);
+                $existingDecoded = json_decode((string) ($existing['title_lang'] ?? ''), true);
+                if (! is_array($existingDecoded)) {
+                    $existingDecoded = [];
+                }
+                ksort($existingDecoded);
+                $existingLangJson = (string) json_encode($existingDecoded, JSON_UNESCAPED_UNICODE);
+
+                $hasChanges = $primaryTitle !== (string) ($existing['title'] ?? '')
+                    || $newLangJson !== $existingLangJson
+                    || $isActive !== (int) ($existing['is_active'] ?? 0);
+                if (! $hasChanges) {
+                    continue;
                 }
 
                 $this->menuModel->update($id, [
                     'title'      => $primaryTitle,
-                    'title_lang' => json_encode($cleanMap, JSON_UNESCAPED_UNICODE),
+                    'title_lang' => $newLangJson,
                     'is_active'  => $isActive,
                 ]);
                 $updatedCount++;
@@ -323,14 +299,16 @@ final class MenuLangMngController extends BaseController
             return $this->jsonResponse(['success' => false, 'message' => lang('MenuMng.save_error')], 500);
         }
 
-        MenuModel::clearCache();
-        $this->logMenuMngActivity('update', 0, [
-            'target'  => lang('MenuMng.langmng_title'),
-            'group'   => $groupKey,
-            'changes' => [
-                'updated_items' => ['old' => 0, 'new' => $updatedCount],
-            ],
-        ]);
+        if ($updatedCount > 0) {
+            MenuModel::clearCache();
+            $this->logMenuMngActivity('update', 0, [
+                'target'  => lang('MenuMng.langmng_title'),
+                'group'   => $groupKey,
+                'changes' => [
+                    'updated_items' => ['old' => 0, 'new' => $updatedCount],
+                ],
+            ]);
+        }
 
         return $this->jsonResponse(array_merge([
             'success' => true,
@@ -381,15 +359,16 @@ final class MenuLangMngController extends BaseController
         $defaultLangActive = false;
         $sanitizedList     = [];
 
-        foreach ($languages as $idx => $entry) {
-            if (! is_array($entry)) {
+        foreach ($languages as $idx => $rawEntry) {
+            if (! is_array($rawEntry)) {
                 return $this->jsonResponse(['success' => false, 'message' => lang('MenuMng.save_error')], 422);
             }
+            $entry     = MenuMngValidation::normalizeInput($rawEntry);
             $code      = strtolower(trim((string) ($entry['code'] ?? '')));
             $statusVal = (int) ($entry['status'] ?? 0);
             $entryData = [
                 'code'   => $code,
-                'order'  => isset($entry['order']) ? (string) $entry['order'] : (string) ($idx + 1),
+                'order'  => isset($entry['order']) && $entry['order'] !== '' ? (string) $entry['order'] : (string) ($idx + 1),
                 'status' => (string) ($statusVal === 1 ? 1 : 0),
             ];
             if (! $this->validateData($entryData, $itemRules)) {
@@ -468,6 +447,31 @@ final class MenuLangMngController extends BaseController
 
         $this->menuModel->saveMenuLanguages($sanitizedList);
         MenuModel::clearCache();
+
+        if (function_exists('setting')) {
+            $activeCodes = array_values(array_map(
+                static fn (array $l): string => (string) $l['code'],
+                array_filter($sanitizedList, static fn (array $l): bool => (int) ($l['status'] ?? 0) === 1)
+            ));
+            $currentSupported = setting('Site.supportedLanguages');
+            if (is_array($currentSupported)) {
+                $filteredSupported = array_values(array_unique(array_filter(
+                    array_map(static fn (mixed $c): string => strtolower(trim((string) $c)), $currentSupported),
+                    static fn (string $c): bool => $c !== '' && in_array($c, $activeCodes, true)
+                )));
+                if (! in_array($defaultSiteLang, $filteredSupported, true)) {
+                    array_unshift($filteredSupported, $defaultSiteLang);
+                }
+                if ($filteredSupported !== $currentSupported) {
+                    setting('Site.supportedLanguages', $filteredSupported);
+                }
+            }
+        }
+
+        if (class_exists(PublicLayoutContextLibrary::class)) {
+            PublicLayoutContextLibrary::clearCache();
+        }
+        Events::trigger('system.cache_cleared');
 
         $this->logMenuMngActivity('update', 0, [
             'target'  => lang('MenuMng.langmng_lang_options_group'),

@@ -8,6 +8,7 @@
  */
 import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import httpClient, { isRequestCancel } from '@/utils/httpClient'
+import { resolveSafeSameOriginRedirect } from '@/utils/globalCsrf'
 import { useI18n } from '@/composables/useI18n'
 
 const { t } = useI18n()
@@ -27,7 +28,6 @@ const containerRef = ref(null)
 const loading = ref(true)
 const fallbackError = ref(false)
 
-let alpineLoaderPromise = null
 let activeFetchController = null
 let mountSeq = 0
 let isUnmounted = false
@@ -59,17 +59,32 @@ function ensureAlpineLoaded() {
   if (window.Alpine && typeof window.Alpine.initTree === 'function') {
     return Promise.resolve()
   }
-  if (alpineLoaderPromise) {
-    return alpineLoaderPromise
+  if (window.__ci4AlpineLoaderPromise) {
+    return window.__ci4AlpineLoaderPromise
   }
 
-  alpineLoaderPromise = new Promise((resolve) => {
+  window.__ci4AlpineLoaderPromise = new Promise((resolve) => {
     const existing = document.querySelector('script[data-ci4-alpine-fallback="1"]')
     if (existing) {
       existing.addEventListener('load', () => resolve(), { once: true })
-      existing.addEventListener('error', () => resolve(), { once: true })
+      existing.addEventListener('error', () => {
+        window.__ci4AlpineLoaderPromise = null
+        resolve()
+      }, { once: true })
       setTimeout(resolve, 1500)
       return
+    }
+
+    let settled = false
+    const finish = (resetOnError = false) => {
+      if (settled) {
+        return
+      }
+      settled = true
+      if (resetOnError) {
+        window.__ci4AlpineLoaderPromise = null
+      }
+      resolve()
     }
 
     const scriptEl = document.createElement('script')
@@ -77,12 +92,13 @@ function ensureAlpineLoaded() {
     scriptEl.integrity = 'sha384-X9kJyAubVxnP0hcA+AMMs21U445qsnqhnUF8EBlEpP3a42Kh/JwWjlv2ZcvGfphb'
     scriptEl.crossOrigin = 'anonymous'
     scriptEl.dataset.ci4AlpineFallback = '1'
-    scriptEl.onload = () => resolve()
-    scriptEl.onerror = () => resolve()
+    scriptEl.onload = () => finish(false)
+    scriptEl.onerror = () => finish(true)
+    setTimeout(() => finish(false), 5000)
     document.head.appendChild(scriptEl)
   })
 
-  return alpineLoaderPromise
+  return window.__ci4AlpineLoaderPromise
 }
 
 /**
@@ -116,8 +132,8 @@ async function mountParsedHtml(rawHtml, allowBodyTag = false) {
   })
 
   if (!allowBodyTag) {
-    // AdminLayout already renders the global page footer, so strip the fallback HTML main footer
-    mainEl.querySelectorAll(':scope > footer').forEach((f) => f.remove())
+    // AdminLayout already renders the global page footer and announcement banners
+    mainEl.querySelectorAll(':scope > footer, [data-banners]').forEach((el) => el.remove())
   }
 
   if (scriptsEl) {
@@ -225,7 +241,7 @@ async function loadHybridHtmlView() {
         const parsedFinal = new URL(finalUrl, window.location.origin)
         const finalPath = parsedFinal.pathname.toLowerCase()
         const curPath = window.location.pathname.toLowerCase()
-        if (finalPath !== curPath) {
+        if (parsedFinal.origin === window.location.origin && finalPath !== curPath) {
           window.location.replace(parsedFinal.href)
           return
         }
@@ -239,7 +255,7 @@ async function loadHybridHtmlView() {
       return
     }
     if (err?.response?.status === 401) {
-      window.location.replace('/login')
+      window.location.replace(resolveSafeSameOriginRedirect(err?.response?.data?.redirect, '/login'))
       return
     }
     fallbackError.value = true

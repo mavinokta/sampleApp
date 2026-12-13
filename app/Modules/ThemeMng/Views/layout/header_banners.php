@@ -77,14 +77,14 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
     <template x-if="activeAckBanner()">
         <template x-teleport="body">
             <div class="modal-backdrop">
-                <div role="dialog" aria-modal="true" class="modal-card max-w-lg">
+                <div role="dialog" aria-modal="true" aria-labelledby="ack-banner-title" aria-describedby="ack-banner-desc" class="modal-card max-w-lg">
                     <div class="section-header">
-                        <h3 class="text-sm font-bold text-ld flex items-center gap-2">
+                        <h3 id="ack-banner-title" class="text-sm font-bold text-ld flex items-center gap-2">
                             <i :class="iconClass(activeAckBanner().type)" class="text-primary"></i>
                             <span x-text="activeAckBanner().title"></span>
                         </h3>
                     </div>
-                    <div :class="alertClass(activeAckBanner().type)" class="text-xs leading-relaxed">
+                    <div id="ack-banner-desc" :class="alertClass(activeAckBanner().type)" class="text-xs leading-relaxed">
                         <span x-text="activeAckBanner().message"></span>
                     </div>
                     <p x-show="errorMessage !== ''" x-text="errorMessage" class="form-error"></p>
@@ -240,17 +240,27 @@ function headerBannersController(rootEl) {
         },
 
         /**
-         * Reads the active CSRF hash from `<meta name="X-CSRF-TOKEN">`.
+         * Resolves the active CSRF HTTP header name from site settings.
+         *
+         * @returns {string}
+         */
+        csrfHeaderName() {
+            return (window.__SITE_SETTINGS__ && window.__SITE_SETTINGS__.csrfHeaderName) || 'X-CSRF-TOKEN';
+        },
+
+        /**
+         * Reads the active CSRF hash from `<meta>`.
          *
          * @returns {string}
          */
         readMetaCsrf() {
-            const meta = document.querySelector('meta[name="X-CSRF-TOKEN"]');
+            const headerName = this.csrfHeaderName();
+            const meta = document.querySelector('meta[name="' + headerName + '"]') || document.querySelector('meta[name="X-CSRF-TOKEN"]');
             return (meta && meta.getAttribute('content')) || '';
         },
 
         /**
-         * Writes a rotated CSRF token back into `<meta name="X-CSRF-TOKEN">`.
+         * Writes a rotated CSRF token back into `<meta>`.
          *
          * @param {string} nextToken New CSRF hash
          * @returns {void}
@@ -263,10 +273,58 @@ function headerBannersController(rootEl) {
                 window.__syncCsrfTokenDom(nextToken);
                 return;
             }
-            const meta = document.querySelector('meta[name="X-CSRF-TOKEN"]');
+            const headerName = this.csrfHeaderName();
+            const meta = document.querySelector('meta[name="' + headerName + '"]') || document.querySelector('meta[name="X-CSRF-TOKEN"]');
             if (meta) {
                 meta.setAttribute('content', nextToken);
             }
+        },
+
+        /**
+         * Returns true when an HTTP 403 JSON payload represents an RBAC or business denial rather than CSRF expiration.
+         *
+         * @param {Object|null} data Parsed JSON payload
+         * @returns {boolean}
+         */
+        isPermissionOrBusiness403(data) {
+            if (!data || typeof data !== 'object') {
+                return false;
+            }
+            if (data.error_code === 'FORBIDDEN' || data.code === 'FORBIDDEN' || data.forbidden === true || data.permissionDenied === true) {
+                return true;
+            }
+            if (data.success === false || data.status === 'error') {
+                const msg = String(data.message || data.error || data.type || '');
+                return !/csrf|disallowed|securityexception/i.test(msg);
+            }
+            return false;
+        },
+
+        /**
+         * Redirects the browser when an API response returns 401 or redirects to login/pending action screens.
+         *
+         * @param {Response} res Fetch response
+         * @param {Object|null} data Optional parsed JSON payload
+         * @returns {boolean} True when browser navigation was triggered
+         */
+        handleAuthRedirect(res, data) {
+            const target = data && typeof data.redirect === 'string' ? data.redirect.trim() : '';
+            if (res.status === 401) {
+                window.location.assign(target || '/login');
+                return true;
+            }
+            if (res.redirected && res.url) {
+                try {
+                    const p = new URL(res.url, window.location.origin).pathname;
+                    if (p === '/login' || p.startsWith('/login/') || p.startsWith('/auth/a/')) {
+                        window.location.assign(res.url);
+                        return true;
+                    }
+                } catch (e) {
+                    // Ignore malformed URL
+                }
+            }
+            return false;
         },
 
         /**
@@ -297,33 +355,44 @@ function headerBannersController(rootEl) {
             }
 
             try {
+                const csrfHeader = this.csrfHeaderName();
                 const postAck = async (tokenValue) => fetch(item.markReadUrl, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest',
-                        'X-CSRF-TOKEN': tokenValue
+                        [csrfHeader]: tokenValue
                     },
                     body: JSON.stringify({})
                 });
 
                 let res = await postAck(this.readMetaCsrf());
                 if (res.status === 403) {
-                    const csrfRes = await fetch(this.csrfUrl, {
-                        headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' }
-                    });
-                    if (csrfRes.ok) {
-                        const csrfJson = await csrfRes.json().catch(() => ({}));
-                        if (csrfJson && csrfJson.csrfHash) {
-                            this.writeMetaCsrf(csrfJson.csrfHash);
-                            res = await postAck(csrfJson.csrfHash);
+                    const errData = await res.clone().json().catch(() => null);
+                    if (!this.isPermissionOrBusiness403(errData)) {
+                        const csrfRes = await fetch(this.csrfUrl, {
+                            headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' }
+                        });
+                        if (this.handleAuthRedirect(csrfRes, null)) {
+                            return;
+                        }
+                        if (csrfRes.ok) {
+                            const csrfJson = await csrfRes.json().catch(() => ({}));
+                            if (csrfJson && csrfJson.csrfHash) {
+                                this.writeMetaCsrf(csrfJson.csrfHash);
+                                res = await postAck(csrfJson.csrfHash);
+                            }
                         }
                     }
                 }
 
-                const hdr = res.headers.get('X-CSRF-TOKEN') || res.headers.get('x-csrf-token');
+                const hdr = res.headers.get(csrfHeader) || res.headers.get('X-CSRF-TOKEN') || res.headers.get('x-csrf-token');
                 const d = await res.json().catch(() => ({}));
                 this.writeMetaCsrf(hdr || (d && d.csrfHash) || '');
+
+                if (this.handleAuthRedirect(res, d)) {
+                    return;
+                }
 
                 if (!res.ok || (d && d.status === 'error')) {
                     throw new Error('Banner dismissal rejected');

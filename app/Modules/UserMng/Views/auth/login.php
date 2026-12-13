@@ -70,7 +70,7 @@ $registerHref         = (string) ($registerHref ?? url_to('register'));
         <?php endif ?>
 
         <!-- Form -->
-        <form action="<?= esc((string) url_to('login'), 'attr') ?>" method="post" class="space-y-4" x-data="{ showPass: false }">
+        <form action="<?= esc((string) url_to('login'), 'attr') ?>" method="post" class="space-y-4" x-data="{ showPass: false, submitting: false }" @submit="if (submitting) { $event.preventDefault(); return; } submitting = true">
             <?= csrf_field() ?>
 
             <!-- Email / Username Input -->
@@ -153,8 +153,8 @@ $registerHref         = (string) ($registerHref ?? url_to('register'));
             <?php endif; ?>
 
             <!-- Submit Button -->
-            <button type="submit" class="btn w-full mt-4 py-3 px-4 font-semibold text-sm">
-                <i class="pi pi-sign-in text-sm"></i>
+            <button type="submit" :disabled="submitting" class="btn w-full mt-4 py-3 px-4 font-semibold text-sm">
+                <i :class="submitting ? 'pi pi-spin pi-spinner' : 'pi pi-sign-in'" class="text-sm"></i>
                 <span><?= esc(lang('Auth.login')) ?></span>
             </button>
         </form>

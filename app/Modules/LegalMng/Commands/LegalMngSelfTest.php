@@ -7,6 +7,7 @@ namespace Modules\LegalMng\Commands;
 use CodeIgniter\CLI\BaseCommand;
 use CodeIgniter\CLI\CLI;
 use CodeIgniter\Exceptions\PageNotFoundException;
+use CodeIgniter\Filters\CSRF;
 use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\Test\TestResponse;
 use Config\AuthGroups;
@@ -15,6 +16,8 @@ use Config\Services;
 use Modules\LegalMng\Controllers\LegalMngController;
 use Modules\LegalMng\Controllers\LegalPublicController;
 use Modules\LegalMng\Filters\LegalConsentFilter;
+use Modules\LegalMng\Libraries\LegalCookieBannerLibrary;
+use Modules\LegalMng\Libraries\LegalPolicyAndTemplateLibrary;
 use Modules\LegalMng\Libraries\LegalRenderer;
 use Modules\LegalMng\Models\LegalPageModel;
 use Modules\LegalMng\Validation\LegalMngValidation;
@@ -83,6 +86,7 @@ final class LegalMngSelfTest extends BaseCommand
 
         $baseDir     = APPPATH . 'Modules/LegalMng/';
         $origLocale  = service('language')->getLocale();
+        $origReq     = Services::request();
         $session     = session();
         $prevEngine  = $session->get('frontend_engine');
         $prevSudoTs  = $session->get('security_sudo_confirmed_at');
@@ -99,6 +103,7 @@ final class LegalMngSelfTest extends BaseCommand
                 'Controllers/LegalPublicController.php',
                 'Models/LegalPageModel.php',
                 'Libraries/LegalRenderer.php',
+                'Libraries/LegalCookieBannerLibrary.php',
                 'Libraries/LegalPolicyAndTemplateLibrary.php',
                 'Database/Migrations/2026-10-30-000001_CreateLegalPagesTable.php',
                 'Database/Migrations/2026-12-05-000001_RenameLegalPagesColumnsToSnakeCase.php',
@@ -152,14 +157,16 @@ final class LegalMngSelfTest extends BaseCommand
             $authGroups    = config(AuthGroups::class);
             $filtersCfg    = config('Filters');
             $hasPerms      = isset($authGroups->permissions['legalmng.access'], $authGroups->permissions['legalmng.view'], $authGroups->permissions['legalmng.action']);
-            $consentPaths  = (array) ($filtersCfg->filters['legal_consent']['before'] ?? []);
+            $guardAlias    = $filtersCfg->aliases['legal_register_guard'] ?? null;
+            $guardPaths    = (array) ($filtersCfg->filters['legal_register_guard']['before'] ?? []);
             $globalsBefore = (array) ($filtersCfg->globals['before'] ?? []);
             $routesSrc     = (string) file_get_contents($baseDir . 'Config/Routes.php');
             $this->assertCheck(
                 '3. AuthGroups, Filter registration (non-clobbering) & tiered Routes throttle active',
                 $hasPerms
-                    && in_array('register', $consentPaths, true)
-                    && in_array('register/*', $consentPaths, true)
+                    && $guardAlias === [CSRF::class, LegalConsentFilter::class]
+                    && in_array('register', $guardPaths, true)
+                    && in_array('register/*', $guardPaths, true)
                     && in_array('ip_guard', $globalsBefore, true)
                     && str_contains($routesSrc, 'throttle:60,60,legalmng_read')
                     && str_contains($routesSrc, 'throttle:30,60,legalmng_write')
@@ -301,7 +308,7 @@ final class LegalMngSelfTest extends BaseCommand
                     && str_contains($htmlScp, '__syncCsrfTokenDom')
             );
 
-            // 12. Runtime Dual-Engine TestResponse DOM assertions (HTML + Vue + Public)
+            // 12. Runtime Dual-Engine TestResponse DOM assertions (HTML + Vue + Public) without PHPUnit dependency
             Services::injectMock('request', Services::incomingrequest(null, false));
             Services::resetSingle('security');
 
@@ -322,14 +329,16 @@ final class LegalMngSelfTest extends BaseCommand
             $session->set('frontend_engine', 'html');
             $htmlOut = view('Modules\LegalMng\Views\legalmng\list\index', array_merge($baseViewData, ['frontendEngine' => 'html']));
             $htmlRes = new TestResponse(Services::response()->setBody($htmlOut));
-            $htmlOk  = str_contains($htmlOut, 'legalMngApp()') && str_contains($htmlOut, 'window.__LEGALMNG_STATE__');
-            $htmlRes->assertSeeElement('#ci4-html-main');
+            $htmlOk  = str_contains($htmlOut, 'legalMngApp()')
+                && str_contains($htmlOut, 'window.__LEGALMNG_STATE__')
+                && (bool) $htmlRes->seeElement('#ci4-html-main');
 
             $session->set('frontend_engine', 'vue');
             $vueOut = view('Modules\LegalMng\Views\legalmng\list\index', array_merge($baseViewData, ['frontendEngine' => 'vue']));
             $vueRes = new TestResponse(Services::response()->setBody($vueOut));
-            $vueOk  = str_contains($vueOut, "window.vueComponent = 'LegalMngList'") && str_contains($vueOut, 'window.__LEGALMNG_STATE__');
-            $vueRes->assertSeeElement('#app');
+            $vueOk  = str_contains($vueOut, "window.vueComponent = 'LegalMngList'")
+                && str_contains($vueOut, 'window.__LEGALMNG_STATE__')
+                && (bool) $vueRes->seeElement('#app');
 
             $samplePages = [
                 ['id' => 1, 'slug' => 'kvkk', 'title' => 'KVKK Clarification', 'content' => 'Sample KVKK text', 'showInFooter' => true, 'url' => site_url('legal/kvkk')],
@@ -347,11 +356,13 @@ final class LegalMngSelfTest extends BaseCommand
 
             $session->set('frontend_engine', 'html');
             $showHtmlOut = view('Modules\LegalMng\Views\legalmng\show\index', array_merge($showViewData, ['frontendEngine' => 'html']));
-            (new TestResponse(Services::response()->setBody($showHtmlOut)))->assertSeeElement('#ci4-html-main');
+            $showHtmlOk  = str_contains($showHtmlOut, 'legalShowPage()')
+                && (bool) (new TestResponse(Services::response()->setBody($showHtmlOut)))->seeElement('#ci4-html-main');
 
             $session->set('frontend_engine', 'vue');
             $showVueOut = view('Modules\LegalMng\Views\legalmng\show\index', array_merge($showViewData, ['frontendEngine' => 'vue']));
-            (new TestResponse(Services::response()->setBody($showVueOut)))->assertSeeElement('#app');
+            $showVueOk  = str_contains($showVueOut, "window.vueComponent = 'LegalView'")
+                && (bool) (new TestResponse(Services::response()->setBody($showVueOut)))->seeElement('#app');
 
             $modalHtml = LegalRenderer::renderModalAndCookieBarHtml($samplePages, true, 'tr', false);
             $publicOut = view('Modules\LegalMng\Views\public\show', [
@@ -364,33 +375,88 @@ final class LegalMngSelfTest extends BaseCommand
                 'legalModalHtml' => $modalHtml,
             ]);
             $publicRes = new TestResponse(Services::response()->setBody($publicOut));
-            $publicRes->assertSee('KVKK Clarification');
-            $publicRes->assertSeeElement('#ci4-cookie-prefs-modal');
+            $publicOk  = (bool) $publicRes->see('KVKK Clarification')
+                && (bool) $publicRes->seeElement('#ci4-cookie-prefs-modal');
 
             $this->assertCheck(
                 '12. Runtime Dual-Engine TestResponse DOM assertions (HTML + Vue + Public) pass',
-                $htmlOk && $vueOk && str_contains($showHtmlOut, 'legalShowPage()') && str_contains($showVueOut, "window.vueComponent = 'LegalView'")
+                $htmlOk && $vueOk && $showHtmlOk && $showVueOk && $publicOk
             );
 
-            // 13. File hygiene (< 700 lines, < 40,000 bytes, pure LF)
+            // 13. File hygiene (< 700 lines, < 40,000 bytes, pure LF, zero custom CSS / select-none)
             $violations = [];
             $it         = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(APPPATH . 'Modules/LegalMng', \FilesystemIterator::SKIP_DOTS));
             foreach ($it as $file) {
                 if (! $file->isFile()) {
                     continue;
                 }
+                $path  = str_replace('\\', '/', $file->getPathname());
                 $raw   = (string) file_get_contents($file->getPathname());
                 $lines = count(explode("\n", $raw));
                 $bytes = $file->getSize();
                 if ($lines >= 700 || $bytes >= 40000 || str_contains($raw, "\r\n")) {
-                    $violations[] = basename($file->getPathname()) . " ({$lines}L / {$bytes}B)";
+                    $violations[] = basename($path) . " ({$lines}L / {$bytes}B)";
+                }
+                if (str_contains($path, '/Views/') || str_contains($path, '/Frontend/')) {
+                    if (str_contains($raw, 'select-none') || preg_match('/style\s*=\s*["\']/', $raw) === 1) {
+                        $violations[] = basename($path) . ' (forbidden select-none/inline-style)';
+                    }
                 }
             }
             $this->assertCheck(
-                '13. All LegalMng files obey < 700 lines, < 40,000 bytes & pure LF',
+                '13. All LegalMng files obey < 700 lines, < 40,000 bytes, pure LF & clean UI rules',
                 $violations === [],
                 $violations === [] ? '0 violations' : implode(', ', $violations)
             );
+
+            // 14. Zero-assumption audit regressions ([L-01]..[L-19])
+            $norm = LegalMngValidation::normalizeInput([
+                'slug'      => ' KVKK ',
+                'title_tr'  => 'null',
+                'is_active' => true,
+            ]);
+            $normOk = ($norm['slug'] ?? '') === 'kvkk'
+                && ($norm['title_tr'] ?? 'x') === ''
+                && ($norm['is_active'] ?? '') === '1';
+
+            $cookieEmpty   = LegalCookieBannerLibrary::resolveCookiePolicyUrl([]) === '';
+            $cookieKvkk    = str_ends_with(LegalCookieBannerLibrary::resolveCookiePolicyUrl([['slug' => 'kvkk']]), '/legal/kvkk');
+            $cookiePrivacy = str_ends_with(LegalCookieBannerLibrary::resolveCookiePolicyUrl([['slug' => 'kvkk'], ['slug' => 'privacy']]), '/legal/privacy');
+
+            $routesSrc    = (string) file_get_contents($baseDir . 'Config/Routes.php');
+            $registrarSrc = (string) file_get_contents($baseDir . 'Config/Registrar.php');
+            $profileSrc   = is_file(APPPATH . 'Modules/Profile/Libraries/ProfileAuditAndIdentityLibrary.php')
+                ? (string) file_get_contents(APPPATH . 'Modules/Profile/Libraries/ProfileAuditAndIdentityLibrary.php')
+                : '';
+            $lifecycleSrc = is_file(APPPATH . 'Modules/UserMng/Libraries/UserAccountLifecycleLibrary.php')
+                ? (string) file_get_contents(APPPATH . 'Modules/UserMng/Libraries/UserAccountLifecycleLibrary.php')
+                : '';
+            $pubShowSrc   = (string) file_get_contents($baseDir . 'Views/public/show.php');
+            $showScpSrc   = (string) file_get_contents($baseDir . 'Views/legalmng/show/script.php');
+
+            $regOk = $normOk
+                && $cookieEmpty
+                && $cookieKvkk
+                && $cookiePrivacy
+                && LegalPolicyAndTemplateLibrary::MASKED_VALUE === '***'
+                && str_contains($ctrlSrc, 'csrf_header()')
+                && str_contains($ctrlSrc, 'isDuplicateKeyException')
+                && str_contains($routesSrc, "'custom_permission:legalmng.access', 'session'")
+                && strrpos($registrarSrc, 'CSRF::class') !== false
+                && strrpos($registrarSrc, 'CSRF::class') < strrpos($registrarSrc, 'LegalConsentFilter::class')
+                && str_contains($listVue, 'imprintForm')
+                && str_contains($listVue, 'sudoError')
+                && str_contains($listVue, 'busyAction')
+                && str_contains($listVue, 'readonly_tooltip')
+                && str_contains($htmlList, 'table-row')
+                && str_contains($htmlList, 'aria-pressed')
+                && str_contains($viewVue, 'popstate')
+                && str_contains($showScpSrc, 'popstate')
+                && str_contains($pubShowSrc, "\$footerPages !== []")
+                && ($profileSrc === '' || str_contains($profileSrc, "where('action', 'legal_consent')"))
+                && ($lifecycleSrc === '' || str_contains($lifecycleSrc, 'userMarketingConsent_'));
+
+            $this->assertCheck('14. Zero-assumption audit regressions ([L-01]..[L-19]) verified', $regOk);
         } catch (\Throwable $e) {
             $this->assertCheck('Unexpected runtime exception in LegalMngSelfTest', false, $e->getMessage());
         } finally {
@@ -417,8 +483,9 @@ final class LegalMngSelfTest extends BaseCommand
             if (class_exists(PublicLayoutContextLibrary::class)) {
                 PublicLayoutContextLibrary::clearCache();
             }
-            Services::injectMock('request', Services::incomingrequest(null, false));
+            Services::injectMock('request', $origReq);
             Services::resetSingle('security');
+            Services::resetSingle('response');
         }
 
         CLI::write('------------------------------------------------------------------', 'cyan');

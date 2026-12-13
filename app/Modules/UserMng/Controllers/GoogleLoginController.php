@@ -14,6 +14,7 @@ use Modules\Profile\Libraries\GoogleOAuthLibrary;
 use Modules\Profile\Models\ProfileModel;
 use Modules\Profile\Models\UserEmailVerificationModel;
 use Modules\UserMng\Entities\User;
+use Modules\UserMng\Libraries\UserAccountLifecycleLibrary;
 use Modules\UserMng\Models\UserModel;
 use Modules\UserMng\Validation\GoogleCompleteValidation;
 use Psr\Log\LoggerInterface;
@@ -366,19 +367,19 @@ final class GoogleLoginController extends BaseController
 
             $this->userModel->addToDefaultGroup($user);
 
-            $cleanName = mb_substr(trim($name), 0, 100);
-            if ($cleanName !== '') {
-                $profileModel = new ProfileModel();
-                $profileModel->insert([
-                    'user_id'   => (int) $user->id,
-                    'full_name' => $cleanName,
-                ]);
-            }
+            $nameParts    = self::splitFullNameForProfile($name, $username);
+            $profileModel = new ProfileModel();
+            $profileModel->insert([
+                'user_id'    => (int) $user->id,
+                'first_name' => $nameParts['first_name'],
+                'last_name'  => $nameParts['last_name'],
+                'full_name'  => $nameParts['full_name'],
+            ]);
 
             (new UserEmailVerificationModel())->linkGoogleIdentity(
                 (int) $user->id,
                 $googleId,
-                $cleanName !== '' ? $cleanName : $username,
+                $nameParts['full_name'],
                 $email,
                 $picture,
                 ''
@@ -488,6 +489,44 @@ final class GoogleLoginController extends BaseController
     }
 
     /**
+     * Splits a Google OAuth display name (or username fallback) into `first_name`, `last_name`, and `full_name`.
+     *
+     * @param string $rawName          Raw Google display name
+     * @param string $fallbackUsername Fallback chosen username
+     *
+     * @return array{first_name: string, last_name: string, full_name: string}
+     */
+    public static function splitFullNameForProfile(string $rawName, string $fallbackUsername): array
+    {
+        $clean = trim((string) preg_replace('/\s+/u', ' ', $rawName));
+        if ($clean === '') {
+            $fromUser = trim(str_replace('.', ' ', $fallbackUsername));
+            $clean    = $fromUser !== '' ? $fromUser : 'User';
+        }
+
+        $clean = mb_substr($clean, 0, 100);
+        $parts = preg_split('/\s+/u', $clean) ?: [];
+        if (count($parts) >= 2) {
+            $lastName  = mb_substr((string) array_pop($parts), 0, 50);
+            $firstName = mb_substr(implode(' ', $parts), 0, 50);
+        } else {
+            $firstName = mb_substr((string) ($parts[0] ?? 'User'), 0, 50);
+            $lastName  = '';
+        }
+
+        $fullName = trim($firstName . ' ' . $lastName);
+        if ($fullName === '') {
+            $fullName = $clean;
+        }
+
+        return [
+            'first_name' => $firstName,
+            'last_name'  => $lastName,
+            'full_name'  => mb_substr($fullName, 0, 100),
+        ];
+    }
+
+    /**
      * Checks whether the Shield account is banned or inactive.
      *
      * @param \CodeIgniter\Shield\Entities\User $user Shield user entity
@@ -496,7 +535,7 @@ final class GoogleLoginController extends BaseController
      */
     private function isAccountBlocked(\CodeIgniter\Shield\Entities\User $user): bool
     {
-        return $user->isBanned() || (int) ($user->active ?? 1) !== 1;
+        return UserAccountLifecycleLibrary::isUserBlockedFromAuth($user);
     }
 
     /**

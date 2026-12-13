@@ -54,7 +54,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
 
             <div class="flex flex-wrap items-center gap-2">
                 <template x-if="!canAction">
-                    <span class="badge-warning"><i class="pi pi-eye text-xs"></i> <?= esc(lang('LegalMng.readonly_badge')) ?></span>
+                    <span title="<?= esc(lang('LegalMng.readonly_tooltip'), 'attr') ?>" class="badge-warning"><i class="pi pi-eye text-xs"></i> <?= esc(lang('LegalMng.readonly_badge')) ?></span>
                 </template>
                 <template x-if="canHostPreview">
                     <a href="<?= esc(site_url('/preview-page/register'), 'attr') ?>" target="_blank" rel="noopener noreferrer" class="btn-outline">
@@ -64,14 +64,14 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                 </template>
 
                 <template x-if="canAction && canView">
-                    <button type="button" @click="showImprintModal = true" class="btn-outline">
+                    <button type="button" @click="openImprintModal()" class="btn-outline">
                         <i class="pi pi-building text-xs"></i>
                         <span><?= esc(lang('LegalMng.btn_company_imprint')) ?></span>
                     </button>
                 </template>
 
                 <template x-if="canAction">
-                    <button type="button" @click="seedDefaults()" class="btn-outline">
+                    <button type="button" :disabled="busyAction" @click="seedDefaults()" class="btn-outline disabled:opacity-50">
                         <i class="pi pi-sync text-xs"></i>
                         <span><?= esc(lang('LegalMng.btn_seed_defaults')) ?></span>
                     </button>
@@ -134,7 +134,9 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                     foreach ($policyItems as $pItem): ?>
                         <button
                             type="button"
-                            :disabled="!canAction"
+                            :disabled="!canAction || busyAction"
+                            :aria-pressed="policySettings.<?= esc($pItem['key']) ?> ? 'true' : 'false'"
+                            :title="!canAction ? '<?= esc(lang('LegalMng.readonly_tooltip'), 'js') ?>' : ''"
                             @click="togglePolicy('<?= esc($pItem['key'], 'js') ?>')"
                             :class="[policySettings.<?= esc($pItem['key']) ?> ? 'bg-lightsuccess dark:bg-darksuccess border-success/30 text-successemphasis dark:text-success' : 'bg-lightgray dark:bg-darkgray/50 border-ld text-muted', canAction ? 'cursor-pointer' : 'cursor-default opacity-85']"
                             class="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs font-semibold transition"
@@ -186,15 +188,15 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-border dark:divide-darkborder text-xs">
-                        <template x-for="row in filteredPages()" :key="row.id">
-                            <tr class="light-dark-hoverbg transition-colors">
+                        <template x-for="(row, idx) in filteredPages()" :key="row.id">
+                            <tr class="table-row">
                                 <td class="px-4 py-3 text-center">
                                     <div class="inline-flex items-center gap-1">
                                         <span class="px-2 py-0.5 rounded-md bg-lightgray dark:bg-darkgray font-mono font-bold text-ld" x-text="row.sort_order"></span>
                                         <template x-if="canAction">
                                             <div class="flex flex-col">
-                                                <button type="button" @click="reorderRow(row, 'up')" class="text-muted hover:text-primary cursor-pointer leading-none p-0.5"><i class="pi pi-chevron-up text-xs"></i></button>
-                                                <button type="button" @click="reorderRow(row, 'down')" class="text-muted hover:text-primary cursor-pointer leading-none p-0.5"><i class="pi pi-chevron-down text-xs"></i></button>
+                                                <button type="button" :disabled="busyAction || (searchQuery === '' && idx === 0)" @click="reorderRow(row, 'up')" aria-label="<?= esc(lang('LegalMng.reorder_up'), 'attr') ?>" title="<?= esc(lang('LegalMng.reorder_up'), 'attr') ?>" class="text-muted hover:text-primary cursor-pointer leading-none p-0.5 disabled:opacity-35 disabled:cursor-default"><i class="pi pi-chevron-up text-xs"></i></button>
+                                                <button type="button" :disabled="busyAction || (searchQuery === '' && idx === filteredPages().length - 1)" @click="reorderRow(row, 'down')" aria-label="<?= esc(lang('LegalMng.reorder_down'), 'attr') ?>" title="<?= esc(lang('LegalMng.reorder_down'), 'attr') ?>" class="text-muted hover:text-primary cursor-pointer leading-none p-0.5 disabled:opacity-35 disabled:cursor-default"><i class="pi pi-chevron-down text-xs"></i></button>
                                             </div>
                                         </template>
                                     </div>
@@ -245,7 +247,9 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                                 <td class="px-4 py-3 text-center">
                                     <button
                                         type="button"
-                                        :disabled="!canAction"
+                                        :disabled="!canAction || busyAction"
+                                        :aria-pressed="Number(row.is_active) === 1 ? 'true' : 'false'"
+                                        :title="!canAction ? '<?= esc(lang('LegalMng.readonly_tooltip'), 'js') ?>' : ''"
                                         @click="toggleActive(row)"
                                         :class="[Number(row.is_active) === 1 ? 'bg-lightsuccess dark:bg-darksuccess text-successemphasis dark:text-success border-success/30' : 'bg-lightgray dark:bg-darkgray text-muted border-ld', canAction ? 'cursor-pointer' : 'cursor-default opacity-85']"
                                         class="px-2.5 py-1 rounded-full text-xs font-semibold border transition"
@@ -261,14 +265,15 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                                             rel="noopener noreferrer"
                                             class="btn-action-view"
                                             title="<?= esc(lang('LegalMng.btn_view_page'), 'attr') ?>"
+                                            aria-label="<?= esc(lang('LegalMng.btn_view_page'), 'attr') ?>"
                                         >
                                             <i class="pi pi-eye text-xs"></i>
                                         </a>
                                         <template x-if="canAction && canView">
-                                            <button type="button" @click="openModal(row)" class="btn-action-edit" title="<?= esc(lang('App.action.edit'), 'attr') ?>"><i class="pi pi-pencil text-xs"></i></button>
+                                            <button type="button" @click="openModal(row)" class="btn-action-edit" title="<?= esc(lang('App.action.edit'), 'attr') ?>" aria-label="<?= esc(lang('App.action.edit'), 'attr') ?>"><i class="pi pi-pencil text-xs"></i></button>
                                         </template>
                                         <template x-if="canAction">
-                                            <button type="button" @click="openDeleteModal(row)" class="btn-action-delete" title="<?= esc(lang('LegalMng.btn_delete'), 'attr') ?>"><i class="pi pi-trash text-xs"></i></button>
+                                            <button type="button" :disabled="busyAction" @click="openDeleteModal(row)" class="btn-action-delete disabled:opacity-50" title="<?= esc(lang('LegalMng.btn_delete'), 'attr') ?>" aria-label="<?= esc(lang('LegalMng.btn_delete'), 'attr') ?>"><i class="pi pi-trash text-xs"></i></button>
                                         </template>
                                     </div>
                                 </td>
@@ -296,14 +301,14 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
 
                     <div class="space-y-3.5">
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div><label class="form-label text-xs"><?= esc(lang('LegalMng.field_slug')) ?> *</label><input x-model="form.slug" type="text" placeholder="about, kvkk, terms, privacy" class="form-control text-xs font-mono" /></div>
+                            <div><label class="form-label text-xs"><?= esc(lang('LegalMng.field_slug')) ?> *</label><input x-model="form.slug" type="text" maxlength="64" required placeholder="about, kvkk, terms, privacy" class="form-control text-xs font-mono" /></div>
                             <div><label class="form-label text-xs"><?= esc(lang('LegalMng.field_sort_order')) ?></label><input x-model.number="form.sort_order" type="number" min="1" max="999" class="form-control text-xs" /></div>
                         </div>
 
-                        <div><label class="form-label text-xs"><?= esc(lang('LegalMng.field_title_tr')) ?> *</label><input x-model="form.title_tr" type="text" class="form-control text-xs" /></div>
-                        <div><label class="form-label text-xs"><?= esc(lang('LegalMng.field_content_tr')) ?> *</label><textarea x-model="form.content_tr" rows="5" class="form-control text-xs"></textarea></div>
+                        <div><label class="form-label text-xs"><?= esc(lang('LegalMng.field_title_tr')) ?> *</label><input x-model="form.title_tr" type="text" minlength="2" maxlength="255" required class="form-control text-xs" /></div>
+                        <div><label class="form-label text-xs"><?= esc(lang('LegalMng.field_content_tr')) ?> *</label><textarea x-model="form.content_tr" rows="5" minlength="10" required class="form-control text-xs"></textarea></div>
 
-                        <div class="pt-2 border-t border-ld"><label class="form-label text-xs"><?= esc(lang('LegalMng.field_title_en')) ?></label><input x-model="form.title_en" type="text" class="form-control text-xs" /></div>
+                        <div class="pt-2 border-t border-ld"><label class="form-label text-xs"><?= esc(lang('LegalMng.field_title_en')) ?></label><input x-model="form.title_en" type="text" maxlength="255" class="form-control text-xs" /></div>
                         <div><label class="form-label text-xs"><?= esc(lang('LegalMng.field_content_en')) ?></label><textarea x-model="form.content_en" rows="4" class="form-control text-xs"></textarea></div>
 
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-ld">
@@ -343,12 +348,12 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                        <div class="sm:col-span-2"><label class="form-label text-xs"><?= esc(lang('LegalMng.field_company_name')) ?></label><input x-model="companyImprint.companyName" type="text" class="form-control text-xs" /></div>
-                        <div class="sm:col-span-2"><label class="form-label text-xs"><?= esc(lang('LegalMng.field_company_address')) ?></label><input x-model="companyImprint.companyAddress" type="text" class="form-control text-xs" /></div>
-                        <div><label class="form-label text-xs"><?= esc(lang('LegalMng.field_company_email')) ?></label><input x-model="companyImprint.companyEmail" type="email" class="form-control text-xs font-mono" /></div>
-                        <div><label class="form-label text-xs"><?= esc(lang('LegalMng.field_company_phone')) ?></label><input x-model="companyImprint.companyPhone" type="text" class="form-control text-xs font-mono" /></div>
-                        <div><label class="form-label text-xs"><?= esc(lang('LegalMng.field_company_tax_no')) ?></label><input x-model="companyImprint.companyTaxNo" type="text" class="form-control text-xs font-mono" /></div>
-                        <div><label class="form-label text-xs"><?= esc(lang('LegalMng.field_company_kep')) ?></label><input x-model="companyImprint.companyKep" type="text" class="form-control text-xs font-mono" /></div>
+                        <div class="sm:col-span-2"><label class="form-label text-xs"><?= esc(lang('LegalMng.field_company_name')) ?></label><input x-model="imprintForm.companyName" type="text" maxlength="255" class="form-control text-xs" /></div>
+                        <div class="sm:col-span-2"><label class="form-label text-xs"><?= esc(lang('LegalMng.field_company_address')) ?></label><input x-model="imprintForm.companyAddress" type="text" maxlength="255" class="form-control text-xs" /></div>
+                        <div><label class="form-label text-xs"><?= esc(lang('LegalMng.field_company_email')) ?></label><input x-model="imprintForm.companyEmail" type="email" maxlength="190" class="form-control text-xs font-mono" /></div>
+                        <div><label class="form-label text-xs"><?= esc(lang('LegalMng.field_company_phone')) ?></label><input x-model="imprintForm.companyPhone" type="text" maxlength="64" inputmode="tel" class="form-control text-xs font-mono" /></div>
+                        <div><label class="form-label text-xs"><?= esc(lang('LegalMng.field_company_tax_no')) ?></label><input x-model="imprintForm.companyTaxNo" type="text" maxlength="120" class="form-control text-xs font-mono" /></div>
+                        <div><label class="form-label text-xs"><?= esc(lang('LegalMng.field_company_kep')) ?></label><input x-model="imprintForm.companyKep" type="email" maxlength="190" class="form-control text-xs font-mono" /></div>
                     </div>
 
                     <div class="form-actions">
@@ -369,6 +374,11 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                             <h3 class="text-sm font-bold text-ld"><?= esc(lang('LegalMng.sudo_title')) ?></h3>
                             <p class="text-xs text-muted mt-0.5"><?= esc(lang('LegalMng.sudo_desc')) ?></p>
                         </div>
+                    </div>
+
+                    <div x-show="sudoError !== ''" x-cloak class="alert-error text-xs">
+                        <i class="pi pi-exclamation-triangle"></i>
+                        <span x-text="sudoError"></span>
                     </div>
 
                     <div>

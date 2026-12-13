@@ -154,6 +154,10 @@ export function createProfileActionsController(refs, profileHttp, isCancel, t, s
         if (refs.isMagicLogin) {
           refs.isMagicLogin.value = false
         }
+        if (refs.hasLocalPassword) {
+          refs.hasLocalPassword.value = data.hasLocalPassword !== undefined ? Boolean(data.hasLocalPassword) : true
+        }
+        syncCache()
         showSuccess(data.message || t('Profile.password_update_success'))
       }
     )
@@ -347,10 +351,14 @@ export function createProfileActionsController(refs, profileHttp, isCancel, t, s
     if (refs.isSuperAdmin.value) {
       return
     }
+    const requiresPwd = !refs.hasLocalPassword || refs.hasLocalPassword.value
+    const body = requiresPwd
+      ? { currentPassword: refs.deletePasswordInput.value }
+      : { confirmIdentity: refs.deleteIdentityInput.value }
     runAction(
       refs.accountDeleting,
       PROFILE_API.deleteAccount,
-      toProfileFormData({ currentPassword: refs.deletePasswordInput.value }),
+      toProfileFormData(body),
       t('Profile.unexpected_error'),
       (data) => {
         window.location.assign(data.redirectUrl || '/login')
@@ -362,8 +370,13 @@ export function createProfileActionsController(refs, profileHttp, isCancel, t, s
     if (refs.accountDeleting.value || refs.isSuperAdmin.value) {
       return
     }
-    if (!refs.deletePasswordInput.value) {
+    const requiresPwd = !refs.hasLocalPassword || refs.hasLocalPassword.value
+    if (requiresPwd && !refs.deletePasswordInput.value) {
       showError(t('Profile.current_password_incorrect'))
+      return
+    }
+    if (!requiresPwd && !String(refs.deleteIdentityInput?.value || '').trim()) {
+      showError(t('Profile.validation.delete_identity_required'))
       return
     }
     refs.confirmModalState.value = {

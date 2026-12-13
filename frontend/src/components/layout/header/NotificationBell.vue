@@ -9,6 +9,7 @@ import { useI18n } from '@/composables/useI18n'
 import { usePageRouter } from '@/composables/usePageRouter'
 import { useToast } from '@/composables/useToast'
 import httpClient from '@/utils/httpClient'
+import { submitPostNavigation } from '@/utils/globalCsrf'
 import { toSafeHref } from '@/utils/formatters'
 
 const { t } = useI18n()
@@ -102,11 +103,22 @@ const resolveItemHref = (item) => toSafeHref(item?.url || item?.readUrl || '/das
  * @param {Record<string, any>} item Notification item
  * @returns {boolean} True when target is external
  */
-const isExternalHref = (item) => /^https?:\/\//i.test(String(item?.url || item?.readUrl || '').trim())
+const isExternalHref = (item) => {
+  const href = resolveItemHref(item)
+  if (!/^https?:\/\//i.test(href) || typeof window === 'undefined' || !window.location) {
+    return false
+  }
+  try {
+    return new URL(href, window.location.origin).origin !== window.location.origin
+  } catch {
+    return false
+  }
+}
 
 /**
  * Marks a notification alert as read when configured and navigates to its destination.
- * Uses `httpClient`, enforces per-item locking, and aborts state mutation on server failure.
+ * Uses `httpClient` (or CSRF `POST` fallback for `readPostUrl`), enforces per-item locking,
+ * and aborts state mutation on server failure.
  *
  * @param {Record<string, any>} tab Active notification tab object
  * @param {Record<string, any>} item Selected notification item
@@ -125,6 +137,9 @@ const handleAlertClick = async (tab, item) => {
       if (safeApi !== '#') {
         const res = await httpClient.post(safeApi, { alertId: item.id })
         const json = res?.data || null
+        if (json?.status === 'error' || json?.success === false) {
+          throw new Error('Notification mark-read failed')
+        }
         if (Array.isArray(json?.userMenuTabs)) {
           rawTabs.value = json.userMenuTabs
           window.__USER_MENU_TABS__ = json.userMenuTabs
@@ -132,6 +147,7 @@ const handleAlertClick = async (tab, item) => {
           tab.items = (tab.items || []).filter((x) => x.id !== item.id)
           tab.unreadCount = Math.max(0, Number(tab.unreadCount || 1) - 1)
         }
+        window.dispatchEvent(new CustomEvent('usermenu-tabs-updated', { detail: { tabs: rawTabs.value } }))
         if (Array.isArray(json?.bannerAnnouncements)) {
           window.dispatchEvent(new CustomEvent('banner-announcements-updated', { detail: json.bannerAnnouncements }))
         }
@@ -143,6 +159,14 @@ const handleAlertClick = async (tab, item) => {
       if (processingAlertKey.value === lockKey) {
         processingAlertKey.value = ''
       }
+    }
+  } else if (item?.readPostUrl) {
+    const safePost = toSafeHref(item.readPostUrl, false)
+    if (safePost !== '#') {
+      processingAlertKey.value = lockKey
+      closeDropdown()
+      submitPostNavigation(safePost)
+      return
     }
   }
 
@@ -164,6 +188,9 @@ const handleMarkAllRead = async (tab) => {
   try {
     const res = await httpClient.post(safeApi, {})
     const json = res?.data || null
+    if (json?.status === 'error' || json?.success === false) {
+      throw new Error('Notification mark-all-read failed')
+    }
     if (Array.isArray(json?.userMenuTabs)) {
       rawTabs.value = json.userMenuTabs
       window.__USER_MENU_TABS__ = json.userMenuTabs
@@ -171,6 +198,7 @@ const handleMarkAllRead = async (tab) => {
       tab.items = []
       tab.unreadCount = 0
     }
+    window.dispatchEvent(new CustomEvent('usermenu-tabs-updated', { detail: { tabs: rawTabs.value } }))
     if (Array.isArray(json?.bannerAnnouncements)) {
       window.dispatchEvent(new CustomEvent('banner-announcements-updated', { detail: json.bannerAnnouncements }))
     }
@@ -282,12 +310,14 @@ onUnmounted(() => {
 
       <!-- Module Tabs Bar -->
       <div class="space-y-2.5">
-        <nav class="sub-tab-bar overflow-x-auto flex-nowrap" role="tablist">
+        <nav class="sub-tab-bar overflow-x-auto flex-nowrap" role="tablist" :aria-label="t('App.header.notifications')">
           <button
             v-for="tab in allTabs"
             :key="tab.key"
             type="button"
             role="tab"
+            :id="'vue-bell-tab-' + tab.key"
+            :aria-controls="'vue-bell-panel-' + tab.key"
             :aria-selected="selectedTabKey === tab.key"
             @click.stop="selectedTabKey = tab.key"
             :class="['sub-tab-item shrink-0', selectedTabKey === tab.key ? 'sub-tab-item-active' : '']"
@@ -303,7 +333,13 @@ onUnmounted(() => {
         </nav>
 
         <!-- Active Module Tab Items -->
-        <div v-if="currentActiveTab" class="space-y-1.5">
+        <div
+          v-if="currentActiveTab"
+          role="tabpanel"
+          :id="'vue-bell-panel-' + currentActiveTab.key"
+          :aria-labelledby="'vue-bell-tab-' + currentActiveTab.key"
+          class="space-y-1.5"
+        >
           <div v-if="Array.isArray(currentActiveTab.items) && currentActiveTab.items.length > 0" class="space-y-1.5 max-h-64 overflow-y-auto pr-0.5">
             <a
               v-for="item in currentActiveTab.items"

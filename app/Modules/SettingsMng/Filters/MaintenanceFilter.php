@@ -9,6 +9,7 @@ use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\SettingsMng\Libraries\HostProfileLibrary;
+use Modules\SettingsMng\Libraries\SettingsStateLibrary;
 
 /**
  * Platform Maintenance Mode Filter.
@@ -47,10 +48,8 @@ final class MaintenanceFilter implements FilterInterface
             return;
         }
 
-        $uriPath = $isSelfTest
-            ? $request->getUri()->getPath()
-            : service('uri')->getPath();
-        $uri = HostProfileLibrary::normalizeRoutePath((string) $uriPath);
+        $uriPath = $request->getUri()->getPath();
+        $uri     = HostProfileLibrary::normalizeRoutePath((string) $uriPath);
 
         // Safe public paths accessible during maintenance mode
         $allowedPatterns = [
@@ -61,6 +60,8 @@ final class MaintenanceFilter implements FilterInterface
             'forgot-password',
             'sifremi-unuttum',
             'logout',
+            'legal/*',
+            'support/contact',
             'dist/*',
             'assets/*',
             'uploads/*',
@@ -93,6 +94,8 @@ final class MaintenanceFilter implements FilterInterface
         );
 
         if ($wantsJson) {
+            SettingsStateLibrary::syncRuntimeLocale($request);
+
             return service('response')
                 ->noCache()
                 ->setStatusCode(503)
