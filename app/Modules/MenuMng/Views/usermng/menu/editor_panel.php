@@ -327,7 +327,7 @@
     </form>
    </div>
 
-<script>
+<script <?= csp_script_nonce() ?>>
     /**
      * Pure form, tree-collapse, and drag-and-drop helpers for the MenuMng Alpine view.
      */

@@ -21,7 +21,7 @@ $flashPayload = $flashSuccess
     : ($flashError ? ['status' => 'error', 'message' => $flashError] : null);
 $jsonFlags    = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     window.vueModule = 'sample';
     window.vuePage = 'list';
     window.vueFlash = <?= json_encode($flashPayload, $jsonFlags) ?>;

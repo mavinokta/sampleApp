@@ -11,7 +11,7 @@
  * @var \CodeIgniter\View\View $this
  */
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 window.__profileUiHelpers = {
     /**
      * Synchronizes rotated CSRF tokens across hidden inputs, meta tags, and global helper.

@@ -40,7 +40,7 @@ $publicBooks          = (array) ($publicCtx['publicBooks'] ?? []);
         <link rel="icon" type="image/svg+xml" href="<?= esc($faviconDataUri, 'attr') ?>">
     <?php endif; ?>
     <title><?= esc(lang('BiblioSystem.landing.page_title')) ?></title>
-    <script>
+    <script <?= csp_script_nonce() ?>>
         (function() {
             const def = <?= json_encode($landDefaultTheme, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
             const allow = <?= json_encode($landAllowThemeSwitch, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
@@ -78,7 +78,7 @@ $publicBooks          = (array) ($publicCtx['publicBooks'] ?? []);
     <?php if (! $hasViteCss): ?>
         <?= $this->include('Modules\ThemeMng\Views\layout\tailwind_cdn_fallback', ['debug' => false]) ?>
     <?php endif; ?>
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js" integrity="sha384-X9kJyAubVxnP0hcA+AMMs21U445qsnqhnUF8EBlEpP3a42Kh/JwWjlv2ZcvGfphb" crossorigin="anonymous"></script>
+    <script <?= csp_script_nonce() ?> defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js" integrity="sha384-X9kJyAubVxnP0hcA+AMMs21U445qsnqhnUF8EBlEpP3a42Kh/JwWjlv2ZcvGfphb" crossorigin="anonymous"></script>
 </head>
 <body class="min-h-full font-sans bg-white dark:bg-dark text-ld antialiased selection:bg-primary selection:text-white transition-colors duration-200 overflow-x-hidden">
 

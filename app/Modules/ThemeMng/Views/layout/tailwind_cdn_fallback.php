@@ -13,7 +13,7 @@
 ?>
     <!-- Tailwind CSS v4 Browser & PrimeIcons CDN Fallback (Loaded only when Vite CSS is not built yet) -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/primeicons@8.0.2/primeicons.css" integrity="sha384-DAHPN4EswgtmFVKsZVOMNEkuoxH+fQGqsQW7kMLm5ulr1fFsbBcBQTMptgc5fgJ+" crossorigin="anonymous">
-    <script>
+    <script <?= csp_script_nonce() ?>>
         (function() {
             const tag = 'st' + 'yle';
             const el = document.createElement(tag);
@@ -127,4 +127,4 @@
             document.head.appendChild(el);
         })();
     </script>
-    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11/dist/index.global.js" integrity="sha384-XXN6/S6yXj8EpXnBTw3JGR9ZM+hixGxFCLYn0FHtg9cWh0ziKmAgTPEhecbCDOmj" crossorigin="anonymous"></script>
+    <script <?= csp_script_nonce() ?> src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11/dist/index.global.js" integrity="sha384-XXN6/S6yXj8EpXnBTw3JGR9ZM+hixGxFCLYn0FHtg9cWh0ziKmAgTPEhecbCDOmj" crossorigin="anonymous"></script>

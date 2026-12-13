@@ -16,7 +16,7 @@ $vuePerms           = [
     'canBookAccess' => (bool) ($canBookAccess ?? true),
 ];
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     window.vueModule = 'bibliocategory';
     window.vuePage = 'edit';
     window.itemId = <?= (int) $resolvedCategoryId ?>;

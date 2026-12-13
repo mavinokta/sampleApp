@@ -49,7 +49,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
             </div>
 
             <div class="flex flex-wrap items-center gap-2 print:hidden">
-                <button type="button" onclick="window.print()" class="btn-outline">
+                <button type="button" data-print-page="1" class="btn-outline">
                     <i class="pi pi-print text-xs"></i>
                     <span><?= esc(lang('LegalMng.public_print_btn')) ?></span>
                 </button>

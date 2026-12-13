@@ -12,7 +12,7 @@
  */
 $resolvedBookId = isset($book) ? (int) ($book->id ?? 0) : 0;
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     window.vueModule = 'bibliobook';
     window.vuePage = 'show';
     window.itemId = <?= (int) $resolvedBookId ?>;

@@ -34,7 +34,7 @@ $csrfPayload = [
     'hash'       => csrf_hash(),
 ];
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     window.vueModule = 'settings';
     window.vuePage = 'main';
     window.vueComponent = 'SiteSettings';

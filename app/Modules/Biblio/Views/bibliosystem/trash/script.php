@@ -8,7 +8,7 @@
  * @var \CodeIgniter\View\View $this
  */
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 /**
  * Alpine.js component factory for the Recycle Bin screen (`bibliosystem/trash/index.php`).
  *

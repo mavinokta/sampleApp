@@ -6,6 +6,7 @@ namespace Modules\SettingsMng\Libraries;
 
 use ArrayObject;
 use CodeIgniter\Events\Events;
+use CodeIgniter\HTTP\ContentSecurityPolicy;
 
 /**
  * CspPolicyLibrary — Configurable Dual-Mode Content-Security-Policy (CSP) Policy & Violation Collector.
@@ -97,21 +98,45 @@ final class CspPolicyLibrary
         }
 
         return [
-            'default-src'     => "'self'",
+            'default-src'     => "'none'",
             'base-uri'        => "'self'",
             'object-src'      => "'none'",
             'frame-ancestors' => "'none'",
             'form-action'     => "'self' https://accounts.google.com",
-            'script-src'      => "'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net",
+            'script-src'      => "'self' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net",
             'style-src'       => "'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net",
             'font-src'        => "'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net",
             'img-src'         => "'self' data: blob: https://*.googleusercontent.com",
             'media-src'       => "'self' blob: data:",
             'worker-src'      => "'self' blob:",
             'child-src'       => "'self' blob:",
+            'manifest-src'    => "'self'",
             'connect-src'     => $connectSrc,
             'report-uri'      => '/csp-report',
         ];
+    }
+
+    /**
+     * Synchronizes CodeIgniter's native `ContentSecurityPolicy` instance (`service('csp')`) with
+     * the persisted runtime mode (`enforce` vs `report_only`) and dynamic module `csp.connect_sources`.
+     *
+     * @param ContentSecurityPolicy $csp Active CodeIgniter CSP service instance
+     *
+     * @return void
+     */
+    public static function configureNativeCsp(ContentSecurityPolicy $csp): void
+    {
+        if (! $csp->enabled()) {
+            return;
+        }
+
+        $isReportOnly = self::resolveMode() === self::MODE_REPORT_ONLY;
+        $csp->reportOnly($isReportOnly);
+
+        $extraOrigins = self::resolveDynamicConnectOrigins();
+        if ($extraOrigins !== []) {
+            $csp->addConnectSrc($extraOrigins, $isReportOnly);
+        }
     }
 
     /**

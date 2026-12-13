@@ -24,7 +24,7 @@ $legalState = [
 ];
 $legalJson = json_encode($legalState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     window.__LEGALMNG_STATE__ = <?= $legalJson ?>;
 
     /**

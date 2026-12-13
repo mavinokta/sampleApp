@@ -45,7 +45,7 @@ $alpinePayload = [
     ],
 ];
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     window.__MENULANG_PAYLOAD__ = <?= json_encode($alpinePayload, $jsonFlags) ?>;
 
     /**

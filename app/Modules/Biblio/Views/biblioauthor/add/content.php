@@ -12,7 +12,7 @@ $vuePerms = [
     'canBookAccess' => (bool) ($canBookAccess ?? true),
 ];
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     window.vueModule = 'biblioauthor';
     window.vuePage = 'add';
     window.vuePermissions = <?= json_encode($vuePerms, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;

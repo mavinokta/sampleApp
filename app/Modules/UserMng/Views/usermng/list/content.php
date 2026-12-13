@@ -37,7 +37,7 @@ if ($flashError === '' && is_array($flashErrors) && $flashErrors !== []) {
     $flashError = implode(' ', $flashErrors);
 }
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     window.vueModule = 'usermng';
     window.vuePage = 'list';
     window.usermngCsrf = <?= json_encode($csrfData, $jsonFlags) ?>;

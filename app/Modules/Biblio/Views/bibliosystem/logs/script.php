@@ -9,7 +9,7 @@
  */
 $bLogsJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 /**
  * Alpine.js component factory for the Activity Logs screen (`bibliosystem/logs/index.php`).
  *

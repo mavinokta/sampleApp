@@ -22,7 +22,7 @@ foreach (($books ?? []) as $bItem) {
     }
 }
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 const biblioBookListCsrf = <?= json_encode(['headerName' => csrf_header(), 'tokenName' => csrf_token(), 'hash' => csrf_hash()], $bListJsonFlags) ?>;
 const biblioBookListUrls = <?= json_encode([
     'activeBase'  => site_url('/bibliobook/active/'),

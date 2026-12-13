@@ -49,7 +49,7 @@ $alpinePayload = [
     ],
 ];
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     window.__ROLEMNG_PAYLOAD__ = <?= json_encode($alpinePayload, $jsonFlags) ?>;
     /**
      * Alpine.js state factory for RoleMng matrix management (`usermng/groups/index.php`).

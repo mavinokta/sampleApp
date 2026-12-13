@@ -40,7 +40,7 @@ $faviconDataUri = (string) ($faviconDataUri ?? '');
 <link rel="icon" type="image/svg+xml" href="<?= esc($faviconDataUri, 'attr') ?>">
 <?php endif; ?>
 <!-- Global Translations Data for Vue 3 SPA & JS Engine (Core Shell + Active Module Only) -->
-<script>
+<script <?= csp_script_nonce() ?>>
     window.__CURRENT_LANG__ = <?= json_encode($activeLang, $jsonFlags) ?>;
     window.__TRANSLATIONS__ = <?= $frontendEngine === 'vue' ? json_encode($allTranslations, JSON_UNESCAPED_UNICODE | $jsonFlags) : '{}' ?>;
     window.__MENU_GROUPS__ = <?= json_encode($dynamicMenuGroups, $jsonFlags) ?>;
@@ -121,10 +121,10 @@ $faviconDataUri = (string) ($faviconDataUri ?? '');
 
 <?php if ($frontendEngine !== 'vue'): ?>
 <!-- Alpine.js (Loaded only in HTML + Alpine mode) -->
-<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js" integrity="sha384-X9kJyAubVxnP0hcA+AMMs21U445qsnqhnUF8EBlEpP3a42Kh/JwWjlv2ZcvGfphb" crossorigin="anonymous"></script>
+<script <?= csp_script_nonce() ?> defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js" integrity="sha384-X9kJyAubVxnP0hcA+AMMs21U445qsnqhnUF8EBlEpP3a42Kh/JwWjlv2ZcvGfphb" crossorigin="anonymous"></script>
 <?php endif; ?>
 
-<script>
+<script <?= csp_script_nonce() ?>>
     /**
      * Synchronizes a rotated CSRF token across `<meta name="X-CSRF-TOKEN">`, hidden `<form>` inputs, and globals.
      *
@@ -176,4 +176,63 @@ $faviconDataUri = (string) ($faviconDataUri ?? '');
         }));
         return false;
     }
+
+    /**
+     * Global CSP-safe delegated UI event handlers replacing inline `on*=` HTML attributes.
+     */
+    document.addEventListener('change', (ev) => {
+        const el = ev.target && ev.target.closest ? ev.target.closest('[data-auto-submit]') : null;
+        if (el && el.form) {
+            el.form.submit();
+        }
+    });
+    document.addEventListener('error', (ev) => {
+        const el = ev.target;
+        if (el && el.nodeType === 1 && el.hasAttribute('data-hide-on-error')) {
+            el.classList.add('hidden');
+        }
+    }, true);
+    document.addEventListener('click', (ev) => {
+        const target = ev.target && ev.target.closest ? ev.target : null;
+        if (!target) {
+            return;
+        }
+        const clearEl = target.closest('[data-clear-session-keys]');
+        if (clearEl) {
+            try {
+                const keys = (clearEl.getAttribute('data-clear-session-keys') || '').split(',');
+                keys.forEach((k) => {
+                    const key = k.trim();
+                    if (key) {
+                        sessionStorage.removeItem(key);
+                    }
+                });
+            } catch (e) {}
+        }
+        if (target.closest('[data-print-page]')) {
+            window.print();
+            return;
+        }
+        if (target.closest('[data-open-cookie-prefs]')) {
+            ev.preventDefault();
+            if (typeof window.openCi4CookiePrefsModal === 'function') {
+                window.openCi4CookiePrefsModal();
+            }
+            return;
+        }
+        const copyEl = target.closest('[data-copy-text]');
+        if (copyEl && typeof window.copyTextToClipboard === 'function') {
+            window.copyTextToClipboard(copyEl.getAttribute('data-copy-text') || '');
+            return;
+        }
+        const delEl = target.closest('[data-confirm-delete-url]');
+        if (delEl) {
+            confirmDeleteAction(
+                ev,
+                delEl.getAttribute('data-confirm-delete-url') || '',
+                delEl.getAttribute('data-confirm-delete-title') || window.__DELETE_MODAL_DEFAULTS__.title,
+                delEl.getAttribute('data-confirm-delete-desc') || window.__DELETE_MODAL_DEFAULTS__.message
+            );
+        }
+    });
 </script>

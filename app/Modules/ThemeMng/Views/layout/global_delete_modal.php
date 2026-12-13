@@ -80,7 +80,7 @@
                 </div>
             </template>
         </div>
-        <script>
+        <script <?= csp_script_nonce() ?>>
         /**
          * Builds the Alpine.js controller for the shared HTML delete confirmation modal.
          *

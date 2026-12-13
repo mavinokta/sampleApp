@@ -115,7 +115,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
         </template>
     </template>
 </div>
-<script>
+<script <?= csp_script_nonce() ?>>
 /**
  * Builds the Alpine.js controller managing top pinned banners and mandatory acknowledgment modals.
  *

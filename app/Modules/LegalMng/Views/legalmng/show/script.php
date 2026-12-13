@@ -22,7 +22,7 @@ $legalPublicState = [
 ];
 $legalPublicJson = json_encode($legalPublicState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 window.__LEGAL_PUBLIC_STATE__ = <?= $legalPublicJson ?>;
 
 /**

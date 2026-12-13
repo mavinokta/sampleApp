@@ -155,7 +155,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                     <span class="text-xs font-semibold"><?= esc(lang('App.pagination.per_page')) ?></span>
                     <form action="<?= esc(site_url('/usermng'), 'attr') ?>" method="post" class="inline">
                         <?= csrf_field() ?>
-                        <select name="userLimit" onchange="this.form.submit()" class="rounded-md border border-ld bg-lightgray dark:bg-darkgray px-2 py-1 text-xs font-bold text-ld focus:outline-hidden cursor-pointer">
+                        <select name="userLimit" data-auto-submit="1" class="rounded-md border border-ld bg-lightgray dark:bg-darkgray px-2 py-1 text-xs font-bold text-ld focus:outline-hidden cursor-pointer">
                             <option value="10" <?= ($dataOption['limit'] ?? 10) == 10 ? 'selected' : '' ?>>10</option>
                             <option value="20" <?= ($dataOption['limit'] ?? 10) == 20 ? 'selected' : '' ?>>20</option>
                             <option value="50" <?= ($dataOption['limit'] ?? 10) == 50 ? 'selected' : '' ?>>50</option>
@@ -434,7 +434,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                             <span class="text-xs font-semibold"><?= esc(lang('App.pagination.per_page')) ?></span>
                             <form method="post" action="<?= esc(site_url('/usermng'), 'attr') ?>" class="inline">
                                 <?= csrf_field() ?>
-                                <select name="userLimit" onchange="this.form.submit()" class="rounded-md border border-ld bg-white dark:bg-dark px-2 py-1 text-xs font-bold text-ld focus:outline-hidden cursor-pointer">
+                                <select name="userLimit" data-auto-submit="1" class="rounded-md border border-ld bg-white dark:bg-dark px-2 py-1 text-xs font-bold text-ld focus:outline-hidden cursor-pointer">
                                     <option value="10" <?= ($dataOption['limit'] ?? 10) == 10 ? 'selected' : '' ?>>10</option>
                                     <option value="20" <?= ($dataOption['limit'] ?? 10) == 20 ? 'selected' : '' ?>>20</option>
                                     <option value="50" <?= ($dataOption['limit'] ?? 10) == 50 ? 'selected' : '' ?>>50</option>

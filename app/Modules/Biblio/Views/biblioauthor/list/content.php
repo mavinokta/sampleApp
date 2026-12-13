@@ -17,7 +17,7 @@ $flashPayload = $flashSuccess
     ? ['status' => 'success', 'message' => $flashSuccess]
     : ($flashError ? ['status' => 'error', 'message' => $flashError] : null);
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     window.vueModule = 'biblioauthor';
     window.vuePage = 'list';
     window.vueData = <?= json_encode($authors ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;

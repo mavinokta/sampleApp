@@ -9,7 +9,7 @@
  * @var \CodeIgniter\View\View $this
  */
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     if (typeof window.userMngAddApp !== 'function') {
         /**
          * Alpine.js state factory for the UserMng add form (`usermng/add/index.php`).

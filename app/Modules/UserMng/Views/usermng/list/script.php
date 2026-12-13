@@ -17,7 +17,7 @@ $csrfPayload = [
 ];
 $initialSearch = (string) ($search ?? ($dataLike['q'] ?? ''));
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     window.__USERMNG_LIST_CSRF__ = <?= json_encode($csrfPayload, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     if (typeof window.userMngListApp !== 'function') {
         /**

@@ -256,7 +256,7 @@
    </div>
   </template>
 
-<script>
+<script <?= csp_script_nonce() ?>>
     /**
      * Stateless Alpine.js pure helper functions for the MenuMng hierarchy manager view.
      */

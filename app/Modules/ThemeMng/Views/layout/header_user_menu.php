@@ -143,7 +143,7 @@ $userInitial     = mb_strtoupper($firstCharFixed, 'UTF-8');
             <a
                 role="menuitem"
                 href="<?= esc(site_url('/logout'), 'attr') ?>"
-                onclick="try{sessionStorage.removeItem('ci4_flash_toast');sessionStorage.removeItem('modulemng_selected_key');}catch(e){}"
+                data-clear-session-keys="ci4_flash_toast,modulemng_selected_key"
                 class="flex items-center gap-3 px-3 py-2 rounded-md text-xs font-medium text-error hover:bg-lighterror dark:hover:bg-darkerror transition"
             >
                 <i class="pi pi-sign-out text-sm"></i>

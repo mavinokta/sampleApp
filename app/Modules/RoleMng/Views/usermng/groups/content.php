@@ -29,7 +29,7 @@ $csrfPayload = [
 $flashSuccess = (string) (session()->getFlashdata('status') ?? session()->getFlashdata('success') ?? '');
 $flashError   = (string) (session()->getFlashdata('error') ?? '');
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     window.vueModule = 'rolemng';
     window.vuePage = 'list';
     window.vueComponent = 'UserMngGroups';

@@ -13,7 +13,7 @@ $editCsrfHeader = (string) ($csrfHeaderName ?? 'X-CSRF-TOKEN');
 $editCsrfHash   = (string) csrf_hash();
 $bEditJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 document.addEventListener('alpine:init', () => {
     Alpine.data('userEditState', () => ({
         activeTab: <?= json_encode($activeTab ?? '', $bEditJsonFlags) ?> || (new URLSearchParams(window.location.search)).get('tab') || 'profile',

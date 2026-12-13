@@ -14,7 +14,7 @@
  * @var bool|null                        $canHostPreview
  */
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     window.vueComponent = 'LegalMngList';
     window.__LEGALMNG_STATE__ = <?= json_encode([
         'legalPages'     => $legalPages ?? [],

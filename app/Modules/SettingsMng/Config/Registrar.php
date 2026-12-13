@@ -22,11 +22,12 @@ use Modules\SettingsMng\Libraries\HostRegistrarCacheLibrary;
 final class Registrar
 {
     /**
-     * Registers baseline URL/locale defaults (`indexPage`, `supportedLocales`) and dynamic allowed hostnames
-     * (`localhost`, `127.0.0.1`, `.env` `app.allowedHostnames.*`, and saved Host Profiles cache) into `Config\App`
-     * without altering stock `app/Config/App.php`.
+     * Registers baseline URL/locale defaults (`indexPage`, `supportedLocales`), native CI4 CSP
+     * (`CSPEnabled = true`), and dynamic allowed hostnames (`localhost`, `127.0.0.1`, `.env`
+     * `app.allowedHostnames.*`, and saved Host Profiles cache) into `Config\App` without altering
+     * stock `app/Config/App.php`.
      *
-     * @return array{allowedHostnames: list<string>, indexPage: string, supportedLocales: list<string>}
+     * @return array{allowedHostnames: list<string>, indexPage: string, supportedLocales: list<string>, CSPEnabled: bool}
      */
     public static function App(): array
     {
@@ -37,6 +38,41 @@ final class Registrar
             'allowedHostnames' => $allowedHosts,
             'indexPage'        => '',
             'supportedLocales' => ['tr', 'de'],
+            'CSPEnabled'       => true,
+        ];
+    }
+
+    /**
+     * Registers strict native CodeIgniter 4 Content Security Policy defaults (`default-src 'none'`,
+     * per-request `csp_script_nonce()`, zero `'unsafe-inline'` in `script-src`) into
+     * `Config\ContentSecurityPolicy` without altering stock `app/Config/ContentSecurityPolicy.php`.
+     *
+     * @return array<string, mixed>
+     */
+    public static function ContentSecurityPolicy(): array
+    {
+        return [
+            'reportOnly'     => false,
+            'reportURI'      => '/csp-report',
+            'autoNonce'      => false,
+            'defaultSrc'     => 'none',
+            'baseURI'        => 'self',
+            'objectSrc'      => 'none',
+            'frameAncestors' => 'none',
+            'formAction'     => ['self', 'https://accounts.google.com'],
+            'scriptSrc'      => ['self', 'unsafe-eval', 'wasm-unsafe-eval', 'https://cdn.jsdelivr.net'],
+            'scriptSrcElem'  => [],
+            'scriptSrcAttr'  => [],
+            'styleSrc'       => ['self', 'unsafe-inline', 'https://fonts.googleapis.com', 'https://cdn.jsdelivr.net'],
+            'styleSrcElem'   => [],
+            'styleSrcAttr'   => [],
+            'fontSrc'        => ['self', 'data:', 'https://fonts.gstatic.com', 'https://cdn.jsdelivr.net'],
+            'imageSrc'       => ['self', 'data:', 'blob:', 'https://*.googleusercontent.com'],
+            'mediaSrc'       => ['self', 'blob:', 'data:'],
+            'workerSrc'      => ['self', 'blob:'],
+            'childSrc'       => ['self', 'blob:'],
+            'manifestSrc'    => 'self',
+            'connectSrc'     => ['self', 'https://cdn.jsdelivr.net', 'https://storage.googleapis.com'],
         ];
     }
 

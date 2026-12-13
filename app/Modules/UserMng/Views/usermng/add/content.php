@@ -29,7 +29,7 @@ $oldInput = [
     'active'           => old('active', '1'),
 ];
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     window.vueModule = 'usermng';
     window.vuePage = 'add';
     window.usermngCsrf = {

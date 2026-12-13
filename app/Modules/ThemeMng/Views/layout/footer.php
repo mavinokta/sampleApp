@@ -37,7 +37,7 @@
             <span class="text-bordergray dark:text-darkborder">·</span>
             <button
                 type="button"
-                onclick="return window.openCi4CookiePrefsModal ? window.openCi4CookiePrefsModal() : false"
+                data-open-cookie-prefs="1"
                 class="hover:text-primary font-medium transition-colors cursor-pointer"
             ><?= esc($cookieBtnLabel) ?></button>
         </div>

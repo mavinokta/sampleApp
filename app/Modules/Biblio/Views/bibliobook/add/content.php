@@ -16,7 +16,7 @@ $vuePerms = [
     'canCreateCategory' => (bool) ($canCreateCategory ?? true),
 ];
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     window.vueModule = 'bibliobook';
     window.vuePage = 'add';
     window.vueCategories = <?= json_encode($vueCategories ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;

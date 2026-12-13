@@ -22,7 +22,7 @@ $defaultTabState = [
     'authors'            => $tabData['authors'] ?? [],
 ];
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 /**
  * Alpine.js component factory for the Digital Library Member Card tab (`addtabs/profile/index.php`).
  *

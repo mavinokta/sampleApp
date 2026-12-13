@@ -39,7 +39,7 @@ $footerPages          = array_values(array_filter(
         <link rel="icon" type="image/svg+xml" href="<?= esc($faviconDataUri, 'attr') ?>">
     <?php endif; ?>
     <title><?= esc($currentPage['title']) ?> — <?= esc($siteTitle) ?></title>
-    <script>
+    <script <?= csp_script_nonce() ?>>
         (function() {
             const def = <?= json_encode($landDefaultTheme, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
             const allow = <?= json_encode($landAllowThemeSwitch, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
@@ -70,7 +70,7 @@ $footerPages          = array_values(array_filter(
     <?php if (! $hasViteCss): ?>
         <?= $this->include('Modules\ThemeMng\Views\layout\tailwind_cdn_fallback', ['debug' => false]) ?>
     <?php endif; ?>
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js" integrity="sha384-X9kJyAubVxnP0hcA+AMMs21U445qsnqhnUF8EBlEpP3a42Kh/JwWjlv2ZcvGfphb" crossorigin="anonymous"></script>
+    <script <?= csp_script_nonce() ?> defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js" integrity="sha384-X9kJyAubVxnP0hcA+AMMs21U445qsnqhnUF8EBlEpP3a42Kh/JwWjlv2ZcvGfphb" crossorigin="anonymous"></script>
 </head>
 <body class="min-h-screen bg-lightgray dark:bg-dark text-ld font-sans antialiased flex flex-col justify-between select-text">
     <!-- Top Bar -->
@@ -145,7 +145,7 @@ $footerPages          = array_values(array_filter(
                         <?= esc($currentPage['title']) ?>
                     </h1>
                 </div>
-                <button type="button" onclick="window.print()" class="btn-outline-sm self-start print:hidden">
+                <button type="button" data-print-page="1" class="btn-outline-sm self-start print:hidden">
                     <i class="pi pi-print text-xs"></i>
                     <span><?= esc(lang('LegalMng.public_print_btn')) ?></span>
                 </button>
@@ -166,7 +166,7 @@ $footerPages          = array_values(array_filter(
                 <?php if ($footerPages !== []): ?>
                     <span class="text-ld opacity-50">·</span>
                 <?php endif; ?>
-                <button type="button" onclick="return window.openCi4CookiePrefsModal ? window.openCi4CookiePrefsModal() : false" class="hover:text-primary font-medium cursor-pointer">
+                <button type="button" data-cookie-action="open" class="hover:text-primary font-medium cursor-pointer">
                     <?= esc(lang('LegalMng.cookie_footer_link')) ?>
                 </button>
             </div>
@@ -174,5 +174,12 @@ $footerPages          = array_values(array_filter(
     </footer>
 
     <?= $legalModalHtml ?? '' ?>
+    <script <?= csp_script_nonce() ?>>
+        document.addEventListener('click', function(ev) {
+            if (ev.target && ev.target.closest && ev.target.closest('[data-print-page]')) {
+                window.print();
+            }
+        });
+    </script>
 </body>
 </html>

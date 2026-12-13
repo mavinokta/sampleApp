@@ -11,7 +11,7 @@
  * @var \CodeIgniter\View\View $this
  */
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     if (typeof window.userEditHelpers !== 'object' || window.userEditHelpers === null) {
         window.userEditHelpers = {
             /**

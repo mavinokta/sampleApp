@@ -12,7 +12,7 @@
  * @var \CodeIgniter\View\View $this
  */
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     /**
      * Broadcast updated module registry state and feedback banner to Alpine components.
      * Ignores intermediate Sudo/Auth intercepts that open dedicated dialogs/redirects.

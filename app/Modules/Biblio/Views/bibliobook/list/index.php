@@ -157,7 +157,7 @@ $canAction     = (bool) ($canAction ?? true);
           <span class="font-medium"><?= esc(lang('Book.per_page')) ?></span>
           <form action="<?= esc(site_url('/bibliobook'), 'attr') ?>" method="post" class="inline">
             <?= csrf_field() ?>
-            <select name="bookLimit" onchange="this.form.submit()" class="form-select h-8 w-auto px-2.5 py-1 text-xs font-semibold cursor-pointer">
+            <select name="bookLimit" data-auto-submit="1" class="form-select h-8 w-auto px-2.5 py-1 text-xs font-semibold cursor-pointer">
               <?php foreach ([10, 15, 20, 50, 100] as $opt): ?>
                 <option value="<?= (int) $opt ?>" <?= $limitVal === $opt ? 'selected' : '' ?>><?= (int) $opt ?></option>
               <?php endforeach; ?>
@@ -204,7 +204,7 @@ $canAction     = (bool) ($canAction ?? true);
                     <?php if ($canView): ?>
                       <?php if ($bRowImgUrl !== ''): ?>
                         <div class="relative group/cover inline-block" @click="openQuickView(<?= (int) $book->id ?>)">
-                          <img src="<?= esc($bRowImgUrl, 'attr') ?>" alt="<?= esc((string) ($book->name ?? lang('Book.book_image')), 'attr') ?>" loading="lazy" decoding="async" class="w-11 h-15 object-cover rounded-lg shadow-xs border border-ld transition-transform duration-200 group-hover/cover:scale-110 relative cursor-pointer" onerror="this.classList.add('hidden')">
+                          <img src="<?= esc($bRowImgUrl, 'attr') ?>" alt="<?= esc((string) ($book->name ?? lang('Book.book_image')), 'attr') ?>" loading="lazy" decoding="async" class="w-11 h-15 object-cover rounded-lg shadow-xs border border-ld transition-transform duration-200 group-hover/cover:scale-110 relative cursor-pointer" data-hide-on-error="1">
                         </div>
                       <?php else: ?>
                         <div @click="openQuickView(<?= (int) $book->id ?>)" class="w-11 h-15 bg-lightgray dark:bg-darkgray border border-dashed border-ld rounded-lg flex items-center justify-center text-muted cursor-pointer"><i class="pi pi-book text-base"></i></div>
@@ -212,7 +212,7 @@ $canAction     = (bool) ($canAction ?? true);
                     <?php else: ?>
                       <?php if ($bRowImgUrl !== ''): ?>
                         <div class="relative inline-block">
-                          <img src="<?= esc($bRowImgUrl, 'attr') ?>" alt="<?= esc((string) ($book->name ?? lang('Book.book_image')), 'attr') ?>" loading="lazy" decoding="async" class="w-11 h-15 object-cover rounded-lg shadow-xs border border-ld" onerror="this.classList.add('hidden')">
+                          <img src="<?= esc($bRowImgUrl, 'attr') ?>" alt="<?= esc((string) ($book->name ?? lang('Book.book_image')), 'attr') ?>" loading="lazy" decoding="async" class="w-11 h-15 object-cover rounded-lg shadow-xs border border-ld" data-hide-on-error="1">
                         </div>
                       <?php else: ?>
                         <div class="w-11 h-15 bg-lightgray dark:bg-darkgray border border-dashed border-ld rounded-lg flex items-center justify-center text-muted"><i class="pi pi-book text-base"></i></div>
@@ -313,7 +313,7 @@ $canAction     = (bool) ($canAction ?? true);
             <span class="font-medium"><?= esc(lang('Book.per_page')) ?></span>
             <form action="<?= esc(site_url('/bibliobook'), 'attr') ?>" method="post" class="inline">
               <?= csrf_field() ?>
-              <select name="bookLimit" onchange="this.form.submit()" class="form-select h-8 w-auto px-2.5 py-1 text-xs font-semibold cursor-pointer">
+              <select name="bookLimit" data-auto-submit="1" class="form-select h-8 w-auto px-2.5 py-1 text-xs font-semibold cursor-pointer">
                 <?php foreach ([10, 15, 20, 50, 100] as $opt): ?>
                   <option value="<?= (int) $opt ?>" <?= $limitVal === $opt ? 'selected' : '' ?>><?= (int) $opt ?></option>
                 <?php endforeach; ?>

@@ -8,7 +8,7 @@
  * @var \CodeIgniter\View\View $this
  */
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     /**
      * Stateless helper namespace shared by the RoleMng Alpine.js view.
      *

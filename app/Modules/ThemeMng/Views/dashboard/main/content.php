@@ -26,7 +26,7 @@
  */
 $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     window.vueModule = 'dashboard';
     window.vuePage = 'main';
     window.vueComponent = 'DashboardView';

@@ -11,7 +11,7 @@
  */
 $bEditJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 const biblioBookEditCsrf = <?= json_encode(['headerName' => csrf_header(), 'tokenName' => csrf_token(), 'hash' => csrf_hash()], $bEditJsonFlags) ?>;
 const biblioBookEditUrls = <?= json_encode([
     'authorSave'      => site_url('/biblioauthor/api/save'),

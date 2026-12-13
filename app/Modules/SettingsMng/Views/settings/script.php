@@ -7,7 +7,7 @@
  * @var \CodeIgniter\View\View $this
  */
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     /**
      * Alpine.js state controller for Site Settings management.
      *

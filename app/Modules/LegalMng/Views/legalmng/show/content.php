@@ -13,7 +13,7 @@
  * @var bool|null                     $canManage
  */
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     window.vueComponent = 'LegalView';
     window.__LEGAL_PUBLIC_STATE__ = <?= json_encode([
         'siteTitle'   => $siteTitle ?? 'Platform',

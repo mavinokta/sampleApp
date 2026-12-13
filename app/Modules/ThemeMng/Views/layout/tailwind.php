@@ -56,7 +56,7 @@ $brandIconClass = (string) ($layoutVars['brandIconClass'] ?? 'pi pi-th-large');
 
         <!-- Dynamic Production Vue 3 SPA Assets from Vite Manifest -->
         <?php $viteJs = (string) ($viteAssets['js'] ?? 'assets/index-CyxgTleD.js'); ?>
-        <script type="module" crossorigin src="<?= esc(base_url('/dist/' . $viteJs), 'attr') ?>"></script>
+        <script <?= csp_script_nonce() ?> type="module" crossorigin src="<?= esc(base_url('/dist/' . $viteJs), 'attr') ?>"></script>
     <?php else: ?>
 <body 
     x-data="{

@@ -7,7 +7,7 @@
  * @var \CodeIgniter\View\View $this
  */
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     /**
      * Builds Host Profiles and Security Policy reactive methods mixed into `siteSettingsPage`.
      *

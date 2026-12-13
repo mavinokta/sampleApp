@@ -23,7 +23,8 @@ use Modules\SettingsMng\Libraries\HostProfileLibrary;
 final class CspFilter implements FilterInterface
 {
     /**
-     * Intercepts `POST /csp-report` browser violation beacons before routing.
+     * Intercepts `POST /csp-report` browser violation beacons and synchronizes native CodeIgniter 4
+     * `service('csp')` runtime mode & dynamic `csp.connect_sources` before views emit `csp_script_nonce()`.
      *
      * @param RequestInterface         $request   Incoming HTTP request
      * @param array<int, string>|null  $arguments Optional filter arguments
@@ -32,28 +33,28 @@ final class CspFilter implements FilterInterface
      */
     public function before(RequestInterface $request, $arguments = null): ?ResponseInterface
     {
-        if (strtoupper($request->getMethod()) !== 'POST') {
-            return null;
+        if (strtoupper($request->getMethod()) === 'POST') {
+            $path = HostProfileLibrary::normalizeRoutePath($request->getUri()->getPath());
+            if ($path === 'csp-report') {
+                $ip = (string) ($request->getIPAddress() ?: '127.0.0.1');
+                if (! service('throttler')->check('csp_report_' . md5($ip), 30, MINUTE)) {
+                    return service('response')->noCache()->setStatusCode(429);
+                }
+
+                CspPolicyLibrary::recordViolationReport((string) $request->getBody(), $ip);
+
+                return service('response')->noCache()->setStatusCode(204);
+            }
         }
 
-        $path = HostProfileLibrary::normalizeRoutePath($request->getUri()->getPath());
-        if ($path !== 'csp-report') {
-            return null;
-        }
+        CspPolicyLibrary::configureNativeCsp(service('csp'));
 
-        $ip = (string) ($request->getIPAddress() ?: '127.0.0.1');
-        if (! service('throttler')->check('csp_report_' . md5($ip), 30, MINUTE)) {
-            return service('response')->noCache()->setStatusCode(429);
-        }
-
-        CspPolicyLibrary::recordViolationReport((string) $request->getBody(), $ip);
-
-        return service('response')->noCache()->setStatusCode(204);
+        return null;
     }
 
     /**
-     * Attaches configured `Content-Security-Policy` (or `-Report-Only`), conditional HTTPS `HSTS`,
-     * `Permissions-Policy`, `Cross-Origin-Opener-Policy`, and `Cross-Origin-Resource-Policy` headers.
+     * Attaches `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`,
+     * and conditional HTTPS `HSTS` headers alongside CodeIgniter's native `Response::getCSP()` finalization.
      *
      * @param RequestInterface         $request   Incoming HTTP request
      * @param ResponseInterface        $response  Outgoing HTTP response
@@ -63,15 +64,6 @@ final class CspFilter implements FilterInterface
      */
     public function after(RequestInterface $request, ResponseInterface $response, $arguments = null): ResponseInterface
     {
-        $headerName = CspPolicyLibrary::resolveHeaderName();
-        if (
-            $headerName !== ''
-            && ! $response->hasHeader('Content-Security-Policy')
-            && ! $response->hasHeader('Content-Security-Policy-Report-Only')
-        ) {
-            $response->setHeader($headerName, CspPolicyLibrary::buildPolicyValue());
-        }
-
         if (! $response->hasHeader('Permissions-Policy')) {
             $response->setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()');
         }

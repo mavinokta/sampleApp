@@ -152,7 +152,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                     <span class="font-medium"><?= esc(lang('Book.per_page')) ?></span>
                     <form action="<?= esc(site_url('/bibliosystem/trash/' . $curMod), 'attr') ?>" method="post" class="inline">
                         <?= csrf_field() ?>
-                        <select name="limit" onchange="this.form.submit()" class="form-select h-8 w-auto px-2.5 py-1 text-xs font-semibold cursor-pointer">
+                        <select name="limit" data-auto-submit="1" class="form-select h-8 w-auto px-2.5 py-1 text-xs font-semibold cursor-pointer">
                             <?php foreach ([10, 15, 20, 50, 100] as $opt): ?>
                                 <option value="<?= (int) $opt ?>" <?= $limitVal === $opt ? 'selected' : '' ?>><?= (int) $opt ?></option>
                             <?php endforeach; ?>
@@ -239,7 +239,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                         <span class="font-medium"><?= esc(lang('Book.per_page')) ?></span>
                         <form action="<?= esc(site_url('/bibliosystem/trash/' . $curMod), 'attr') ?>" method="post" class="inline">
                             <?= csrf_field() ?>
-                            <select name="limit" onchange="this.form.submit()" class="form-select h-8 w-auto px-2.5 py-1 text-xs font-semibold cursor-pointer">
+                            <select name="limit" data-auto-submit="1" class="form-select h-8 w-auto px-2.5 py-1 text-xs font-semibold cursor-pointer">
                                 <?php foreach ([10, 15, 20, 50, 100] as $opt): ?>
                                     <option value="<?= (int) $opt ?>" <?= $limitVal === $opt ? 'selected' : '' ?>><?= (int) $opt ?></option>
                                 <?php endforeach; ?>

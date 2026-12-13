@@ -16,7 +16,7 @@ $dashValidTabsJson  = json_encode(
     $jsonFlags
 );
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 /**
  * Alpine.js controller for the central Dashboard view.
  *

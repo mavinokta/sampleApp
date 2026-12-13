@@ -16,7 +16,7 @@ $sampleInitName   = (string) ($item['name'] ?? 'Hello World!');
 $sampleInitDesc   = (string) ($item['description'] ?? '');
 $sampleUpdatedAt  = (string) ($item['updated_at'] ?? '');
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 const sampleListCsrf = <?= json_encode([
     'headerName' => csrf_header(),
     'tokenName'  => csrf_token(),

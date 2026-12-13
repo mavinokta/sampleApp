@@ -128,7 +128,7 @@ final class LegalCookieBannerLibrary
 
         $html = <<<HTML
 <!-- KVKK & GDPR Granular Cookie Preferences Modal (4 Categories) -->
-<div id="ci4-cookie-prefs-modal" onclick="window.handleCi4CookieBackdropClick(event)" class="hidden modal-backdrop">
+<div id="ci4-cookie-prefs-modal" data-cookie-action="backdrop" class="hidden modal-backdrop">
     <div role="dialog" aria-modal="true" class="modal-card w-full max-w-xl p-0 overflow-hidden flex flex-col max-h-[88vh]">
         <div class="px-6 py-4 border-b border-ld flex items-center justify-between gap-3 bg-lightgray/70 dark:bg-darkgray/50">
             <div class="flex items-center gap-2.5">
@@ -140,7 +140,7 @@ final class LegalCookieBannerLibrary
                     {$policyLinkHtml}
                 </div>
             </div>
-            <button type="button" onclick="window.closeCi4CookiePrefsModal()" aria-label="{$closeAriaLabel}" class="p-1.5 rounded-lg text-muted hover:text-ld cursor-pointer">
+            <button type="button" data-cookie-action="close" aria-label="{$closeAriaLabel}" class="p-1.5 rounded-lg text-muted hover:text-ld cursor-pointer">
                 <i class="pi pi-times text-xs"></i>
             </button>
         </div>
@@ -185,14 +185,14 @@ final class LegalCookieBannerLibrary
         </div>
 
         <div class="px-6 py-3.5 border-t border-ld bg-lightgray/70 dark:bg-darkgray/50 flex flex-wrap items-center justify-between gap-2">
-            <button type="button" onclick="window.saveCi4CookieConsent('reject')" class="btn-outline px-3.5 py-2 text-xs font-semibold cursor-pointer">
+            <button type="button" data-cookie-action="reject" class="btn-outline px-3.5 py-2 text-xs font-semibold cursor-pointer">
                 {$btnRejectAll}
             </button>
             <div class="flex flex-wrap items-center gap-2">
-                <button type="button" onclick="window.saveCi4CookieConsent('custom')" class="btn-light-primary px-4 py-2 text-xs font-bold cursor-pointer">
+                <button type="button" data-cookie-action="custom" class="btn-light-primary px-4 py-2 text-xs font-bold cursor-pointer">
                     {$btnSavePrefs}
                 </button>
-                <button type="button" onclick="window.saveCi4CookieConsent('all')" class="btn px-4 py-2 text-xs font-bold cursor-pointer">
+                <button type="button" data-cookie-action="all" class="btn px-4 py-2 text-xs font-bold cursor-pointer">
                     {$btnAcceptAll}
                 </button>
             </div>
@@ -220,13 +220,13 @@ HTML;
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-            <button type="button" onclick="window.openCi4CookiePrefsModal()" class="w-full px-3 py-2 rounded-xl border border-ld bg-darkgray text-darklink hover:text-white text-xs font-semibold transition cursor-pointer text-center">
+            <button type="button" data-cookie-action="open" class="w-full px-3 py-2 rounded-xl border border-ld bg-darkgray text-darklink hover:text-white text-xs font-semibold transition cursor-pointer text-center">
                 {$btnManagePrefs}
             </button>
-            <button type="button" onclick="window.saveCi4CookieConsent('reject')" class="w-full px-3 py-2 rounded-xl border border-ld bg-darkgray text-white text-xs font-bold transition cursor-pointer text-center">
+            <button type="button" data-cookie-action="reject" class="w-full px-3 py-2 rounded-xl border border-ld bg-darkgray text-white text-xs font-bold transition cursor-pointer text-center">
                 {$btnRejectAll}
             </button>
-            <button type="button" onclick="window.saveCi4CookieConsent('all')" class="btn w-full px-3 py-2 text-xs font-bold text-center cursor-pointer">
+            <button type="button" data-cookie-action="all" class="btn w-full px-3 py-2 text-xs font-bold text-center cursor-pointer">
                 {$btnAcceptAll}
             </button>
         </div>
@@ -235,8 +235,10 @@ HTML;
 HTML;
         }
 
+        $nonceAttr = function_exists('csp_script_nonce') ? csp_script_nonce() : '';
+        $scriptTag = $nonceAttr !== '' ? '<script ' . $nonceAttr . '>' : '<script>';
         $html .= <<<HTML
-<script>
+{$scriptTag}
 (function() {
     var STORAGE_KEY = 'ci4_cookie_consent_v2';
 
@@ -327,6 +329,27 @@ HTML;
             window.dispatchEvent(new CustomEvent('ci4:cookie-consent-updated', { detail: consent }));
         } catch (e) {}
     };
+
+    document.addEventListener('click', function(ev) {
+        var el = ev.target && ev.target.closest ? ev.target.closest('[data-cookie-action]') : null;
+        if (!el) {
+            return;
+        }
+        var action = el.getAttribute('data-cookie-action');
+        if (action === 'backdrop') {
+            if (ev.target === el) {
+                window.handleCi4CookieBackdropClick(ev);
+            }
+            return;
+        }
+        if (action === 'open') {
+            window.openCi4CookiePrefsModal();
+        } else if (action === 'close') {
+            window.closeCi4CookiePrefsModal();
+        } else if (action === 'reject' || action === 'custom' || action === 'all') {
+            window.saveCi4CookieConsent(action);
+        }
+    });
 
     document.addEventListener('keydown', function(ev) {
         if (ev.key === 'Escape') {

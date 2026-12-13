@@ -41,7 +41,7 @@
     <?php if (! $hasViteCss): ?>
         <?= view('Modules\ThemeMng\Views\layout\tailwind_cdn_fallback', ['debug' => false]) ?>
     <?php endif; ?>
-    <script>
+    <script <?= csp_script_nonce() ?>>
         (function() {
             const def = <?= json_encode($defTheme, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
             const allow = <?= json_encode($allowTheme, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
@@ -68,7 +68,7 @@
             }
         })();
     </script>
-    <script>
+    <script <?= csp_script_nonce() ?>>
         /**
          * Navigates back when browser history exists, otherwise redirects to the safe home URL.
          *
@@ -81,6 +81,11 @@
                 window.location.href = <?= json_encode($homeUrl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
             }
         }
+        document.addEventListener('click', function(ev) {
+            if (ev.target && ev.target.closest && ev.target.closest('[data-go-back-home]')) {
+                goBackOrHome();
+            }
+        });
     </script>
 </head>
 <body class="h-full font-sans bg-lightgray dark:bg-dark text-ld antialiased selection:bg-primary selection:text-white flex items-center justify-center p-4">
@@ -115,7 +120,7 @@
             <div class="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
                 <button 
                     type="button" 
-                    onclick="goBackOrHome()" 
+                    data-go-back-home="1" 
                     class="w-full sm:w-auto btn-outline text-xs"
                 >
                     <i class="pi pi-arrow-left text-xs"></i>

@@ -47,7 +47,7 @@ if ($flashError === null && ! empty($flashErrors)) {
     $flashError = implode(' ', (array) $flashErrors);
 }
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     window.vueModule = 'profile';
     window.vuePage = 'index';
     window.vueComponent = 'UserProfile';

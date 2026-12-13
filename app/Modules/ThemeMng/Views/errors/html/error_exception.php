@@ -22,11 +22,23 @@ $errorId = uniqid('error', true);
         <?= preg_replace('#[\r\n\t ]+#', ' ', file_get_contents(__DIR__ . DIRECTORY_SEPARATOR . 'debug.css')) ?>
     </style>
 
-    <script>
+    <script <?= csp_script_nonce() ?>>
         <?= file_get_contents(__DIR__ . DIRECTORY_SEPARATOR . 'debug.js') ?>
+        document.addEventListener('DOMContentLoaded', function() {
+            if (typeof init === 'function') {
+                init();
+            }
+        });
+        document.addEventListener('click', function(ev) {
+            var el = ev.target && ev.target.closest ? ev.target.closest('[data-toggle-id]') : null;
+            if (el && typeof toggle === 'function') {
+                ev.preventDefault();
+                toggle(el.getAttribute('data-toggle-id'));
+            }
+        });
     </script>
 </head>
-<body onload="init()">
+<body>
 
     <!-- Header -->
     <div class="header">
@@ -120,7 +132,7 @@ $errorId = uniqid('error', true);
                                 &nbsp;&nbsp;&mdash;&nbsp;&nbsp;<?= esc($row['class'] . $row['type'] . $row['function']) ?>
                                 <?php if (! empty($row['args'])) : ?>
                                     <?php $argsId = $errorId . 'args' . $index ?>
-                                    ( <a href="#" onclick="return toggle('<?= esc($argsId, 'attr') ?>');">arguments</a> )
+                                    ( <a href="#" data-toggle-id="<?= esc($argsId, 'attr') ?>">arguments</a> )
                                     <div class="args" id="<?= esc($argsId, 'attr') ?>">
                                         <table cellspacing="0">
 

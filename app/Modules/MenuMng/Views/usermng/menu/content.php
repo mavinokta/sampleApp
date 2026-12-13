@@ -36,7 +36,7 @@ $menumngPayload = [
 $encodedPayload = json_encode($menumngPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
 ?>
 <div id="menumng-init-state" class="hidden" data-payload="<?= esc($encodedPayload, 'attr') ?>"></div>
-<script>
+<script <?= csp_script_nonce() ?>>
     window.vueModule = 'menumng';
     window.vuePage = 'list';
     window.vueComponent = 'UserMngMenu';

@@ -19,7 +19,7 @@ $vuePerms       = [
     'canCreateCategory' => (bool) ($canCreateCategory ?? true),
 ];
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     window.vueModule = 'bibliobook';
     window.vuePage = 'edit';
     window.itemId = <?= (int) $resolvedBookId ?>;

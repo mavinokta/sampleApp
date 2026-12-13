@@ -16,7 +16,7 @@ $defaultTabState = [
     'note'      => (string) ($vals['note'] ?? ''),
 ];
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 /**
  * Alpine.js component factory for the Sample Profile & UserMng tab (`addtabs/profile/index.php`).
  *

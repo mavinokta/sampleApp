@@ -33,7 +33,7 @@ if ($flashError === '' && is_array($flashErrors) && $flashErrors !== []) {
     $flashError = implode(' ', $flashErrors);
 }
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     window.vueModule = 'usermng';
     window.vuePage = 'edit';
     window.usermngCsrf = {

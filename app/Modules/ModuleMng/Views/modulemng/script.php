@@ -13,7 +13,7 @@
 $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT;
 $connErrJs = json_encode(lang('ModuleMng.conn_error'), $jsonFlags);
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     /**
      * Create the Alpine.js controller state for the HTML module management screen.
      *

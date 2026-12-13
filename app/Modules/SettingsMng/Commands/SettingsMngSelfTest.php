@@ -199,21 +199,33 @@ final class SettingsMngSelfTest extends BaseCommand
         $cspOk     = CspPolicyLibrary::resolveHeaderName('report_only') === 'Content-Security-Policy-Report-Only'
             && CspPolicyLibrary::resolveHeaderName('enforce') === 'Content-Security-Policy'
             && CspPolicyLibrary::resolveHeaderName('off') === ''
-            && str_contains($cspPolicy, "default-src 'self'")
+            && str_contains($cspPolicy, "default-src 'none'")
+            && str_contains($cspPolicy, "manifest-src 'self'")
+            && ! str_contains(CspPolicyLibrary::buildDirectives()['script-src'] ?? '', "'unsafe-inline'")
             && str_contains($cspPolicy, "object-src 'none'")
             && str_contains($cspPolicy, "frame-ancestors 'none'")
             && str_contains($cspPolicy, "base-uri 'self'")
             && str_contains($cspPolicy, 'report-uri /csp-report')
+            && config('App')->CSPEnabled === true
+            && str_starts_with(csp_script_nonce(), 'nonce="')
             && CspPolicyLibrary::recordViolationReport('{"csp-report":{"blocked-uri":"https://evil.example/x.js","violated-directive":"script-src"}}', '203.0.113.10') === true;
-        $cspFilter    = new \Modules\SettingsMng\Filters\CspFilter();
-        $mockReq      = \Config\Services::incomingrequest(null, false);
-        $mockResp     = \Config\Services::response(null, false);
-        $afterResp    = $cspFilter->after($mockReq, $mockResp);
+        $cspFilter = new \Modules\SettingsMng\Filters\CspFilter();
+        $mockReq   = \Config\Services::incomingrequest(null, false);
+        $mockResp  = \Config\Services::response(null, false);
+        $cspFilter->before($mockReq);
+        $nonceAttr = csp_script_nonce();
+        $afterResp = $cspFilter->after($mockReq, $mockResp);
+        $afterResp->getCSP()->finalize($afterResp);
+        $emittedCsp   = $afterResp->getHeaderLine('Content-Security-Policy') . $afterResp->getHeaderLine('Content-Security-Policy-Report-Only');
         $cspHeadersOk = str_contains($afterResp->getHeaderLine('Permissions-Policy'), 'camera=(self)')
             && $afterResp->getHeaderLine('Cross-Origin-Opener-Policy') === 'same-origin-allow-popups'
-            && $afterResp->getHeaderLine('Cross-Origin-Resource-Policy') === 'same-origin';
+            && $afterResp->getHeaderLine('Cross-Origin-Resource-Policy') === 'same-origin'
+            && str_starts_with($nonceAttr, 'nonce="')
+            && str_contains($emittedCsp, "default-src 'none'")
+            && str_contains($emittedCsp, "'nonce-")
+            && ! str_contains($emittedCsp, "script-src 'self' 'unsafe-inline'");
 
-        $this->check('CspPolicyLibrary directives, violation parser & CspFilter Permissions-Policy/COOP/CORP headers verified', $cspOk && $cspHeadersOk);
+        $this->check('Native CI4 CSP (default-src none, csp_script_nonce, zero script unsafe-inline) & Permissions-Policy/COOP/CORP verified', $cspOk && $cspHeadersOk);
 
         $sanitized = SecurityPolicyLibrary::sanitize([
             'autoBanMinutes'          => 0,

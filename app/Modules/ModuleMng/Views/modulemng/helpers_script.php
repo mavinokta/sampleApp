@@ -49,7 +49,7 @@ $badgeLabels = [
     'requiredBy'  => lang('ModuleMng.required_by_label'),
 ];
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     window.__modulemngAllModules = <?= json_encode(array_values($installedModules ?? []), $jsonFlags) ?>;
     window.__modulemngAuditHistory = <?= json_encode(array_values($auditHistory ?? []), $jsonFlags) ?>;
     window.__modulemngTabKeys = <?= json_encode($tabKeys, $jsonFlags) ?>;

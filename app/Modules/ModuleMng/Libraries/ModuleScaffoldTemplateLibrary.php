@@ -351,7 +351,7 @@ PHP;
  */
 \$jsonFlags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP;
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
     window.vueModule = '{$moduleKey}';
     window.vuePage = 'list';
     window.vueComponent = '{$moduleName}List';

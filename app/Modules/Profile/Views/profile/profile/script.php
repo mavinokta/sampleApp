@@ -53,7 +53,7 @@ $alpineInitPayload = [
 ];
 $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
 ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 window.__PROFILE_INIT_PAYLOAD__ = <?= json_encode($alpineInitPayload, $jsonFlags) ?>;
 document.addEventListener('alpine:init', () => {
     Alpine.data('userProfilePageState', () => ({
