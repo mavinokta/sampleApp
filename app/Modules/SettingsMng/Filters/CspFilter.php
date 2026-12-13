@@ -13,11 +13,12 @@ use Modules\SettingsMng\Libraries\CspPolicyLibrary;
 use Modules\SettingsMng\Libraries\HostProfileLibrary;
 
 /**
- * CspFilter — Global Security Header (`CSP` & `HSTS`) Injector and `/csp-report` Collector.
+ * CspFilter — Global Security Header (`CSP`, `HSTS`, `Permissions-Policy`, `COOP`, `CORP`) Injector and `/csp-report` Collector.
  *
  * Emits `Content-Security-Policy` or `Content-Security-Policy-Report-Only` based on
  * `CspPolicyLibrary::resolveMode()`, attaches `Strict-Transport-Security` over active HTTPS
- * when `Config\App::$forceGlobalSecureRequests` is enabled, and ingests rate-limited reports.
+ * when `Config\App::$forceGlobalSecureRequests` is enabled, sets `Permissions-Policy`,
+ * `Cross-Origin-Opener-Policy`, and `Cross-Origin-Resource-Policy`, and ingests rate-limited reports.
  */
 final class CspFilter implements FilterInterface
 {
@@ -51,7 +52,8 @@ final class CspFilter implements FilterInterface
     }
 
     /**
-     * Attaches configured `Content-Security-Policy` (or `-Report-Only`) and conditional HTTPS `HSTS` headers.
+     * Attaches configured `Content-Security-Policy` (or `-Report-Only`), conditional HTTPS `HSTS`,
+     * `Permissions-Policy`, `Cross-Origin-Opener-Policy`, and `Cross-Origin-Resource-Policy` headers.
      *
      * @param RequestInterface         $request   Incoming HTTP request
      * @param ResponseInterface        $response  Outgoing HTTP response
@@ -68,6 +70,18 @@ final class CspFilter implements FilterInterface
             && ! $response->hasHeader('Content-Security-Policy-Report-Only')
         ) {
             $response->setHeader($headerName, CspPolicyLibrary::buildPolicyValue());
+        }
+
+        if (! $response->hasHeader('Permissions-Policy')) {
+            $response->setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()');
+        }
+
+        if (! $response->hasHeader('Cross-Origin-Opener-Policy')) {
+            $response->setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+        }
+
+        if (! $response->hasHeader('Cross-Origin-Resource-Policy')) {
+            $response->setHeader('Cross-Origin-Resource-Policy', 'same-origin');
         }
 
         $appConfig = config(App::class);

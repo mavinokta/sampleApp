@@ -205,7 +205,15 @@ final class SettingsMngSelfTest extends BaseCommand
             && str_contains($cspPolicy, "base-uri 'self'")
             && str_contains($cspPolicy, 'report-uri /csp-report')
             && CspPolicyLibrary::recordViolationReport('{"csp-report":{"blocked-uri":"https://evil.example/x.js","violated-directive":"script-src"}}', '203.0.113.10') === true;
-        $this->check('CspPolicyLibrary directives & violation parser verified', $cspOk);
+        $cspFilter    = new \Modules\SettingsMng\Filters\CspFilter();
+        $mockReq      = \Config\Services::incomingrequest(null, false);
+        $mockResp     = \Config\Services::response(null, false);
+        $afterResp    = $cspFilter->after($mockReq, $mockResp);
+        $cspHeadersOk = str_contains($afterResp->getHeaderLine('Permissions-Policy'), 'camera=(self)')
+            && $afterResp->getHeaderLine('Cross-Origin-Opener-Policy') === 'same-origin-allow-popups'
+            && $afterResp->getHeaderLine('Cross-Origin-Resource-Policy') === 'same-origin';
+
+        $this->check('CspPolicyLibrary directives, violation parser & CspFilter Permissions-Policy/COOP/CORP headers verified', $cspOk && $cspHeadersOk);
 
         $sanitized = SecurityPolicyLibrary::sanitize([
             'autoBanMinutes'          => 0,
