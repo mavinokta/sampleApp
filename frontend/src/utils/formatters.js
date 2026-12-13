@@ -5,6 +5,8 @@
  * boolean normalization, and TailwindAdmin Audit Trail badge/dot/diff rendering.
  */
 
+import { withAppBasePath } from './globalCsrf'
+
 /**
  * Turkish-aware, numeric-aware string comparison (`09-frontend-vue-spa.md` FE-05).
  *
@@ -189,7 +191,7 @@ export const toSafeHref = (rawUrl, allowExternal = false) => {
     return '#'
   }
   if (/^\/(?!\/)/.test(clean)) {
-    return clean
+    return withAppBasePath(clean)
   }
   if (allowExternal && /^https?:\/\//i.test(clean)) {
     return clean
@@ -209,7 +211,7 @@ export const toSafeSameOriginHref = (rawUrl) => {
     return '#'
   }
   if (/^\/(?!\/)/.test(clean)) {
-    return clean
+    return withAppBasePath(clean)
   }
   if (typeof window !== 'undefined' && window.location && /^https?:\/\//i.test(clean)) {
     try {

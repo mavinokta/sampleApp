@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Biblio\Controllers;
 
-use App\Controllers\BaseController;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\Biblio\Libraries\BiblioBookService;
@@ -15,6 +14,7 @@ use Modules\Biblio\Models\BiblioBookModel;
 use Modules\Biblio\Models\BiblioCategoryModel;
 use Modules\Biblio\Models\BiblioSingingDayModel;
 use Modules\Biblio\Validation\BiblioBookValidation;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -27,7 +27,7 @@ use Psr\Log\LoggerInterface;
  * - Views      : `app/Modules/Biblio/Views/bibliobook/{list,add,edit,show}/index.php` (+ `content.php`, `script.php`)
  * - Paired API : `app/Modules/Biblio/Controllers/Api/BiblioBookApiController.php`
  */
-final class BiblioBookController extends BaseController
+final class BiblioBookController extends WebBaseController
 {
     /**
      * Book model instance.
@@ -86,7 +86,7 @@ final class BiblioBookController extends BaseController
     private int $start = 1;
 
     /**
-     * Initializes book, author, category, signing day, and gallery models after `BaseController::initController`.
+     * Initializes book, author, category, signing day, and gallery models after `WebBaseController::initController`.
      *
      * @param RequestInterface  $request  Current HTTP request instance
      * @param ResponseInterface $response Current HTTP response instance

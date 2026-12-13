@@ -2,7 +2,19 @@
 
 # sampleApp — CodeIgniter 4 + Shield Modüler Platformu
 
-**sampleApp**, **CodeIgniter 4.7.6+**, **CodeIgniter Shield** ve **CodeIgniter Settings** üzerine inşa edilmiş, çift motorlu arayüz (**HTML + Alpine.js** ve **Vue 3 MPA / Tailwind CSS v4**) sunan modüler web uygulaması iskeletidir.
+**sampleApp**, **CodeIgniter 4.7.7+** ve resmi CodeIgniter eklentileri üzerine inşa edilmiş, %100 pariteli çift motorlu arayüz (**SSR HTML + Alpine.js** ve **Vue 3 MPA + Tailwind CSS v4**) sunan temiz çekirdekli (Clean-Core) modüler web uygulaması platformudur.
+
+### Resmi CodeIgniter & Ön Yüz Teknoloji Yığını
+- **Arka Uç (Resmi CodeIgniter Paketleri):**
+  - `codeigniter4/framework` (`^4.7.7`) — Temiz çekirdek çatı (`44` stok çekirdek PHP dosyası byte-byte orijinal korunur)
+  - `codeigniter4/shield` (`^1.5`) — Oturum kimlik doğrulama, RBAC grup/yetki matrisi, E-posta 2FA, Magic Link ve Bearer PAT tokenları
+  - `codeigniter4/settings` (`^2.4`) — Veritabanı destekli küresel ve kullanıcı kapsamlı (`user:{id}`) çalışma zamanı ayarları
+  - `codeigniter4/tasks` (`~1.0`) — Zamanlanmış arka plan görev çalıştırıcısı (`php spark tasks:run`)
+  - `codeigniter4/queue` (`~1.0`) — Asenkron arka plan iş kuyruğu motoru
+  - `codeigniter4/translations` (`^4.7.6`) — Resmi çok dilli sistem ve doğrulama çeviri paketi
+- **Çift Motorlu Ön Yüz (`frontend/`):**
+  - **HTML Motoru:** Sunucu taraflı CodeIgniter View şablonları + **Alpine.js 3.14**
+  - **Vue 3 MPA Motoru:** **Vue 3.5+**, **Vite 8**, **Tailwind CSS v4** (6 `data-color-theme` paletli 3 katmanlı TailwindAdmin bileşen kiti), **PrimeVue 4** (`@primevue/themes` Aura teması), **PrimeIcons 7** (`7.0.0` MIT), **Axios 1.18+** ve **MediaPipe Tasks Vision** (`Profile` kamera yüz hizalama için `@mediapipe/tasks-vision`)
 
 ### Dahil Edilen Modüller
 - **8 Çekirdek Modül:** `LegalMng`, `MenuMng`, `ModuleMng`, `Profile`, `RoleMng`, `SettingsMng`, `ThemeMng`, `UserMng`
@@ -35,7 +47,7 @@ cd sampleApp
 composer install
 ```
 
-> **Önemli Not:** **`php spark shield:setup` komutunu ÇALIŞTIRMAYIN.** Shield yapılandırması (`Auth.php`, `AuthGroups.php`, `Routes.php`) projede zaten hazırdır; `shield:setup` çalıştırmak mevcut yapılandırmayı üzerine yazar.
+> **Önemli Not:** **`php spark shield:setup` komutunu ÇALIŞTIRMAYIN.** Shield yapılandırması (`Auth.php`, `AuthGroups.php` ve `UserMng` registrar/rota tanımları) stok CodeIgniter 4.7.7 çekirdeği üzerinde zaten hazırdır; `shield:setup` çalıştırmak mevcut yapılandırmayı üzerine yazar.
 
 ### Adım 3 — `.env` Dosyası ve Veritabanı Ayarları
 
@@ -199,3 +211,11 @@ Sunucu `crontab -e` içine yalnızca **tek bir** satır eklenir (`cron` her daki
 # OpenLiteSpeed / CyberPanel sunucular (PHP 8.3 tam yolu ile):
 * * * * * cd /home/example.com/sampleApp && /usr/local/lsws/lsphp83/bin/php spark tasks:run >> /dev/null 2>&1
 ```
+
+---
+
+## Lisans
+
+**[MIT Lisansı](LICENSE)** altında yayınlanmıştır — `Copyright (c) 2026 bluepoint`.
+
+Kullanılan tüm doğrudan bağımlılıklar MIT ile tam uyumlu açık kaynak lisanslarına sahiptir (`CodeIgniter 4`, `Shield`, `Settings`, `Tasks`, `Queue`, `Translations`, `TailwindAdmin Free`, `Vue 3`, `Vite`, `Tailwind CSS v4`, `PrimeVue 4`, `PrimeIcons 7.0.0`, `Alpine.js`, `Axios` — **MIT**; `laminas/laminas-escaper` — **BSD-3-Clause**; `@mediapipe/tasks-vision` — **Apache-2.0**). Tüm üçüncü taraf telif bildirimleri **[LICENSE](LICENSE)** dosyasında yer alır.

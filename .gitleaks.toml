@@ -28,6 +28,24 @@ description = "Google OAuth 2.0 client secret"
 regex = '''GOCSPX-[A-Za-z0-9_-]{20,}'''
 keywords = ["gocspx-"]
 
+[[rules]]
+id = "telegram-bot-token"
+description = "Telegram BotFather HTTP API token configured in environment or source"
+regex = '''(?i)(?:TELEGRAM_BOT_TOKEN\s*=\s*['"]?)?[0-9]{8,11}:AA[A-Za-z0-9_-]{31,}'''
+keywords = ["telegram_bot_token", ":aa"]
+
+[[rules]]
+id = "support-imap-password"
+description = "Support mailbox IMAP password configured in environment"
+regex = '''(?i)SUPPORT_IMAP_PASS\s*=\s*['"][^'"\s]{4,}['"]'''
+keywords = ["support_imap_pass"]
+
+  [[rules.allowlists]]
+  regexTarget = "match"
+  regexes = [
+    '''(?i)SUPPORT_IMAP_PASS\s*=\s*['"](?:SUPPORT_MAIL_PASSWORD|SUPPORT_MAIL_PASSWORT|DESTEK_MAIL_SIFRESI|YOUR_PASSWORD)['"]''',
+  ]
+
 [allowlist]
 description = "Exclude third-party dependencies, official reference documentation examples, build outputs, runtime writable data, template references, and compressed seed dumps"
 paths = [

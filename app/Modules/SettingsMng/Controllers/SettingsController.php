@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\SettingsMng\Controllers;
 
-use App\Controllers\BaseController;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\MenuMng\Models\MenuModel;
@@ -13,9 +12,10 @@ use Modules\SettingsMng\Libraries\HostProfileLibrary;
 use Modules\SettingsMng\Libraries\SecurityPolicyLibrary;
 use Modules\SettingsMng\Libraries\SettingsHealthService;
 use Modules\SettingsMng\Libraries\SettingsStateLibrary;
-use Modules\SettingsMng\Libraries\TelegramAlertLibrary;
 use Modules\SettingsMng\Libraries\SudoModeLibrary;
+use Modules\SettingsMng\Libraries\TelegramAlertLibrary;
 use Modules\SettingsMng\Validation\SettingsValidation;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Modules\ThemeMng\Libraries\PublicLayoutContextLibrary;
 use Psr\Log\LoggerInterface;
 
@@ -32,7 +32,7 @@ use Psr\Log\LoggerInterface;
  * - Views (Vue 3 MPA): `app/Modules/SettingsMng/Frontend/views/SiteSettings.vue`
  * -----------------------------------------------------------------------------
  */
-final class SettingsController extends BaseController
+final class SettingsController extends WebBaseController
 {
     /**
      * View root folder name.

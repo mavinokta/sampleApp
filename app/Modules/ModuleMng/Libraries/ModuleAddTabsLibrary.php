@@ -253,16 +253,22 @@ final class ModuleAddTabsLibrary
     private static function buildLandingOptionEntry(string $landingKey, string $modKey, array $mod): array
     {
         return [
-            'key' => $landingKey, 'moduleKey' => $modKey, 'moduleTitle' => $mod['title'] ?? $mod['name'] ?? ucfirst($modKey),
-            'label' => $mod['landing']['label'] ?? ($mod['title'] ?? ucfirst($landingKey)),
-            'shortTitle' => $mod['landing']['shortTitle'] ?? ($mod['title'] ?? ucfirst($landingKey)),
-            'badge' => $mod['landing']['badge'] ?? lang('ModuleMng.manager.default_landing_badge'),
-            'description' => $mod['landing']['description'] ?? ($mod['description'] ?? ''),
-            'siteTitle' => $mod['landing']['siteTitle'] ?? ($mod['name'] ?? lang('App.fallback_brand.title')),
-            'siteSlogan' => $mod['landing']['siteSlogan'] ?? '', 'siteEmail' => $mod['landing']['siteEmail'] ?? '',
-            'view' => $mod['landing']['view'] ?? ($modKey . '/landing/index'), 'logoView' => $mod['landing']['logoView'] ?? ($modKey . '/landing/logo'),
+            'key'            => $landingKey,
+            'moduleKey'      => $modKey,
+            'moduleTitle'    => $mod['title'] ?? $mod['name'] ?? ucfirst($modKey),
+            'label'          => $mod['landing']['label'] ?? ($mod['title'] ?? ucfirst($landingKey)),
+            'shortTitle'     => $mod['landing']['shortTitle'] ?? ($mod['title'] ?? ucfirst($landingKey)),
+            'badge'          => $mod['landing']['badge'] ?? lang('ModuleMng.manager.default_landing_badge'),
+            'description'    => $mod['landing']['description'] ?? ($mod['description'] ?? ''),
+            'siteTitle'      => $mod['landing']['siteTitle'] ?? ($mod['name'] ?? lang('App.fallback_brand.title')),
+            'siteSlogan'     => $mod['landing']['siteSlogan'] ?? '',
+            'siteEmail'      => $mod['landing']['siteEmail'] ?? '',
+            'view'           => $mod['landing']['view'] ?? ($modKey . '/landing/index'),
+            'logoView'       => $mod['landing']['logoView'] ?? ($modKey . '/landing/logo'),
             'domainKeywords' => (array) ($mod['landing']['domainKeywords'] ?? []),
-            'color' => $mod['landing']['color'] ?? ($mod['color'] ?? 'brand'), 'icon' => $mod['landing']['icon'] ?? ($mod['icon'] ?? 'grid'),
+            'color'          => $mod['landing']['color'] ?? ($mod['color'] ?? 'brand'),
+            'icon'           => $mod['landing']['icon'] ?? ($mod['icon'] ?? 'grid'),
+            'faviconSvg'     => (string) ($mod['landing']['faviconSvg'] ?? ''),
         ];
     }
 

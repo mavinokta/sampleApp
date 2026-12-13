@@ -254,9 +254,9 @@ final class LayoutViewData
 
         $dynamicMenuGroups = [];
         $allDefaultLangs   = [
-            'tr' => ['code' => 'tr', 'name' => ['tr' => 'Türkçe', 'en' => 'Turkish'], 'order' => 1, 'status' => 1],
-            'en' => ['code' => 'en', 'name' => ['tr' => 'İngilizce', 'en' => 'English'], 'order' => 2, 'status' => 1],
-            'de' => ['code' => 'de', 'name' => ['tr' => 'Almanca', 'en' => 'German'], 'order' => 3, 'status' => 1],
+            'tr' => ['code' => 'tr', 'name' => ['tr' => 'Türkçe', 'en' => 'Turkish', 'de' => 'Türkisch'], 'order' => 1, 'status' => 1],
+            'en' => ['code' => 'en', 'name' => ['tr' => 'İngilizce', 'en' => 'English', 'de' => 'Englisch'], 'order' => 2, 'status' => 1],
+            'de' => ['code' => 'de', 'name' => ['tr' => 'Almanca', 'en' => 'German', 'de' => 'Deutsch'], 'order' => 3, 'status' => 1],
         ];
         $menuLangByCode    = [];
         try {
@@ -326,6 +326,7 @@ final class LayoutViewData
             'brandColor'              => $brandColor,
             'brandIcon'               => $brandIcon,
             'brandIconClass'          => ModuleManager::normalizeIconClass($brandIcon),
+            'faviconDataUri'          => BrandFaviconSvgLibrary::buildDataUri($activeLanding, $siteColorTheme, $siteTitle),
             'siteTitle'               => $siteTitle,
             'siteFooter'              => $siteFooter,
             'siteDefaultTheme'        => $siteDefaultTheme,

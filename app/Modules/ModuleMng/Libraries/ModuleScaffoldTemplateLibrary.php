@@ -155,7 +155,7 @@ declare(strict_types=1);
 /**
  * {$moduleName} Module — Localization Language File (Turkish - tr)
  *
- * Shared by `lang('{$moduleName}.xxx')` (PHP / HTML) and `useI18n().t('{$moduleName}.xxx')` (Vue 3 MPA).
+ * Shared by `lang('{$moduleName}.xxx')` (PHP / HTML) and `useI18n().t('{$moduleName}.xxx')` (Vue 3 SPA).
  */
 return [
     // Module manifest metadata
@@ -200,7 +200,7 @@ declare(strict_types=1);
 /**
  * {$moduleName} Module — Localization Language File (English - en)
  *
- * Shared by `lang('{$moduleName}.xxx')` (PHP / HTML) and `useI18n().t('{$moduleName}.xxx')` (Vue 3 MPA).
+ * Shared by `lang('{$moduleName}.xxx')` (PHP / HTML) and `useI18n().t('{$moduleName}.xxx')` (Vue 3 SPA).
  */
 return [
     // Module manifest metadata
@@ -219,10 +219,55 @@ return [
         '{$moduleKey}_action' => 'Create, update, and delete permission for {$moduleName} records',
     ],
 
-    // Screen strings
+        // Screen strings
     'home'        => 'Home',
     'title'       => '{$moduleName} Module',
     'description' => 'This module runs 100% isolated under app/Modules/{$moduleName}.',
+];
+PHP;
+    }
+
+    /**
+     * Builds the German language pack (`Language/de/{ModuleName}.php`) matching `tr` and `en` key order.
+     *
+     * @param string $moduleName PascalCase module name
+     * @param string $moduleKey  Lowercase module key
+     *
+     * @return string
+     */
+    public static function buildLanguageDeSource(string $moduleName, string $moduleKey): string
+    {
+        return <<<PHP
+<?php
+
+declare(strict_types=1);
+
+/**
+ * {$moduleName} Module — Localization Language File (German - de)
+ *
+ * Shared by `lang('{$moduleName}.xxx')` (PHP / HTML) and `useI18n().t('{$moduleName}.xxx')` (Vue 3 SPA).
+ */
+return [
+    // Module manifest metadata
+    'manifest' => [
+        'title'       => '{$moduleName}-Modul',
+        'description' => 'Plug-and-Play-Geschäftsmodul für die {$moduleName}-Verwaltung.',
+        'menu_header' => '{$moduleName}-Verwaltung',
+        'menu_list'   => '{$moduleName}-Liste',
+        'auth_cat'    => '{$moduleName}-Verwaltung',
+    ],
+
+    // Shield Registrar permissions
+    'registrar' => [
+        '{$moduleKey}_access' => 'Zugriffsberechtigung für das {$moduleName}-Modul',
+        '{$moduleKey}_view'   => 'Berechtigung zum Anzeigen von {$moduleName}-Datensatzdetails',
+        '{$moduleKey}_action' => 'Berechtigung zum Erstellen, Bearbeiten und Löschen von {$moduleName}-Datensätzen',
+    ],
+
+    // Screen strings
+    'home'        => 'Startseite',
+    'title'       => '{$moduleName}-Modul',
+    'description' => 'Dieses Modul läuft zu 100 % isoliert unter app/Modules/{$moduleName}.',
 ];
 PHP;
     }
@@ -244,12 +289,12 @@ declare(strict_types=1);
 
 namespace Modules\\{$moduleName}\\Controllers;
 
-use App\Controllers\BaseController;
+use Modules\ThemeMng\Controllers\WebBaseController;
 
 /**
  * {$moduleName}Controller — Primary Dual-Engine controller for the {$moduleName} module.
  */
-final class {$moduleName}Controller extends BaseController
+final class {$moduleName}Controller extends WebBaseController
 {
     /**
      * Module view directory name.
@@ -522,9 +567,11 @@ final class {$moduleName}SelfTest extends BaseCommand
 
         \$tr = is_file(\$modPath . 'Language/tr/{$moduleName}.php') ? require \$modPath . 'Language/tr/{$moduleName}.php' : [];
         \$en = is_file(\$modPath . 'Language/en/{$moduleName}.php') ? require \$modPath . 'Language/en/{$moduleName}.php' : [];
+        \$de = is_file(\$modPath . 'Language/de/{$moduleName}.php') ? require \$modPath . 'Language/de/{$moduleName}.php' : [];
+        \$trKeys = \$this->flattenKeys(\$tr);
         \$this->assertCheck(
-            \$tr !== [] && \$this->flattenKeys(\$tr) === \$this->flattenKeys(\$en),
-            '3. TR/EN language file key & order parity'
+            \$tr !== [] && \$trKeys === \$this->flattenKeys(\$en) && \$trKeys === \$this->flattenKeys(\$de),
+            '3. TR/EN/DE language file key & order parity'
         );
 
         \$origReq    = service('request');
@@ -630,7 +677,7 @@ app/Modules/{$moduleName}/
 ├── Config/{Module,Registrar,Routes}.php
 ├── Controllers/{$moduleName}Controller.php
 ├── Frontend/views/{$moduleName}List.vue
-├── Language/{tr,en}/{$moduleName}.php
+├── Language/{tr,en,de}/{$moduleName}.php
 └── Views/{$moduleKey}/list/{index,content}.php
 ```
 

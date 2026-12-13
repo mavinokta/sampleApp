@@ -14,6 +14,7 @@ use CodeIgniter\Router\RouteCollection;
  */
 $routes->group('', ['namespace' => 'Modules\ThemeMng\Controllers'], static function (RouteCollection $routes): void {
     $routes->get('/', 'Home::index');
+    $routes->get('favicon.svg', 'Home::favicon', ['filter' => ['throttle:60,60,favicon_svg']]);
     $routes->get('landing', 'Home::landing');
     $routes->get('landing/(:segment)', 'Home::landing/$1');
     $routes->get('preview-page/(:segment)', 'Home::previewPage/$1', ['filter' => ['custom_permission:theme.access,theme.view,modulemng.access,settings.access,legalmng.access', 'session', 'throttle:30,60,theme_preview']]);

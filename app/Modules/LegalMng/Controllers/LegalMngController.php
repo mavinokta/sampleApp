@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\LegalMng\Controllers;
 
-use App\Controllers\BaseController;
 use CodeIgniter\Database\Exceptions\DatabaseException;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -15,6 +14,7 @@ use Modules\LegalMng\Validation\LegalMngValidation;
 use Modules\ModuleMng\Models\SystemActivityLogModel;
 use Modules\SettingsMng\Libraries\HostProfileLibrary;
 use Modules\SettingsMng\Libraries\SudoModeLibrary;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -24,7 +24,7 @@ use Psr\Log\LoggerInterface;
  * KVKK/GDPR privacy notices, terms of use, cookie policies, pre-registration consent
  * settings, and global corporate footer imprint (`/legalmng`).
  */
-final class LegalMngController extends BaseController
+final class LegalMngController extends WebBaseController
 {
     /**
      * Legal pages SQL model instance.

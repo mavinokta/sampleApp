@@ -257,7 +257,7 @@ final class RoleMngSelfTest extends BaseCommand
             );
             $this->check(
                 'UserMngPermissionController uses official findById(), noCache(), and $this->render() without getVar()',
-                str_contains($ctrlContent, 'final class UserMngPermissionController extends BaseController')
+                str_contains($ctrlContent, 'final class UserMngPermissionController extends WebBaseController')
                     && str_contains($ctrlContent, '->findById(')
                     && str_contains($ctrlContent, '->noCache()')
                     && str_contains($ctrlContent, '$this->render(')

@@ -9,7 +9,7 @@ namespace Modules\ModuleMng\Libraries;
  *
  * Helper audit library for `php spark ci4:audit` (`Ci4GuideAudit`) covering:
  * - Check #18: Biblio Gold Standard CRUD anatomy (`auditCrudAnatomyStandards`)
- * - Check #19: `Language/{tr,en}/*.php` localization parity (`auditLanguageFilesStandards`)
+ * - Check #19: `Language/{tr,en,de}/*.php` localization parity (`auditLanguageFilesStandards`)
  * - Check #20: `Libraries/`, `Services/`, `Handlers/`, and `Filters/` Gold Standard (`auditLibrariesStandards`)
  * - Check #21: Standalone `Models/` Gold Standard (`auditModelsStandards`)
  */
@@ -44,7 +44,7 @@ final class Ci4AuditBackendLayersLibrary
                 $code = Ci4AuditManifestValidationLibrary::stripComments($src);
 
                 if (str_contains($rel, '/Controllers/')) {
-                    if ($rel !== 'ThemeMng/Controllers/Home.php' && preg_match('/\breturn\s+view\s*\(/i', $code)) {
+                    if (! in_array($rel, ['ThemeMng/Controllers/Home.php', 'ThemeMng/Controllers/WebBaseController.php'], true) && preg_match('/\breturn\s+view\s*\(/i', $code)) {
                         $failures[] = "{$rel} (return view() yasak; \$this->render() kullanılmalı)";
                     }
                     if (preg_match('/->db->table\s*\(/i', $code)) {
@@ -96,10 +96,10 @@ final class Ci4AuditBackendLayersLibrary
     }
 
     /**
-     * Audits all module `Language/{tr,en}/*.php` files against the Biblio Gold Standard rules:
-     * - Matching `tr/*.php` and `en/*.php` file pairs across all modules
+     * Audits all module `Language/{tr,en,de}/*.php` files against the Biblio Gold Standard rules:
+     * - Matching `tr/*.php`, `en/*.php`, and `de/*.php` file triplets across all modules
      * - LF (`\n`) line endings, `declare(strict_types=1);`, and canonical Biblio file-level PHPDoc header
-     * - 100% English comments (zero Turkish characters in `T_COMMENT` / `T_DOC_COMMENT`) and `tr`/`en` inline comment parity
+     * - 100% English comments (zero Turkish characters in `T_COMMENT` / `T_DOC_COMMENT`) and `tr`/`en`/`de` inline comment parity
      * - 100% recursive key parity, exact recursive key-order parity, non-empty strings, and `{0}`/`{field}` placeholder parity
      * - Separation of `'manifest'` vs `'registrar'` (`Registrar.php` uses `registrar.*`, ordered `*_access` -> `*_view` -> `*_action`)
      *
@@ -122,8 +122,9 @@ final class Ci4AuditBackendLayersLibrary
 
             $trFiles = array_map('basename', glob($langDir . '/tr/*.php') ?: []);
             $enFiles = array_map('basename', glob($langDir . '/en/*.php') ?: []);
-            if ($trFiles !== $enFiles) {
-                $failures[] = "{$mod}: Language/tr ve Language/en dosya listesi eşleşmiyor";
+            $deFiles = array_map('basename', glob($langDir . '/de/*.php') ?: []);
+            if ($trFiles !== $enFiles || $trFiles !== $deFiles) {
+                $failures[] = "{$mod}: Language/tr, Language/en ve Language/de dosya listesi eşleşmiyor";
                 continue;
             }
 
@@ -137,14 +138,22 @@ final class Ci4AuditBackendLayersLibrary
 
             foreach ($trFiles as $f) {
                 $bundle = pathinfo($f, PATHINFO_FILENAME);
-                $trPath = $langDir . '/tr/' . $f;
-                $enPath = $langDir . '/en/' . $f;
+                $paths  = [
+                    'tr' => $langDir . '/tr/' . $f,
+                    'en' => $langDir . '/en/' . $f,
+                    'de' => $langDir . '/de/' . $f,
+                ];
+                $labels = [
+                    'tr' => 'Turkish - tr',
+                    'en' => 'English - en',
+                    'de' => 'German - de',
+                ];
 
-                $inlineComments = ['tr' => [], 'en' => []];
-                foreach (['tr' => $trPath, 'en' => $enPath] as $loc => $p) {
+                $inlineComments = ['tr' => [], 'en' => [], 'de' => []];
+                foreach ($paths as $loc => $p) {
                     $totalLangFiles++;
                     $src   = (string) file_get_contents($p);
-                    $label = $loc === 'tr' ? 'Turkish - tr' : 'English - en';
+                    $label = $labels[$loc];
 
                     if (str_contains($src, "\r\n")) {
                         $failures[] = "{$mod}/Language/{$loc}/{$f}: CRLF yerine LF satır sonu kullanılmalı";
@@ -169,36 +178,45 @@ final class Ci4AuditBackendLayersLibrary
                     }
                 }
 
-                if ($inlineComments['tr'] !== $inlineComments['en']) {
-                    $failures[] = "{$mod}/Language/{tr,en}/{$f}: Satır içi bölüm yorumları (// ...) birebir aynı olmalı";
+                if ($inlineComments['tr'] !== $inlineComments['en'] || $inlineComments['tr'] !== $inlineComments['de']) {
+                    $failures[] = "{$mod}/Language/{tr,en,de}/{$f}: Satır içi bölüm yorumları (// ...) birebir aynı olmalı";
                 }
 
-                $trArr  = include $trPath;
-                $enArr  = include $enPath;
+                $trArr  = include $paths['tr'];
+                $enArr  = include $paths['en'];
+                $deArr  = include $paths['de'];
                 $trFlat = self::flattenLangKeys((array) $trArr);
                 $enFlat = self::flattenLangKeys((array) $enArr);
+                $deFlat = self::flattenLangKeys((array) $deArr);
 
-                if (array_keys($trFlat) !== array_keys($enFlat)) {
-                    $failures[] = "{$mod}/Language/{tr,en}/{$f}: TR ve EN anahtar listesi veya anahtar sırası eşleşmiyor";
+                if (array_keys($trFlat) !== array_keys($enFlat) || array_keys($trFlat) !== array_keys($deFlat)) {
+                    $failures[] = "{$mod}/Language/{tr,en,de}/{$f}: TR, EN ve DE anahtar listesi veya anahtar sırası eşleşmiyor";
                 }
 
                 foreach ($trFlat as $k => $tv) {
                     $ev = $enFlat[$k] ?? null;
+                    $dv = $deFlat[$k] ?? null;
                     if (! is_string($tv) || trim($tv) === '') {
                         $failures[] = "{$mod}/Language/tr/{$f}: '{$k}' anahtarı boş veya string değil";
                     }
                     if (! is_string($ev) || trim($ev) === '') {
                         $failures[] = "{$mod}/Language/en/{$f}: '{$k}' anahtarı boş veya string değil";
                     }
-                    if (is_string($tv) && is_string($ev)) {
+                    if (! is_string($dv) || trim($dv) === '') {
+                        $failures[] = "{$mod}/Language/de/{$f}: '{$k}' anahtarı boş veya string değil";
+                    }
+                    if (is_string($tv) && is_string($ev) && is_string($dv)) {
                         preg_match_all('/\{[a-zA-Z0-9_]+\}/', $tv, $tm);
                         preg_match_all('/\{[a-zA-Z0-9_]+\}/', $ev, $em);
+                        preg_match_all('/\{[a-zA-Z0-9_]+\}/', $dv, $dm);
                         $tp = $tm[0];
                         $ep = $em[0];
+                        $dp = $dm[0];
                         sort($tp);
                         sort($ep);
-                        if ($tp !== $ep) {
-                            $failures[] = "{$mod}/Language/{tr,en}/{$f}: '{$k}' yer tutucu ({...}) uyumsuzluğu";
+                        sort($dp);
+                        if ($tp !== $ep || $tp !== $dp) {
+                            $failures[] = "{$mod}/Language/{tr,en,de}/{$f}: '{$k}' yer tutucu ({...}) uyumsuzluğu";
                         }
                     }
                 }
@@ -212,7 +230,7 @@ final class Ci4AuditBackendLayersLibrary
                     }
                     foreach ($byScope as $sc => $acts) {
                         if (count($acts) === 3 && $acts !== ['access', 'view', 'action']) {
-                            $failures[] = "{$mod}/Language/{tr,en}/{$f}: registrar '{$sc}_*' sırası access->view->action olmalı";
+                            $failures[] = "{$mod}/Language/{tr,en,de}/{$f}: registrar '{$sc}_*' sırası access->view->action olmalı";
                         }
                     }
                 }

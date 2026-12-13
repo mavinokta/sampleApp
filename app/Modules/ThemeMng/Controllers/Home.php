@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\ThemeMng\Controllers;
 
-use App\Controllers\BaseController;
 use ArrayObject;
 use CodeIgniter\Events\Events;
 use CodeIgniter\Exceptions\PageNotFoundException;
@@ -12,6 +11,7 @@ use CodeIgniter\HTTP\ResponseInterface;
 use Modules\ModuleMng\Libraries\ModuleManager;
 use Modules\ModuleMng\Models\SystemActivityLogModel;
 use Modules\SettingsMng\Libraries\HostProfileLibrary;
+use Modules\ThemeMng\Libraries\BrandFaviconSvgLibrary;
 use Modules\ThemeMng\Libraries\LayoutViewData;
 use Modules\ThemeMng\Libraries\ThemeRedirectGuardLibrary;
 use Modules\UserMng\Models\UserModel;
@@ -31,7 +31,7 @@ use Modules\UserMng\Models\UserModel;
  *    Central Site Settings policies (`Site.allowEngineSwitch`, `Site.allowLanguageSwitch`).
  * -----------------------------------------------------------------------------
  */
-final class Home extends BaseController
+final class Home extends WebBaseController
 {
     /**
      * Safely count active (non-deleted) records for a module model only if that
@@ -258,11 +258,14 @@ final class Home extends BaseController
      */
     public function index(): ResponseInterface|string
     {
-        $routePath = strtolower(trim(uri_string(), '/'));
-        if (! auth()->loggedIn()) {
-            $authenticator = auth('session')->getAuthenticator();
-            if (method_exists($authenticator, 'isPending') && $authenticator->isPending()) {
-                return redirect()->route('auth-action-show');
+        $routePath     = strtolower(trim(uri_string(), '/'));
+        $canUseSession = $this->hasSessionOrAuthCookie();
+        if (! $canUseSession || ! auth()->loggedIn()) {
+            if ($canUseSession) {
+                $authenticator = auth('session')->getAuthenticator();
+                if (method_exists($authenticator, 'isPending') && $authenticator->isPending()) {
+                    return redirect()->route('auth-action-show');
+                }
             }
             if ($routePath === '' || $routePath === 'home') {
                 return $this->renderActiveLanding();
@@ -495,8 +498,7 @@ final class Home extends BaseController
             $lang = in_array($lang, $supported, true) ? $lang : $default;
         }
 
-        $hasSessionCookie = $this->request->getCookie(config('Session')->cookieName) !== null;
-        if (session_status() === PHP_SESSION_ACTIVE || (function_exists('auth') && auth()->loggedIn()) || $hasSessionCookie) {
+        if ($this->hasSessionOrAuthCookie()) {
             session()->set('language', $lang);
             session()->set('lang', $lang);
         }
@@ -518,5 +520,33 @@ final class Home extends BaseController
             ->to(ThemeRedirectGuardLibrary::resolveSafePreviousUrl($this->request))
             ->noCache()
             ->withCookies();
+    }
+
+    /**
+     * Serves the dynamic brand/module SVG favicon (`GET /favicon.svg`) resolved for the active
+     * domain, Host Profile, or landing theme without starting anonymous guest sessions.
+     *
+     * @return ResponseInterface
+     */
+    public function favicon(): ResponseInterface
+    {
+        $rawTheme      = $this->request->getGet('theme');
+        $overrideTheme = is_string($rawTheme) && trim($rawTheme) !== '' ? strtolower(trim($rawTheme)) : null;
+        $publicCtx     = LayoutViewData::resolvePublicContext(null, $overrideTheme);
+        $svg           = (string) ($publicCtx['faviconSvg'] ?? '');
+        if ($svg === '') {
+            $svg = BrandFaviconSvgLibrary::buildSvg(
+                (array) ($publicCtx['activeLanding'] ?? []),
+                (string) ($publicCtx['siteColorTheme'] ?? 'Blue_Theme'),
+                (string) ($publicCtx['siteTitle'] ?? 'CI4Shield')
+            );
+        }
+
+        return $this->response
+            ->setStatusCode(200)
+            ->setContentType('image/svg+xml')
+            ->setHeader('Cache-Control', 'public, max-age=3600')
+            ->setHeader('Vary', 'Host')
+            ->setBody($svg);
     }
 }

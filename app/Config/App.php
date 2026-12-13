@@ -29,7 +29,7 @@ class App extends BaseConfig
      *
      * @var list<string>
      */
-    public array $allowedHostnames = ['localhost', '127.0.0.1'];
+    public array $allowedHostnames = [];
 
     /**
      * --------------------------------------------------------------------------
@@ -40,7 +40,7 @@ class App extends BaseConfig
      * something else. If you have configured your web server to remove this file
      * from your site URIs, set this variable to an empty string.
      */
-    public string $indexPage = '';
+    public string $indexPage = 'index.php';
 
     /**
      * --------------------------------------------------------------------------
@@ -55,7 +55,8 @@ class App extends BaseConfig
      * 'QUERY_STRING': Uses $_SERVER['QUERY_STRING']
      *    'PATH_INFO': Uses $_SERVER['PATH_INFO']
      *
-     * WARNING: If you set this to 'PATH_INFO', URIs will always be URL-decoded!
+     * WARNING: PATH_INFO is usually URL-decoded by the web server before PHP
+     * receives it. CodeIgniter treats any remaining percent signs as literal.
      */
     public string $uriProtocol = 'REQUEST_URI';
 
@@ -120,7 +121,7 @@ class App extends BaseConfig
      *
      * @var list<string>
      */
-    public array $supportedLocales = ['en', 'tr'];
+    public array $supportedLocales = ['en'];
 
     /**
      * --------------------------------------------------------------------------

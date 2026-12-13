@@ -23,6 +23,7 @@ $isLoggedIn           = ! empty($isLoggedIn) || ! empty($pubCtx['isLoggedIn']);
 $landAllowLangSwitch  = (bool) ($pubCtx['landAllowLangSwitch'] ?? true);
 $landSupportedLangs   = (array) ($pubCtx['landSupportedLangs'] ?? ['tr', 'en']);
 $viteAssets           = (array) ($pubCtx['viteAssets'] ?? []);
+$faviconDataUri       = (string) ($pubCtx['faviconDataUri'] ?? '');
 $hasViteCss           = ! empty($viteAssets['hasCss']);
 $footerPages          = array_values(array_filter(
     $pages,
@@ -34,6 +35,9 @@ $footerPages          = array_values(array_filter(
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <?php if ($faviconDataUri !== ''): ?>
+        <link rel="icon" type="image/svg+xml" href="<?= esc($faviconDataUri, 'attr') ?>">
+    <?php endif; ?>
     <title><?= esc($currentPage['title']) ?> — <?= esc($siteTitle) ?></title>
     <script>
         (function() {

@@ -24,6 +24,70 @@ export function getCsrfHeaderName() {
 }
 
 /**
+ * Resolves the active CodeIgniter 4 CSRF form/body field name from `window.__SITE_SETTINGS__`.
+ *
+ * @returns {string} Active CSRF token field name
+ */
+export function getCsrfTokenName() {
+  const configured = typeof window !== 'undefined' ? window.__SITE_SETTINGS__?.csrfTokenName : ''
+  return String(configured || 'csrf_test_name')
+}
+
+/**
+ * Resolves the normalized CodeIgniter 4 `Config\App::$baseURL` subfolder prefix (`''` or `'/subfolder'`).
+ *
+ * @returns {string} Leading-slash base path without trailing slash, or empty string at domain root
+ */
+export function getAppBasePath() {
+  const raw = typeof window !== 'undefined' ? String(window.__SITE_SETTINGS__?.basePath || '').trim() : ''
+  if (!raw || raw === '/') {
+    return ''
+  }
+  const clean = '/' + raw.replace(/^\/+|\/+$/g, '')
+  return clean === '/' ? '' : clean
+}
+
+/**
+ * Prefixes an internal root-relative application route with `getAppBasePath()` when deployed in a subfolder.
+ *
+ * @param {string} rawPath Internal route path starting with `/`
+ * @returns {string} Subfolder-aware internal path
+ */
+export function withAppBasePath(rawPath) {
+  const path = String(rawPath || '').trim()
+  if (!path || !path.startsWith('/') || path.startsWith('//')) {
+    return path
+  }
+  const basePath = getAppBasePath()
+  if (!basePath) {
+    return path
+  }
+  if (path === basePath || path.startsWith(`${basePath}/`) || path.startsWith(`${basePath}?`)) {
+    return path
+  }
+  return path === '/' ? `${basePath}/` : `${basePath}${path}`
+}
+
+/**
+ * Normalizes a browser pathname by stripping any configured subfolder `basePath` and `/index.php` prefix.
+ *
+ * @param {string|null|undefined} rawPathname Raw URL pathname
+ * @returns {string} Normalized pathname starting with `/`
+ */
+export function normalizeAppPathname(rawPathname) {
+  let raw = String(rawPathname || '').trim()
+  if (!raw) {
+    return '/'
+  }
+  const basePath = getAppBasePath()
+  if (basePath && (raw === basePath || raw.startsWith(`${basePath}/`))) {
+    raw = raw.slice(basePath.length) || '/'
+  }
+  const stripped = raw.replace(/^\/index\.php(?=\/|$)/i, '')
+  return stripped === '' ? '/' : stripped
+}
+
+/**
  * Resolves a redirect target safely, permitting only same-origin `http(s):` URLs.
  *
  * @param {string|null|undefined} rawUrl Candidate redirect URL
@@ -31,22 +95,24 @@ export function getCsrfHeaderName() {
  * @returns {string} Validated same-origin URL or fallback
  */
 export function resolveSafeSameOriginRedirect(rawUrl, fallback = '/login') {
+  const resolvedFallback = withAppBasePath(fallback)
   if (typeof window === 'undefined' || !window.location) {
-    return fallback
+    return resolvedFallback
   }
   const clean = String(rawUrl || '').trim()
   if (!clean) {
-    return fallback
+    return resolvedFallback
   }
   try {
-    const resolved = new URL(clean, window.location.origin)
+    const candidate = clean.startsWith('/') && !clean.startsWith('//') ? withAppBasePath(clean) : clean
+    const resolved = new URL(candidate, window.location.origin)
     if ((resolved.protocol === 'http:' || resolved.protocol === 'https:') && resolved.origin === window.location.origin) {
       return resolved.href
     }
   } catch {
-    return fallback
+    return resolvedFallback
   }
-  return fallback
+  return resolvedFallback
 }
 
 /**
@@ -61,8 +127,13 @@ function isAuthRedirectUrl(rawUrl) {
     return false
   }
   try {
-    const pathname = new URL(clean, window.location.origin).pathname
-    return pathname === '/login' || pathname.startsWith('/login/') || pathname.startsWith('/auth/a/')
+    const pathname = normalizeAppPathname(new URL(clean, window.location.origin).pathname)
+    return (
+      pathname === '/login' ||
+      pathname.startsWith('/login/') ||
+      pathname === '/register' ||
+      pathname.startsWith('/auth/a/')
+    )
   } catch {
     return false
   }
@@ -107,14 +178,15 @@ export function registerWindowCsrfKey(key) {
  * @returns {void}
  */
 export function submitPostNavigation(actionUrl) {
-  if (typeof document === 'undefined' || !actionUrl || !isSameOriginUrl(actionUrl)) {
+  const resolvedAction = withAppBasePath(actionUrl)
+  if (typeof document === 'undefined' || !resolvedAction || !isSameOriginUrl(resolvedAction)) {
     return
   }
   const token = readCsrfTokenFromDom()
-  const fieldName = String((typeof window !== 'undefined' && window.__SITE_SETTINGS__?.csrfTokenName) || 'csrf_test_name')
+  const fieldName = getCsrfTokenName()
   const form = document.createElement('form')
   form.method = 'POST'
-  form.action = actionUrl
+  form.action = resolvedAction
   if (token) {
     const input = document.createElement('input')
     input.type = 'hidden'
@@ -133,7 +205,7 @@ export function submitPostNavigation(actionUrl) {
  * @param {string} [baseUrl=''] Optional Axios baseURL
  * @returns {boolean} True when target origin matches `window.location.origin`
  */
-function isSameOriginUrl(rawUrl, baseUrl = '') {
+export function isSameOriginUrl(rawUrl, baseUrl = '') {
   if (typeof window === 'undefined') {
     return true
   }
@@ -177,7 +249,29 @@ export function readCsrfTokenFromDom() {
 }
 
 /**
- * Persists a rotated CSRF token hash into `<meta>` and window globals.
+ * Synchronizes hidden `<input name="{csrfTokenName}">` fields inside mounted DOM forms
+ * so hybrid HTML forms never submit a stale `$_POST` token ahead of `X-CSRF-TOKEN`.
+ *
+ * @param {string} hash Rotated CSRF hash
+ * @param {string} [tokenNameOverride=''] Optional explicit CSRF field name
+ * @returns {void}
+ */
+export function syncCsrfForms(hash, tokenNameOverride = '') {
+  if (!hash || typeof document === 'undefined') {
+    return
+  }
+  const clean = String(hash)
+  const fieldName = String(tokenNameOverride || getCsrfTokenName())
+  if (!/^[A-Za-z0-9_-]+$/.test(fieldName)) {
+    return
+  }
+  document.querySelectorAll(`input[name="${fieldName}"]`).forEach((inp) => {
+    inp.value = clean
+  })
+}
+
+/**
+ * Persists a rotated CSRF token hash into `<meta>`, mounted `<form>` hidden inputs, and window globals.
  *
  * @param {string} hash Rotated CSRF hash
  * @returns {void}
@@ -192,6 +286,7 @@ export function writeCsrfTokenToDom(hash) {
   if (meta) {
     meta.setAttribute('content', clean)
   }
+  syncCsrfForms(clean)
   if (typeof window !== 'undefined') {
     window.csrfHash = clean
     for (const winKey of registeredWindowCsrfKeys) {
@@ -228,34 +323,67 @@ export function isBusinessOrPermission403(data) {
 }
 
 /**
- * Updates CSRF hidden token values inside `FormData` or `URLSearchParams` payloads before 403 retries
- * because CodeIgniter `Security::getPostedToken()` inspects `$_POST` before `X-CSRF-TOKEN`.
+ * Updates CSRF hidden token values inside `FormData`, `URLSearchParams`, plain objects, or serialized
+ * string payloads before 403 retries because CodeIgniter `Security::getPostedToken()` inspects `$_POST`
+ * before `X-CSRF-TOKEN`.
  *
  * @param {unknown} body Request payload body
  * @param {string} freshToken Newly issued CSRF hash
  * @param {string} [tokenNameOverride=''] Optional explicit CSRF field name
- * @returns {void}
+ * @returns {unknown} Updated request payload body
  */
 export function updateRequestBodyCsrfToken(body, freshToken, tokenNameOverride = '') {
   if (!body || !freshToken) {
-    return
+    return body
   }
-  const tokenName = String(
-    tokenNameOverride ||
-      (typeof window !== 'undefined' && window.__SITE_SETTINGS__?.csrfTokenName) ||
-      'csrf_test_name'
-  )
+  const cleanToken = String(freshToken)
+  const tokenName = String(tokenNameOverride || getCsrfTokenName())
   if (typeof FormData !== 'undefined' && body instanceof FormData) {
     if (body.has(tokenName)) {
-      body.set(tokenName, String(freshToken))
+      body.set(tokenName, cleanToken)
     }
-    return
+    return body
   }
   if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) {
     if (body.has(tokenName)) {
-      body.set(tokenName, String(freshToken))
+      body.set(tokenName, cleanToken)
+    }
+    return body
+  }
+  if (typeof body === 'string') {
+    const trimmed = body.trim()
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      try {
+        const parsed = JSON.parse(body)
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && Object.hasOwn(parsed, tokenName)) {
+          parsed[tokenName] = cleanToken
+          return JSON.stringify(parsed)
+        }
+      } catch {
+        return body
+      }
+      return body
+    }
+    if (body.includes(`${encodeURIComponent(tokenName)}=`) || body.includes(`${tokenName}=`)) {
+      const params = new URLSearchParams(body)
+      if (params.has(tokenName)) {
+        params.set(tokenName, cleanToken)
+        return params.toString()
+      }
+    }
+    return body
+  }
+  if (
+    typeof body === 'object' &&
+    !Array.isArray(body) &&
+    (typeof Blob === 'undefined' || !(body instanceof Blob)) &&
+    (typeof ArrayBuffer === 'undefined' || (!(body instanceof ArrayBuffer) && !ArrayBuffer.isView(body)))
+  ) {
+    if (Object.hasOwn(body, tokenName)) {
+      body[tokenName] = cleanToken
     }
   }
+  return body
 }
 
 /**
@@ -272,7 +400,7 @@ export async function refreshCsrfToken() {
   refreshPromise = (async () => {
     try {
       const fetchImpl = (typeof window !== 'undefined' && window.__rawFetch) ? window.__rawFetch : window.fetch
-      const res = await fetchImpl(CSRF_REFRESH_ENDPOINT, {
+      const res = await fetchImpl(withAppBasePath(CSRF_REFRESH_ENDPOINT), {
         method: 'GET',
         headers: {
           'X-Requested-With': 'XMLHttpRequest',
@@ -387,7 +515,7 @@ export function setupGlobalCsrf() {
         if (freshToken) {
           originalConfig.headers = originalConfig.headers || {}
           originalConfig.headers[getCsrfHeaderName()] = freshToken
-          updateRequestBodyCsrfToken(originalConfig.data, freshToken)
+          originalConfig.data = updateRequestBodyCsrfToken(originalConfig.data, freshToken)
           return axios.request(originalConfig)
         }
       }
@@ -455,9 +583,10 @@ export function setupGlobalCsrf() {
       if (!isBusinessOrPermission403(errJson)) {
         const freshToken = await refreshCsrfToken()
         if (freshToken) {
-          updateRequestBodyCsrfToken(init?.body, freshToken)
+          const nextBody = updateRequestBodyCsrfToken(init?.body, freshToken)
           response = await rawFetch(input, {
             ...init,
+            body: nextBody,
             __csrfRetried: true,
             headers: buildHeaders(freshToken)
           })

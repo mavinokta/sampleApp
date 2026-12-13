@@ -1,24 +1,45 @@
+# Disable directory browsing
 Options -Indexes
 
+# ----------------------------------------------------------------------
+# Rewrite engine (CodeIgniter 4.7.7 + ci4shield Hardening)
+# ----------------------------------------------------------------------
 <IfModule mod_rewrite.c>
-RewriteEngine On
-# Forward HTTP Authorization Bearer header under Apache + PHP-FPM / FastCGI setups
-RewriteCond %{HTTP:Authorization} .
-RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
-# Block direct web access to Vite manifest metadata and source maps
-RewriteRule (^|/)dist/\.vite(/|$) - [R=404,L]
-RewriteRule \.map$ - [R=404,L]
-# Block script and active markup execution under uploads/ on both Apache and OpenLiteSpeed
-RewriteRule (^|/)uploads/.*\.(php\d?|phtml|phar|pl|py|cgi|sh|asp|aspx|jsp|svg|js|html?)$ - [F,L,NC]
-# RewriteBase /
-RewriteCond %{REQUEST_FILENAME} !-f
-RewriteCond %{REQUEST_FILENAME} !-d
-RewriteRule ^(.*)$ index.php?/$1 [QSA,L]
+    RewriteEngine On
+
+    # If you installed CodeIgniter in a subfolder, adjust RewriteBase accordingly.
+    # RewriteBase /
+
+    # Ensure Authorization Bearer header is passed along under Apache + PHP-FPM / FastCGI / LSAPI
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Block direct web access to Vite manifest metadata and source maps
+    RewriteRule (^|/)dist/\.vite(/|$) - [R=404,L]
+    RewriteRule \.map$ - [R=404,L]
+
+    # Block script and active markup execution under uploads/ on both Apache and OpenLiteSpeed
+    RewriteRule (^|/)uploads/.*\.(php\d?|phtml|phar|pl|py|cgi|sh|asp|aspx|jsp|svg|js|html?)$ - [F,L,NC]
+
+    # Redirect Trailing Slashes (official CI4 4.7.7 rule)
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_URI} (.+)/$
+    RewriteRule ^ %1 [L,R=301]
+
+    # Send non-file / non-directory requests to the front controller (newline-safe [\s\S]* pattern)
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^([\s\S]*)$ index.php?/$1 [L,NC,QSA]
 </IfModule>
 
-<IfModule mod_php7.c>
-    php_value max_input_vars 5000
+<IfModule !mod_rewrite.c>
+    # Fallback when mod_rewrite is unavailable
+    ErrorDocument 404 index.php
 </IfModule>
+
 <IfModule mod_php.c>
     php_value max_input_vars 5000
 </IfModule>
+
+# Disable server signature
+ServerSignature Off

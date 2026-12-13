@@ -498,6 +498,12 @@ final class Ci4AuditSecurityAndParityLibrary
                 if (str_contains($cleanSrc, 'biblioCsrf')) {
                     $failures[] = "{$relPath}: Çekirdek shell içinde modüle özel 'biblioCsrf' bağımlılığı yasaktır (AGENTS.md §0.2)";
                 }
+                if (preg_match('/\bt\s*\(\s*([\'"])[A-Za-z0-9_.]+\1\s*,/', $cleanSrc)) {
+                    $failures[] = "{$relPath}: Çekirdek shell içinde 't()' 2. argüman kullanımı yasaktır (FE-06)";
+                }
+                if (str_contains($relPath, 'frontend/src/components/layout/') && str_contains($cleanSrc, 'window.vueData')) {
+                    $failures[] = "{$relPath}: Çekirdek layout bileşenleri sayfa verisini ('window.vueData') okuyamaz; yalnız 'window.__SITE_SETTINGS__' kullanılmalıdır (FE-02)";
+                }
 
                 if ($ext !== 'vue') {
                     continue;

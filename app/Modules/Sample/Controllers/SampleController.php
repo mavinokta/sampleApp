@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Sample\Controllers;
 
-use App\Controllers\BaseController;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\Sample\Models\SampleModel;
 use Modules\Sample\Validation\SampleValidation;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -18,7 +18,7 @@ use Psr\Log\LoggerInterface;
  * HTML + Alpine.js and Vue 3 (MPA) engines (`/sample`, `/sample/api`, `/sample/csrf`,
  * `/sample/save`, `/sample/active/(:num)`).
  */
-final class SampleController extends BaseController
+final class SampleController extends WebBaseController
 {
     /** @var string View root folder name */
     protected string $viewFolder = 'sample';
@@ -30,7 +30,7 @@ final class SampleController extends BaseController
     protected SampleModel $sampleModel;
 
     /**
-     * Initializes `SampleModel` after `BaseController::initController` per Official CI4 User Guide (`incoming/controllers.html#initcontroller`).
+     * Initializes `SampleModel` after `WebBaseController::initController` per Official CI4 User Guide (`incoming/controllers.html#initcontroller`).
      *
      * @param RequestInterface  $request  Current HTTP request instance
      * @param ResponseInterface $response Current HTTP response instance

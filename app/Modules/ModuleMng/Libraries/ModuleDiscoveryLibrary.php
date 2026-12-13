@@ -80,7 +80,7 @@ final class ModuleDiscoveryLibrary
     }
 
     /**
-     * Removes all locale-scoped module manifest cache files from `writable/cache/`.
+     * Removes all locale-scoped module manifest cache files and `FileLocatorCache` from `writable/cache/`.
      *
      * @return void
      */
@@ -90,6 +90,20 @@ final class ModuleDiscoveryLibrary
             if (is_file($file)) {
                 @unlink($file);
             }
+        }
+
+        try {
+            $activeLocator = \Config\Services::locator();
+            if ($activeLocator instanceof \CodeIgniter\Autoloader\FileLocatorCached) {
+                $activeLocator->deleteCache();
+            }
+        } catch (\Throwable $e) {
+            // Fall back to direct file deletion below
+        }
+
+        $locatorCacheFile = WRITEPATH . 'cache' . DIRECTORY_SEPARATOR . 'FileLocatorCache';
+        if (is_file($locatorCacheFile)) {
+            @unlink($locatorCacheFile);
         }
     }
 

@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Biblio\Controllers\Api;
 
-use App\Controllers\BaseController;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\Biblio\Libraries\BiblioBookService;
 use Modules\Biblio\Models\BiblioCategoryModel;
 use Modules\Biblio\Validation\BiblioCategoryValidation;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -23,7 +23,7 @@ use Psr\Log\LoggerInterface;
  *   and `Views/bibliobook/{add,edit}/script.php`.
  * -----------------------------------------------------------------------------
  */
-final class BiblioCategoryApiController extends BaseController
+final class BiblioCategoryApiController extends WebBaseController
 {
     /**
      * Category model instance.
@@ -33,7 +33,7 @@ final class BiblioCategoryApiController extends BaseController
     private BiblioCategoryModel $categoryModel;
 
     /**
-     * Session namespace prefix (`'bibliocategory'`), read by `BaseController::getSessionKey()`
+     * Session namespace prefix (`'bibliocategory'`), read by `WebBaseController::getSessionKey()`
      * so JSON API list requests synchronize filter state with `BiblioCategoryController`.
      *
      * @var string
@@ -41,7 +41,7 @@ final class BiblioCategoryApiController extends BaseController
     protected string $viewFolder = 'bibliocategory';
 
     /**
-     * Initializes the category model after `BaseController::initController`.
+     * Initializes the category model after `WebBaseController::initController`.
      *
      * @param RequestInterface  $request  Current HTTP request instance
      * @param ResponseInterface $response Current HTTP response instance

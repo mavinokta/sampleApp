@@ -14,6 +14,9 @@ use CodeIgniter\Router\RouteCollection;
  * @var RouteCollection $routes
  */
 
+// Official CodeIgniter Shield authentication routes (login, register, magic-link, auth actions, logout)
+service('auth')->routes($routes);
+
 // Public password reset / magic-link routes
 $routes->get('forgot-password', '\CodeIgniter\Shield\Controllers\MagicLinkController::loginView');
 $routes->post('forgot-password', '\CodeIgniter\Shield\Controllers\MagicLinkController::loginAction', ['filter' => ['csrf', 'throttle:10,60,forgot_pwd']]);

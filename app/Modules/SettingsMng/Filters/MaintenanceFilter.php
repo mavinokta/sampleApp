@@ -66,6 +66,7 @@ final class MaintenanceFilter implements FilterInterface
             'assets/*',
             'uploads/*',
             'favicon.ico',
+            'favicon.svg',
             'switch-language*',
             'switch-engine*',
             'csp-report',

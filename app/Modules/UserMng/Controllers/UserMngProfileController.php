@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\UserMng\Controllers;
 
-use App\Controllers\BaseController;
 use CodeIgniter\Events\Events;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -12,6 +11,7 @@ use Modules\ModuleMng\Libraries\ModuleManager;
 use Modules\Profile\Libraries\ProfileImageStorage;
 use Modules\Profile\Models\ProfileModel;
 use Modules\Profile\Services\LocationService;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Modules\UserMng\Libraries\UserAccessPolicyLibrary;
 use Modules\UserMng\Libraries\UserAccountLifecycleLibrary;
 use Modules\UserMng\Libraries\UserAvatarUploadLibrary;
@@ -41,7 +41,7 @@ use Psr\Log\LoggerInterface;
  * 4. Saves admin notes (`updateNotes`) and dynamic module tabs (`saveModuleTab`).
  * ============================================================================
  */
-final class UserMngProfileController extends BaseController
+final class UserMngProfileController extends WebBaseController
 {
     /**
      * View root folder name.

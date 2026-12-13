@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\UserMng\Controllers;
 
-use App\Controllers\BaseController;
 use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Modules\UserMng\Libraries\UserAccessPolicyLibrary;
 use Modules\UserMng\Models\UserModel;
 use Psr\Log\LoggerInterface;
@@ -23,7 +23,7 @@ use Psr\Log\LoggerInterface;
  * 1. Redirects the read-only user summary route (`GET /usermng/show/(:num)`) to the user edit screen
  *    after verifying the `usermng.view` Shield permission.
  */
-final class UserMngStatusController extends BaseController
+final class UserMngStatusController extends WebBaseController
 {
     /**
      * Shield user model instance.

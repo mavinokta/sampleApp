@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\UserMng\Controllers;
 
-use App\Controllers\BaseController;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\Profile\Models\ProfileModel;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Modules\UserMng\Entities\User;
 use Modules\UserMng\Models\UserModel;
 use Modules\UserMng\Validation\UserMngValidation;
@@ -23,7 +23,7 @@ use Psr\Log\LoggerInterface;
  * - Validation         : Modules\UserMng\Validation\UserMngValidation
  * - Language File      : app/Modules/UserMng/Language/{tr,en}/UserMng.php -> lang('UserMng.xxx')
  */
-final class UserMngAddController extends BaseController
+final class UserMngAddController extends WebBaseController
 {
     /**
      * Shield user model instance.

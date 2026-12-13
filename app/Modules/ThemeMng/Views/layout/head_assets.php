@@ -29,10 +29,16 @@
  * @var list<string>                 $siteSupportedEngines
  * @var string                       $currentUsername
  * @var string                       $currentUserGroupTitle
+ * @var string|null                  $faviconDataUri
  * @var array<string, mixed>|null    $viteAssets
  */
-$jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
+$jsonFlags      = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
+$appBasePath    = rtrim((string) (parse_url(base_url(), PHP_URL_PATH) ?? ''), '/');
+$faviconDataUri = (string) ($faviconDataUri ?? '');
 ?>
+<?php if ($faviconDataUri !== ''): ?>
+<link rel="icon" type="image/svg+xml" href="<?= esc($faviconDataUri, 'attr') ?>">
+<?php endif; ?>
 <!-- Global Translations Data for Vue 3 SPA & JS Engine (Core Shell + Active Module Only) -->
 <script>
     window.__CURRENT_LANG__ = <?= json_encode($activeLang, $jsonFlags) ?>;
@@ -40,6 +46,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
     window.__MENU_GROUPS__ = <?= json_encode($dynamicMenuGroups, $jsonFlags) ?>;
     window.__USER_MENU_TABS__ = <?= json_encode($userMenuTabs, $jsonFlags) ?>;
     window.__SITE_SETTINGS__ = {
+        basePath: <?= json_encode($appBasePath, $jsonFlags) ?>,
         activeBrand: <?= json_encode($activeBrand, $jsonFlags) ?>,
         brandColor: <?= json_encode($brandColor, $jsonFlags) ?>,
         brandIcon: <?= json_encode($brandIcon, $jsonFlags) ?>,

@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Biblio\Controllers;
 
-use App\Controllers\BaseController;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\Biblio\Libraries\BiblioBookService;
 use Modules\Biblio\Libraries\BiblioCsvExporter;
 use Modules\Biblio\Models\BiblioAuthorModel;
 use Modules\Biblio\Validation\BiblioAuthorValidation;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -26,7 +26,7 @@ use Psr\Log\LoggerInterface;
  * - Paired JSON API Controller: `app/Modules/Biblio/Controllers/Api/BiblioAuthorApiController.php`
  * -----------------------------------------------------------------------------
  */
-final class BiblioAuthorController extends BaseController
+final class BiblioAuthorController extends WebBaseController
 {
     /**
      * Author model instance.
@@ -57,7 +57,7 @@ final class BiblioAuthorController extends BaseController
     private int $start = 1;
 
     /**
-     * Initializes the author model and restores the active pagination start index after `BaseController::initController`.
+     * Initializes the author model and restores the active pagination start index after `WebBaseController::initController`.
      *
      * @param RequestInterface  $request  Current HTTP request instance
      * @param ResponseInterface $response Current HTTP response instance

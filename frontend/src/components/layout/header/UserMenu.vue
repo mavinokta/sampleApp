@@ -7,7 +7,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from '@/composables/useI18n'
 import { toSafeHref } from '@/utils/formatters'
-import { submitPostNavigation } from '@/utils/globalCsrf'
+import { submitPostNavigation, withAppBasePath } from '@/utils/globalCsrf'
 
 const { t, currentLang } = useI18n()
 
@@ -16,12 +16,13 @@ const dropdownRef = ref(null)
 const userMenuTabs = ref(Array.isArray(window.__USER_MENU_TABS__) ? window.__USER_MENU_TABS__ : [])
 const siteCfg = ref(window.__SITE_SETTINGS__ || {})
 
-const username = computed(() => {
-  return siteCfg.value?.currentUsername
-    || window.vueData?.authUser?.username
-    || t('App.header.system_admin')
-})
+/** @type {import('vue').ComputedRef<string>} Authenticated user display name from `window.__SITE_SETTINGS__` */
+const username = computed(() => siteCfg.value?.currentUsername || t('App.header.system_admin'))
+
+/** @type {import('vue').ComputedRef<string>} Authenticated user primary group label */
 const userGroupTitle = computed(() => siteCfg.value?.currentUserGroupTitle || t('App.header.system_admin'))
+
+/** @type {import('vue').ComputedRef<string>} Locale-aware uppercase initial for the user avatar badge */
 const userInitial = computed(() => {
   const ch = username.value.trim().charAt(0)
   if (!ch) {
@@ -30,9 +31,13 @@ const userInitial = computed(() => {
   const locale = currentLang.value === 'en' ? 'en-US' : 'tr-TR'
   return ch.toLocaleUpperCase(locale)
 })
+
+/** @type {import('vue').ComputedRef<Array<Record<string, any>>>} Modular user-menu shortcut items with a valid URL */
 const shortcutTabs = computed(() =>
   userMenuTabs.value.filter((tab) => tab && tab.viewAllUrl)
 )
+
+/** @type {import('vue').ComputedRef<boolean>} Whether dual-engine switching to HTML mode is enabled */
 const canSwitchEngine = computed(() =>
   Boolean(siteCfg.value?.allowEngineSwitch && Array.isArray(siteCfg.value?.supportedEngines) && siteCfg.value.supportedEngines.length > 1)
 )
@@ -187,7 +192,7 @@ onUnmounted(() => {
       <div class="py-1.5 space-y-0.5">
         <a
           role="menuitem"
-          href="/profile"
+          :href="withAppBasePath('/profile')"
           @click="closeDropdown"
           class="flex items-center gap-3 px-3 py-2 rounded-md text-xs font-medium text-link dark:text-darklink hover:bg-lightprimary dark:hover:bg-darkprimary hover:text-primary transition"
         >
@@ -225,7 +230,7 @@ onUnmounted(() => {
       <div class="pt-1.5">
         <a
           role="menuitem"
-          href="/logout"
+          :href="withAppBasePath('/logout')"
           @click="handleLogoutClick"
           class="flex items-center gap-3 px-3 py-2 rounded-md text-xs font-medium text-error hover:bg-lighterror dark:hover:bg-darkerror transition"
         >

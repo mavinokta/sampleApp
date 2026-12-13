@@ -50,11 +50,3 @@ body, main, a, li, h1, h2, h3, h4, h5, h6, table, td, th, span, div, p, label, i
     @apply bg-bordergray rounded-full dark:bg-darkborder;
   }
 }
-
-/* Suppress PrimeVue License Warning Banner */
-#p-license-host {
-  display: none !important;
-  visibility: hidden !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-}

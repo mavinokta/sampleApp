@@ -279,6 +279,8 @@ final class PublicLayoutContextLibrary
             'sitePhone'                => $sitePhone,
             'defTheme'                 => $defTheme,
             'siteColorTheme'           => $siteColorTheme,
+            'faviconSvg'               => BrandFaviconSvgLibrary::buildSvg($activeLanding, $siteColorTheme, $siteTitle),
+            'faviconDataUri'           => BrandFaviconSvgLibrary::buildDataUri($activeLanding, $siteColorTheme, $siteTitle),
             'authDefaultTheme'         => $defTheme,
             'landDefaultTheme'         => $defTheme,
             'allowTheme'               => $allowTheme,

@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\ModuleMng\Controllers;
 
-use App\Controllers\BaseController;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\ModuleMng\Libraries\ModuleManager;
 use Modules\ModuleMng\Libraries\ModuleViewPayloadLibrary;
 use Modules\ModuleMng\Models\SystemActivityLogModel;
 use Modules\ModuleMng\Validation\ModuleMngValidation;
 use Modules\SettingsMng\Libraries\SudoModeLibrary;
+use Modules\ThemeMng\Controllers\WebBaseController;
 
 /**
  * ModuleMngController — Module Manager & Lifecycle Controller.
@@ -19,7 +19,7 @@ use Modules\SettingsMng\Libraries\SudoModeLibrary;
  * granular AddTab/menu feature switches, RBAC permission user inspection, Sudo Mode enforcement
  * on destructive mutations, optimistic concurrency conflict guards, and live module settings tabs.
  */
-final class ModuleMngController extends BaseController
+final class ModuleMngController extends WebBaseController
 {
     /**
      * View root folder name.

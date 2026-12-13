@@ -1,6 +1,8 @@
 import axios from 'axios'
 import {
   getCsrfHeaderName,
+  isSameOriginUrl,
+  normalizeAppPathname,
   resolveSafeSameOriginRedirect,
   readCsrfTokenFromDom,
   writeCsrfTokenToDom,
@@ -72,6 +74,9 @@ export function createHttpClient({ csrfUrl = '', windowCsrfKey = '' } = {}) {
   })
 
   client.interceptors.request.use((config) => {
+    if (!isSameOriginUrl(config.url, config.baseURL)) {
+      return config
+    }
     const method = String(config.method || 'get').toLowerCase()
     config.headers = config.headers || {}
     config.headers['X-Requested-With'] = 'XMLHttpRequest'
@@ -100,7 +105,7 @@ export function createHttpClient({ csrfUrl = '', windowCsrfKey = '' } = {}) {
     }
     try {
       const origin = typeof window !== 'undefined' && window.location ? window.location.origin : 'http://localhost'
-      return new URL(rawUrl, origin).pathname
+      return normalizeAppPathname(new URL(rawUrl, origin).pathname)
     } catch {
       return null
     }
@@ -126,7 +131,12 @@ export function createHttpClient({ csrfUrl = '', windowCsrfKey = '' } = {}) {
     if (!pathname) {
       return false
     }
-    return pathname === '/login' || pathname.startsWith('/login/') || pathname.startsWith('/auth/a/')
+    return (
+      pathname === '/login' ||
+      pathname.startsWith('/login/') ||
+      pathname === '/register' ||
+      pathname.startsWith('/auth/a/')
+    )
   }
 
   /**
@@ -150,26 +160,32 @@ export function createHttpClient({ csrfUrl = '', windowCsrfKey = '' } = {}) {
 
   client.interceptors.response.use(
     (response) => {
-      syncCsrfMetaHeader(response?.headers, windowCsrfKey)
-      if (isAuthRedirectHtmlResponse(response)) {
-        redirectBrowserForAuth(response)
-        return Promise.reject(new Error('Authentication required'))
-      }
-      const bodyToken = response?.data?.csrfToken || response?.data?.csrfHash || response?.data?.csrf_hash
-      if (bodyToken) {
-        writeCsrfMetaHeaderOnly(bodyToken, windowCsrfKey)
+      if (isSameOriginUrl(response?.config?.url, response?.config?.baseURL)) {
+        syncCsrfMetaHeader(response?.headers, windowCsrfKey)
+        if (isAuthRedirectHtmlResponse(response)) {
+          redirectBrowserForAuth(response)
+          return Promise.reject(new Error('Authentication required'))
+        }
+        const bodyToken = response?.data?.csrfToken || response?.data?.csrfHash || response?.data?.csrf_hash
+        if (bodyToken) {
+          writeCsrfMetaHeaderOnly(bodyToken, windowCsrfKey)
+        }
       }
       return response
     },
     async (error) => {
-      syncCsrfMetaHeader(error?.response?.headers, windowCsrfKey)
-      if (error?.response?.status === 401 || isAuthRedirectHtmlResponse(error?.response)) {
-        redirectBrowserForAuth(error?.response)
-        return Promise.reject(error)
-      }
       const original = error?.config
+      const sameOrigin = original ? isSameOriginUrl(original.url, original.baseURL) : false
+      if (sameOrigin) {
+        syncCsrfMetaHeader(error?.response?.headers, windowCsrfKey)
+        if (error?.response?.status === 401 || isAuthRedirectHtmlResponse(error?.response)) {
+          redirectBrowserForAuth(error?.response)
+          return Promise.reject(error)
+        }
+      }
       const method = String(original?.method || 'get').toLowerCase()
       if (
+        sameOrigin &&
         error?.response?.status === 403 &&
         original &&
         !original._csrfRetried &&
@@ -206,7 +222,7 @@ export function createHttpClient({ csrfUrl = '', windowCsrfKey = '' } = {}) {
           if (freshHash) {
             original.headers = original.headers || {}
             original.headers[headerName] = String(freshHash)
-            updateRequestBodyCsrfToken(original.data, freshHash, tokenName)
+            original.data = updateRequestBodyCsrfToken(original.data, freshHash, tokenName)
             return client(original)
           }
         } catch {

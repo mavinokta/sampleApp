@@ -136,7 +136,7 @@ final class MenuRouteInspector
         );
         foreach ($controllerFiles as $cFile) {
             $cName = pathinfo($cFile, PATHINFO_FILENAME);
-            if ($cName !== 'BaseController' && ! isset($controllerRoutesMap[$cName])) {
+            if (! in_array($cName, ['BaseController', 'WebBaseController'], true) && ! isset($controllerRoutesMap[$cName])) {
                 $controllerRoutesMap[$cName] = [];
             }
         }

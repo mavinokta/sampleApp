@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Biblio\Controllers\Api;
 
-use App\Controllers\BaseController;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\Biblio\Libraries\BiblioBookService;
 use Modules\Biblio\Models\BiblioAuthorModel;
 use Modules\Biblio\Validation\BiblioAuthorValidation;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -23,7 +23,7 @@ use Psr\Log\LoggerInterface;
  *   and `Views/bibliobook/{add,edit}/script.php`.
  * -----------------------------------------------------------------------------
  */
-final class BiblioAuthorApiController extends BaseController
+final class BiblioAuthorApiController extends WebBaseController
 {
     /**
      * Author model instance.
@@ -33,7 +33,7 @@ final class BiblioAuthorApiController extends BaseController
     private BiblioAuthorModel $authorModel;
 
     /**
-     * Session namespace prefix (`'biblioauthor'`), read by `BaseController::getSessionKey()`
+     * Session namespace prefix (`'biblioauthor'`), read by `WebBaseController::getSessionKey()`
      * so JSON API list requests synchronize filter state with `BiblioAuthorController`.
      *
      * @var string
@@ -41,7 +41,7 @@ final class BiblioAuthorApiController extends BaseController
     protected string $viewFolder = 'biblioauthor';
 
     /**
-     * Initializes the author model after `BaseController::initController`.
+     * Initializes the author model after `WebBaseController::initController`.
      *
      * @param RequestInterface  $request  Current HTTP request instance
      * @param ResponseInterface $response Current HTTP response instance

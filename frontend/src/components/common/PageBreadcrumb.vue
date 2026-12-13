@@ -6,8 +6,9 @@
  * and an optional `#actions` slot for primary action buttons.
  */
 import { computed } from 'vue'
-import { useI18n } from '../../composables/useI18n'
+import { useI18n } from '@/composables/useI18n'
 import { toSafeHref } from '@/utils/formatters'
+import { withAppBasePath } from '@/utils/globalCsrf'
 
 const { t } = useI18n()
 
@@ -34,6 +35,7 @@ const props = defineProps({
   }
 })
 
+/** @type {import('vue').ComputedRef<boolean>} Whether the first breadcrumb item already points to home/dashboard */
 const hasLeadingHomeItem = computed(() => {
   if (!Array.isArray(props.items) || props.items.length === 0) {
     return false
@@ -42,8 +44,13 @@ const hasLeadingHomeItem = computed(() => {
   return firstUrl === '/' || firstUrl === '/dashboard'
 })
 
-const homeUrl = computed(() => (hasLeadingHomeItem.value ? toSafeHref(props.items[0].url, false) : '/dashboard'))
+/** @type {import('vue').ComputedRef<string>} Sanitized home breadcrumb target URL */
+const homeUrl = computed(() => (hasLeadingHomeItem.value ? toSafeHref(props.items[0].url, false) : withAppBasePath('/dashboard')))
+
+/** @type {import('vue').ComputedRef<string>} Localized label for the root home breadcrumb link */
 const homeLabel = computed(() => (hasLeadingHomeItem.value && props.items[0]?.title ? props.items[0].title : t('App.home')))
+
+/** @type {import('vue').ComputedRef<Array<Record<string, any>>>} Non-root breadcrumb items following the home entry */
 const filteredItems = computed(() => {
   if (!Array.isArray(props.items)) {
     return []

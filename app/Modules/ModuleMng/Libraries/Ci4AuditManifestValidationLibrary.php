@@ -543,7 +543,7 @@ final class Ci4AuditManifestValidationLibrary
                 $valFailures[] = "{$vRel} (valid_date kuralında format parametresi zorunludur: valid_date[Y-m-d])";
             }
 
-            // Verify TR & EN translation keys used in errors arrays and reject eager lang() calls (VAL-01)
+            // Verify TR, EN & DE translation keys used in errors arrays and reject eager lang() calls (VAL-01)
             if (preg_match_all('/[\'"]errors[\'"]\s*=>\s*\[(.*?)\]/s', $vCode, $errBlocks)) {
                 foreach ($errBlocks[1] as $eb) {
                     if (preg_match('/\blang\s*\(/', $eb)) {
@@ -551,7 +551,7 @@ final class Ci4AuditManifestValidationLibrary
                     }
                     if (preg_match_all('/=>\s*[\'"]([A-Za-z0-9_]+\.[A-Za-z0-9_.]+)[\'"]/', $eb, $km)) {
                         foreach ($km[1] as $langKey) {
-                            foreach (['tr', 'en'] as $loc) {
+                            foreach (['tr', 'en', 'de'] as $loc) {
                                 if (lang($langKey, [], $loc) === $langKey) {
                                     $valFailures[] = "{$vRel} (Eksik {$loc} dil anahtarı: {$langKey})";
                                 }

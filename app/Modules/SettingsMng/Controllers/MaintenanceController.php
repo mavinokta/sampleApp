@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\SettingsMng\Controllers;
 
-use App\Controllers\BaseController;
 use CodeIgniter\HTTP\ResponseInterface;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Modules\ThemeMng\Libraries\LayoutViewData;
 
 /**
@@ -14,7 +14,7 @@ use Modules\ThemeMng\Libraries\LayoutViewData;
  * Renders the public maintenance mode page with HTTP 503 + `Retry-After` when
  * `Site.maintenanceMode` is enabled, or redirects home when inactive.
  */
-final class MaintenanceController extends BaseController
+final class MaintenanceController extends WebBaseController
 {
     /**
      * Renders the maintenance page (HTTP 503) or redirects to `/` when maintenance mode is disabled.

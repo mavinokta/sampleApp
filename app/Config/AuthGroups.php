@@ -13,8 +13,14 @@ declare(strict_types=1);
 
 namespace Config;
 
+use CodeIgniter\Autoloader\FileLocatorInterface;
+use CodeIgniter\Exceptions\ConfigException;
+use CodeIgniter\Exceptions\RuntimeException;
 use CodeIgniter\Shield\Config\AuthGroups as ShieldAuthGroups;
 
+/**
+ * CodeIgniter Shield Authorization Groups & Multi-Module Matrix Configuration.
+ */
 class AuthGroups extends ShieldAuthGroups
 {
     /**
@@ -22,6 +28,8 @@ class AuthGroups extends ShieldAuthGroups
      * Default Group
      * --------------------------------------------------------------------
      * The group that a newly registered user is added to.
+     *
+     * @var string
      */
     public string $defaultGroup = 'user';
 
@@ -120,32 +128,80 @@ class AuthGroups extends ShieldAuthGroups
     ];
 
     /**
-     * Extends CI4's native `BaseConfig::registerProperties()` so that nested `$matrix`
-     * rules contributed by multiple `Modules\*\Config\Registrar::AuthGroups()` classes
-     * are merged per-group instead of overwriting keys like `'superadmin'` or `'admin'`.
+     * Single-pass `BaseConfig::registerProperties()` override that merges nested 2D `$matrix`
+     * arrays contributed by multiple `Modules\*\Config\Registrar::AuthGroups()` classes per group
+     * without invoking each module's `AuthGroups()` registrar twice.
+     *
+     * @return void
      */
     protected function registerProperties(): void
     {
-        $baseMatrix = $this->matrix;
+        if (! (static::$moduleConfig?->shouldDiscover('registrars') ?? true)) {
+            return;
+        }
 
-        parent::registerProperties();
+        if (! static::$didDiscovery) {
+            if (static::$discovering) {
+                throw new ConfigException(
+                    'During Auto-Discovery of Registrars,'
+                    . ' "' . static::class . '" executes Auto-Discovery again.'
+                    . ' "' . clean_path(static::$registrarFile) . '" seems to have bad code.',
+                );
+            }
 
-        $mergedMatrix = $baseMatrix;
+            static::$discovering = true;
+
+            /** @var FileLocatorInterface $locator */
+            $locator         = service('locator');
+            $registrarsFiles = $locator->search('Config/Registrar.php');
+
+            foreach ($registrarsFiles as $file) {
+                static::$registrarFile = $file;
+
+                $className = $locator->findQualifiedNameFromPath($file);
+                if ($className === false) {
+                    continue;
+                }
+
+                static::$registrars[] = new $className();
+            }
+
+            static::$didDiscovery = true;
+            static::$discovering  = false;
+        }
+
+        $mergedMatrix = $this->matrix;
+
         foreach (static::$registrars as $callable) {
             if (! method_exists($callable, 'AuthGroups')) {
                 continue;
             }
-            $props = $callable::AuthGroups();
-            if (! empty($props['matrix']) && is_array($props['matrix'])) {
-                foreach ($props['matrix'] as $groupName => $perms) {
-                    if (! isset($mergedMatrix[$groupName])) {
-                        $mergedMatrix[$groupName] = [];
-                    }
-                    foreach ((array) $perms as $perm) {
-                        if (! in_array($perm, $mergedMatrix[$groupName], true)) {
-                            $mergedMatrix[$groupName][] = $perm;
+
+            $properties = $callable::AuthGroups();
+            if (! is_array($properties)) {
+                throw new RuntimeException('Registrars must return an array of properties and their values.');
+            }
+
+            foreach ($properties as $property => $value) {
+                if ($property === 'matrix' && is_array($value)) {
+                    foreach ($value as $groupName => $perms) {
+                        if (! is_string($groupName) || $groupName === '') {
+                            continue;
+                        }
+                        $mergedMatrix[$groupName] ??= [];
+                        foreach ((array) $perms as $perm) {
+                            if (is_string($perm) && $perm !== '' && ! in_array($perm, $mergedMatrix[$groupName], true)) {
+                                $mergedMatrix[$groupName][] = $perm;
+                            }
                         }
                     }
+                    continue;
+                }
+
+                if (isset($this->{$property}) && is_array($this->{$property}) && is_array($value)) {
+                    $this->{$property} = array_merge($this->{$property}, $value);
+                } else {
+                    $this->{$property} = $value;
                 }
             }
         }

@@ -286,8 +286,11 @@ final class AppCheck extends BaseCommand
     {
         try {
             ModuleManager::verifyCoreModulesOrFail();
-            $locator = Services::locator();
-            if (! $locator instanceof ModularFileLocator) {
+            $locator     = Services::locator();
+            $rawLocator  = Services::locator(false);
+            $isModularOk = $locator instanceof ModularFileLocator
+                || ($locator instanceof \CodeIgniter\Autoloader\FileLocatorCached && $rawLocator instanceof ModularFileLocator);
+            if (! $isModularOk) {
                 return [
                     'check'  => '7. Core Modules & Locator',
                     'status' => 'FAIL',

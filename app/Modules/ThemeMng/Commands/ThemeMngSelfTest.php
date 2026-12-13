@@ -75,6 +75,7 @@ final class ThemeMngSelfTest extends BaseCommand
             'Config/Routes.php',
             'Config/Events.php',
             'Controllers/Home.php',
+            'Controllers/WebBaseController.php',
             'Libraries/LangFlagSvgLibrary.php',
             'Libraries/LayoutViewData.php',
             'Libraries/PublicLayoutContextLibrary.php',
@@ -131,14 +132,15 @@ final class ThemeMngSelfTest extends BaseCommand
             empty($missingFiles) ? $budgetScan['detail'] : ('Missing: ' . implode(', ', $missingFiles) . ' | ' . $budgetScan['detail'])
         );
 
-        // 2. Registrar::AuthGroups(), Pager(), Exceptions(), and All ThemeMng Routes Check
+        // 2. Registrar::AuthGroups(), Routing(), Pager(), Exceptions(), and All ThemeMng Routes Check
         $authGroups = config(AuthGroups::class);
+        $routingCfg = config(\Config\Routing::class);
         $pagerCfg   = config(Pager::class);
         $excCfg     = config(Exceptions::class);
         $getRoutes  = service('routes')->getRoutes('GET');
         $postRoutes = service('routes')->getRoutes('POST');
         $rootTarget = $getRoutes['/'] ?? ($getRoutes[''] ?? null);
-        $hasRootRt  = is_string($rootTarget) && str_contains($rootTarget, 'Home::index');
+        $hasRootRt  = is_string($rootTarget) && str_contains($rootTarget, 'Modules\\ThemeMng\\Controllers\\Home::index');
         $hasRoutes  = isset(
             $getRoutes['dashboard'],
             $getRoutes['dashboard/csrf'],
@@ -151,15 +153,16 @@ final class ThemeMngSelfTest extends BaseCommand
             $postRoutes['switch-language/([^/]+)']
         );
         $hasReg = isset($authGroups->permissions['theme.access'], $authGroups->permissions['theme.action'], $authGroups->permissions['theme.view'])
+            && $routingCfg->defaultNamespace === 'Modules\\ThemeMng\\Controllers'
             && isset($pagerCfg->templates['tailwind'])
             && str_contains($pagerCfg->templates['tailwind'], 'ThemeMng')
             && str_contains($excCfg->errorViewPath, 'ThemeMng')
             && $hasRootRt
             && $hasRoutes;
         $this->assertCheck(
-            '2. Registrar::AuthGroups(), Pager(), Exceptions() & all ThemeMng routes active',
+            '2. Registrar::AuthGroups(), Routing(), Pager(), Exceptions() & all ThemeMng routes active',
             $hasReg,
-            $hasReg ? 'tailwind pager, errorViewPath, GET/POST switchers, /dashboard/csrf & theme.* active' : 'Registrar or route check failed'
+            $hasReg ? 'Routing defaultNamespace, tailwind pager, errorViewPath, GET/POST switchers, /dashboard/csrf & theme.* active' : 'Registrar or route check failed'
         );
 
         // 3. Official CSRF Meta Tag in Master Layout (Views/layout/tailwind.php)
@@ -517,6 +520,53 @@ final class ThemeMngSelfTest extends BaseCommand
             ROOTPATH . 'frontend/vite.config.js'
         );
         $this->assertCheck('18. Core Vue 3 MPA shell (frontend/src) budgets, security & ARIA parity verified', $vueShellCheck['ok'], $vueShellCheck['detail']);
+
+        // 19. Stock CI4 BaseController/Routes SHA-256 parity & WebBaseController Reflection-free session-key contract
+        $webBaseRef   = new \ReflectionClass(\Modules\ThemeMng\Controllers\WebBaseController::class);
+        $homeInstance = new \Modules\ThemeMng\Controllers\Home();
+        $sessKeyRef   = new \ReflectionMethod(\Modules\ThemeMng\Controllers\WebBaseController::class, 'getSessionKey');
+        $viewPropRef  = new \ReflectionProperty(\Modules\ThemeMng\Controllers\WebBaseController::class, 'viewFolder');
+        $viewPropRef->setValue($homeInstance, 'thememngpanel');
+        $derivedKey = (string) $sessKeyRef->invoke($homeInstance, 'Like');
+        $viewPropRef->setValue($homeInstance, 'thememng');
+        $exactKey   = (string) $sessKeyRef->invoke($homeInstance, 'Where');
+        $stockBaseOk = hash_file('sha256', APPPATH . 'Controllers/BaseController.php') === hash_file('sha256', ROOTPATH . 'vendor/codeigniter4/framework/app/Controllers/BaseController.php')
+            && hash_file('sha256', APPPATH . 'Config/Routes.php') === hash_file('sha256', ROOTPATH . 'vendor/codeigniter4/framework/app/Config/Routes.php')
+            && $webBaseRef->isAbstract()
+            && $webBaseRef->getParentClass() !== false
+            && $webBaseRef->getParentClass()->getName() === \CodeIgniter\Controller::class
+            && $derivedKey === 'panelDataLike'
+            && $exactKey === 'thememngDataWhere';
+        $this->assertCheck(
+            '19. Stock BaseController.php & Routes.php SHA-256 parity + WebBaseController session-key contract verified',
+            $stockBaseOk,
+            $stockBaseOk ? '100% stock CI4 BaseController/Routes + panelDataLike & thememngDataWhere verified' : 'Stock SHA-256 or WebBaseController contract mismatch'
+        );
+
+        // 20. BrandFaviconSvgLibrary dynamic palette/module SVG generation, fail-closed XSS guard & Home::favicon()
+        $corePurpleSvg = \Modules\ThemeMng\Libraries\BrandFaviconSvgLibrary::buildSvg(['moduleKey' => 'core'], 'Purple_Theme', 'CI4Shield');
+        $biblioSkySvg  = \Modules\ThemeMng\Libraries\BrandFaviconSvgLibrary::buildSvg(['moduleKey' => 'biblio', 'color' => 'sky', 'icon' => 'pi pi-book'], 'Blue_Theme', 'Biblio');
+        $xssBlockedSvg = \Modules\ThemeMng\Libraries\BrandFaviconSvgLibrary::buildSvg([
+            'moduleKey'  => 'evil',
+            'faviconSvg' => '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+        ], 'Blue_Theme', 'Evil');
+        $favReq  = \Config\Services::incomingrequest(null, false);
+        $favResp = \Config\Services::response(null, false);
+        $favHome = new \Modules\ThemeMng\Controllers\Home();
+        $favHome->initController($favReq, $favResp, \Config\Services::logger());
+        $favOut = $favHome->favicon();
+        \Modules\ThemeMng\Libraries\PublicLayoutContextLibrary::clearCache();
+        $faviconOk = str_contains($corePurpleSvg, '#763EBD')
+            && str_contains($biblioSkySvg, '#0EA5E9')
+            && ! str_contains($xssBlockedSvg, '<script')
+            && $favOut->getStatusCode() === 200
+            && str_contains($favOut->getHeaderLine('Content-Type'), 'image/svg+xml')
+            && str_starts_with((string) $favOut->getBody(), '<svg');
+        $this->assertCheck(
+            '20. Dynamic BrandFaviconSvgLibrary (core palettes, module icons, XSS guard) & GET /favicon.svg verified',
+            $faviconOk,
+            $faviconOk ? 'Purple_Theme, Biblio sky book, fail-closed SVG sanitizer & image/svg+xml verified' : 'BrandFaviconSvgLibrary or Home::favicon() failed'
+        );
 
         CLI::write('------------------------------------------------------------------', 'cyan');
         if ($this->failed === 0) {

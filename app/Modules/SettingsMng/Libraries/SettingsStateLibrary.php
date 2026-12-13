@@ -117,6 +117,10 @@ final class SettingsStateLibrary
         }
 
         try {
+            if ($request instanceof IncomingRequest) {
+                $validLocales = array_values(array_unique(array_merge(['en', 'tr'], $supported)));
+                $request->setValidLocales($validLocales)->setLocale($resolved);
+            }
             if (function_exists('service')) {
                 service('language')->setLocale($resolved);
             }
@@ -429,7 +433,10 @@ final class SettingsStateLibrary
         $force2FA         = self::toBoolFlag($data['force2FA'] ?? false);
         $settingsService->set('Auth.allowRegistration', $allowReg);
         $settingsService->set('Auth.allowGoogleLogin', $allowGoogleLogin);
-        $settingsService->forget('Auth.actions');
+        $settingsService->set('Auth.actions', [
+            'register' => null,
+            'login'    => $force2FA ? Email2FA::class : null,
+        ]);
 
         try {
             $authConfig                    = config('Auth');

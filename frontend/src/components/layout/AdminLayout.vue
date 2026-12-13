@@ -12,7 +12,7 @@ import { useI18n } from '@/composables/useI18n'
 import { useSidebar } from '@/composables/useSidebar'
 import { useToast } from '@/composables/useToast'
 import httpClient from '@/utils/httpClient'
-import { submitPostNavigation } from '@/utils/globalCsrf'
+import { getAppBasePath, submitPostNavigation } from '@/utils/globalCsrf'
 import { toSafeHref, toSafeSameOriginHref } from '@/utils/formatters'
 
 const { t } = useI18n()
@@ -84,6 +84,7 @@ const saveCookieConsent = (mode) => {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
     const secureSuffix = window.location.protocol === 'https:' ? '; Secure' : ''
+    const cookiePath = getAppBasePath() || '/'
     document.cookie = `ci4_cookie_consent=${encodeURIComponent(
       JSON.stringify({
         n: 1,
@@ -91,8 +92,10 @@ const saveCookieConsent = (mode) => {
         a: payload.analytics ? 1 : 0,
         m: payload.marketing ? 1 : 0
       })
-    )}; path=/; max-age=31536000; SameSite=Lax${secureSuffix}`
-  } catch (_) {}
+    )}; path=${cookiePath}; max-age=31536000; SameSite=Lax${secureSuffix}`
+  } catch (_) {
+    // Ignore storage write errors in restricted browsing contexts
+  }
   showCookiePrefsModal.value = false
 }
 
@@ -317,7 +320,9 @@ onMounted(() => {
         }
       }
     }
-  } catch (_) {}
+  } catch (_) {
+    // Ignore malformed or inaccessible localStorage state
+  }
 })
 
 onUnmounted(() => {
@@ -331,9 +336,9 @@ onUnmounted(() => {
 
 <template>
   <div class="h-screen flex flex-col font-sans bg-lightgray dark:bg-dark overflow-hidden">
-    <app-header class="shrink-0" />
+    <AppHeader class="shrink-0" />
     <div class="flex-1 flex overflow-hidden min-h-0">
-      <app-sidebar class="lg:h-full" />
+      <AppSidebar class="lg:h-full" />
       <Backdrop />
       <main
         :inert="(isMobileOpen && isNarrowViewport) || undefined"
@@ -444,7 +449,7 @@ onUnmounted(() => {
               @click="showCookiePrefsModal = true"
               class="hover:text-primary font-medium transition-colors cursor-pointer"
             >
-              {{ t('LegalMng.cookie_footer_link', t('App.header.cookie_preferences')) }}
+              {{ t('LegalMng.cookie_footer_link') }}
             </button>
           </div>
         </footer>
@@ -565,7 +570,7 @@ onUnmounted(() => {
                 {{ t('LegalMng.cookie_policy_link') }}
               </a>
             </div>
-            <p class="text-xs sm:text-xs text-darklink leading-relaxed">{{ t('LegalMng.cookie_banner_text') }}</p>
+            <p class="text-xs text-darklink leading-relaxed">{{ t('LegalMng.cookie_banner_text') }}</p>
           </div>
         </div>
 

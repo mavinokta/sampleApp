@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\LegalMng\Controllers;
 
-use App\Controllers\BaseController;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -12,6 +11,7 @@ use Modules\LegalMng\Libraries\LegalPolicyAndTemplateLibrary;
 use Modules\LegalMng\Libraries\LegalRenderer;
 use Modules\LegalMng\Models\LegalPageModel;
 use Modules\SettingsMng\Libraries\HostProfileLibrary;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Modules\ThemeMng\Libraries\LayoutViewData;
 use Psr\Log\LoggerInterface;
 
@@ -22,7 +22,7 @@ use Psr\Log\LoggerInterface;
  * `/legal/terms`, `/legal/privacy`) and the JSON list endpoint (`/legal/api/list`)
  * for both guest visitors and authenticated panel users.
  */
-final class LegalPublicController extends BaseController
+final class LegalPublicController extends WebBaseController
 {
     /**
      * Legal pages SQL model instance.

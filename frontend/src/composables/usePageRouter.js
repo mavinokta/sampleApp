@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { normalizeAppPathname, withAppBasePath } from '@/utils/globalCsrf'
 
 /**
  * Core Shell Page Resolver & MPA Navigation Helper
@@ -46,7 +47,8 @@ export const appMemoryCache = {
  * @returns {{ mod: string, pg: string, id: number }}
  */
 export function resolveModuleAndPageFromUrl(pathname = window.location.pathname) {
-  const cleanPath = (pathname || '/').toLowerCase().replace(/^\/+|\/+$/g, '')
+  const normalized = normalizeAppPathname(pathname || '/')
+  const cleanPath = (normalized || '/').toLowerCase().replace(/^\/+|\/+$/g, '')
   if (!cleanPath || cleanPath === 'dashboard') {
     return { mod: 'dashboard', pg: 'list', id: 0 }
   }
@@ -107,7 +109,10 @@ export async function navigateTo(rawUrl, { replace = false } = {}) {
   }
   let targetUrl
   try {
-    targetUrl = new URL(rawUrl, window.location.origin)
+    const candidate = String(rawUrl).startsWith('/') && !String(rawUrl).startsWith('//')
+      ? withAppBasePath(String(rawUrl))
+      : String(rawUrl)
+    targetUrl = new URL(candidate, window.location.origin)
   } catch {
     return
   }
@@ -153,6 +158,7 @@ export function initPageRouter() {
  *
  * @returns {{
  *   currentPath: import('vue').Ref<string>,
+ *   currentQuery: import('vue').Ref<string>,
  *   currentModule: import('vue').Ref<string>,
  *   currentPage: import('vue').Ref<string>,
  *   currentComponent: import('vue').Ref<string>,

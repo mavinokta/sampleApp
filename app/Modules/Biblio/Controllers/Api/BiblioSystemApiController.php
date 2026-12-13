@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Biblio\Controllers\Api;
 
-use App\Controllers\BaseController;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\Biblio\Libraries\BiblioBookService;
@@ -12,6 +11,7 @@ use Modules\Biblio\Models\ActivityLogModel;
 use Modules\Biblio\Models\BiblioAuthorModel;
 use Modules\Biblio\Models\BiblioBookModel;
 use Modules\Biblio\Models\BiblioCategoryModel;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -27,7 +27,7 @@ use Psr\Log\LoggerInterface;
  * - Paired Web Controller: `app/Modules/Biblio/Controllers/BiblioSystemController.php`
  * -----------------------------------------------------------------------------
  */
-final class BiblioSystemApiController extends BaseController
+final class BiblioSystemApiController extends WebBaseController
 {
     /**
      * Book model instance.
@@ -58,7 +58,7 @@ final class BiblioSystemApiController extends BaseController
     private ActivityLogModel $logModel;
 
     /**
-     * Initializes models used by the system logs and trash bin API controller after `BaseController::initController`.
+     * Initializes models used by the system logs and trash bin API controller after `WebBaseController::initController`.
      *
      * @param RequestInterface  $request  Current HTTP request instance
      * @param ResponseInterface $response Current HTTP response instance

@@ -1,7 +1,8 @@
 The MIT License (MIT)
 
-Copyright (c) 2014-2019 British Columbia Institute of Technology
+Copyright (c) 2026 bluepoint
 Copyright (c) 2019-present CodeIgniter Foundation
+Copyright (c) 2014-2019 British Columbia Institute of Technology
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -20,3 +21,46 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+-------------------------------------------------------------------------------
+Third-Party Open-Source Notices
+-------------------------------------------------------------------------------
+
+This project builds upon and incorporates the following open-source software:
+
+- CodeIgniter 4 Framework, Shield, Settings, Tasks, Queue & Translations
+  License: MIT License
+  Copyright (c) 2014-2019 British Columbia Institute of Technology
+  Copyright (c) 2019-present CodeIgniter Foundation
+
+- TailwindAdmin Free Theme Tokens (`frontend/src/css/tailwindadmin-theme.css`)
+  License: MIT License
+  Copyright (c) 2023 Codescandy
+
+- Vue.js 3 & Vite
+  License: MIT License
+  Copyright (c) 2013-present Evan You and contributors
+
+- Tailwind CSS v4
+  License: MIT License
+  Copyright (c) Tailwind Labs, Inc.
+
+- PrimeVue 4, @primevue/themes & PrimeIcons 7.0.0
+  License: MIT License
+  Copyright (c) 2018-2025 PrimeTek
+
+- Alpine.js 3
+  License: MIT License
+  Copyright (c) 2019-2024 Caleb Porzio and contributors
+
+- Axios
+  License: MIT License
+  Copyright (c) 2014-present Matt Zabriskie & Collaborators
+
+- Laminas Escaper (`laminas/laminas-escaper`)
+  License: BSD-3-Clause License
+  Copyright (c) Laminas Project a Series of LF Projects, LLC
+
+- MediaPipe Tasks Vision (`@mediapipe/tasks-vision`)
+  License: Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+  Copyright The MediaPipe Authors (Google LLC)

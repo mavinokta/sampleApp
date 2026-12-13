@@ -17,6 +17,7 @@
     $isLoggedIn = $pubCtx['isLoggedIn'];
     $homeUrl    = $pubCtx['homeUrl'];
     $viteAssets = $pubCtx['viteAssets'];
+    $faviconDataUri = (string) ($pubCtx['faviconDataUri'] ?? '');
     $hasViteCss = ! empty($viteAssets['hasCss']);
 ?>
 <!DOCTYPE html>
@@ -24,6 +25,9 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <?php if ($faviconDataUri !== ''): ?>
+    <link rel="icon" type="image/svg+xml" href="<?= esc($faviconDataUri, 'attr') ?>">
+    <?php endif; ?>
     <title>404 - <?= esc(lang('App.error_pages.404_title')) ?> | <?= esc($siteTitle) ?></title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">

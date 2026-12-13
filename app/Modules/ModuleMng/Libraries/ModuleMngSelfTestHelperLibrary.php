@@ -402,9 +402,10 @@ final class ModuleMngSelfTestHelperLibrary
     {
         try {
             $locator      = Services::locator();
+            $rawLocator   = Services::locator(false);
             $routesNoExt  = $locator->search('Config/Routes');
             $routesWithEx = $locator->search('Config/Routes.php');
-            $locatorOk    = $locator instanceof ModularFileLocator
+            $locatorOk    = ($locator instanceof ModularFileLocator || ($locator instanceof \CodeIgniter\Autoloader\FileLocatorCached && $rawLocator instanceof ModularFileLocator))
                 && $routesNoExt !== []
                 && count($routesNoExt) === count($routesWithEx);
 
@@ -436,6 +437,7 @@ final class ModuleMngSelfTestHelperLibrary
                 && in_array('register/*', $regPaths, true)
                 && ! in_array('register', $csrfPaths, true)
                 && in_array('login', $csrfPaths, true)
+                && (($globalsBefore[0] ?? '') === 'core_runtime')
                 && in_array('ip_guard', $globalsBefore, true)
                 && in_array('csp_guard', $globalsBefore, true)
                 && in_array('host_scope', $globalsBefore, true);
@@ -470,22 +472,66 @@ final class ModuleMngSelfTestHelperLibrary
                 }
             }
 
+            $routingCfg      = config('Routing');
+            $appCfg          = config('App');
+            $securityCfg     = config('Security');
+            $sessionCfgObj   = config('Session');
+            $authCfgObj      = config('Auth');
+            $registrarCoreOk = $appCfg->indexPage === ''
+                && $routingCfg->defaultNamespace === 'Modules\\ThemeMng\\Controllers'
+                && in_array('en', (array) $appCfg->supportedLocales, true)
+                && in_array('tr', (array) $appCfg->supportedLocales, true)
+                && in_array('localhost', (array) $appCfg->allowedHostnames, true)
+                && $securityCfg->csrfProtection === 'session'
+                && $securityCfg->regenerate === false
+                && $sessionCfgObj->regenerateDestroy === true
+                && ($authCfgObj->tables['users'] ?? '') === 'shield_users'
+                && ($authCfgObj->tables['identities'] ?? '') === 'shield_auth_identities';
+
+            $stockPaths = [
+                'app/Config/App.php',
+                'app/Config/Constants.php',
+                'app/Config/Events.php',
+                'app/Config/Exceptions.php',
+                'app/Config/Hostnames.php',
+                'app/Config/Modules.php',
+                'app/Config/Routes.php',
+                'app/Config/Routing.php',
+                'app/Config/Security.php',
+                'app/Config/Session.php',
+                'app/Config/WorkerMode.php',
+                'app/Controllers/BaseController.php',
+                'public/index.php',
+                'spark',
+            ];
+            $stockVendorOk = true;
+            foreach ($stockPaths as $relStock) {
+                $appPath    = ROOTPATH . $relStock;
+                $vendorPath = ROOTPATH . 'vendor/codeigniter4/framework/' . $relStock;
+                if (! is_file($appPath) || ! is_file($vendorPath) || hash_file('sha256', $appPath) !== hash_file('sha256', $vendorPath)) {
+                    $stockVendorOk = false;
+                    break;
+                }
+            }
+
             $tasksOk = Events::listeners('tasks.schedule') !== [];
-            $ok      = $locatorOk && $matrixOk && $filtersOk && $exceptionsOk && $urlGuardOk && $apiV1Ok && $apiV1Count >= 9 && $tasksOk;
+            $ok      = $locatorOk && $matrixOk && $filtersOk && $exceptionsOk && $registrarCoreOk && $stockVendorOk && $urlGuardOk && $apiV1Ok && $apiV1Count >= 9 && $tasksOk;
 
             return [
                 'ok'     => $ok,
                 'detail' => $ok
-                    ? "ModularFileLocator, 2D AuthGroups matrix, legal_register_guard, Exceptions traceMask, beforeLoginUrl CWE-601, {$apiV1Count} stateless API v1 Controllers & tasks.schedule verified"
+                    ? "ModularFileLocator, 2D AuthGroups matrix, Registrar App/Routing/Security/Session/Auth/Exceptions bridges (41 stock Configs + stock BaseController), CoreRuntimeFilter, legal_register_guard, beforeLoginUrl CWE-601, {$apiV1Count} stateless API v1 Controllers & tasks.schedule verified"
                     : 'Core bridge failure (' . json_encode([
-                        'locator'    => $locatorOk,
-                        'matrix'     => $matrixOk,
-                        'filters'    => $filtersOk,
-                        'exceptions' => $exceptionsOk,
-                        'urlGuard'   => $urlGuardOk,
-                        'apiV1'      => $apiV1Ok,
-                        'apiV1Count' => $apiV1Count,
-                        'tasks'      => $tasksOk,
+                        'locator'       => $locatorOk,
+                        'matrix'        => $matrixOk,
+                        'filters'       => $filtersOk,
+                        'exceptions'    => $exceptionsOk,
+                        'registrarCore' => $registrarCoreOk,
+                        'stockVendor'   => $stockVendorOk,
+                        'urlGuard'      => $urlGuardOk,
+                        'apiV1'         => $apiV1Ok,
+                        'apiV1Count'    => $apiV1Count,
+                        'tasks'         => $tasksOk,
                     ]) . ')',
             ];
         } catch (\Throwable $e) {

@@ -6,39 +6,31 @@ const translations = window.__TRANSLATIONS__ || {}
 /**
  * Vue 3 i18n composable reading server-injected `window.__TRANSLATIONS__` and `window.__CURRENT_LANG__`.
  *
- * @returns {{ currentLang: import('vue').Ref<string>, t: (key: string, paramsOrFallback?: Array<string|number>|string) => string }}
+ * @returns {{ currentLang: import('vue').Ref<string>, t: (key: string) => string }}
  */
 export function useI18n() {
   /**
-   * Translate a key from `window.__TRANSLATIONS__` with optional `{0}`, `{1}` parameters or string fallback.
+   * Translates a dot-notated key from `window.__TRANSLATIONS__`.
+   * Placeholders must be interpolated via `.replace('{0}', value)` per FE-06.
    *
    * @param {string} key Key in format `Group.item` or `Group.sub.item`
-   * @param {Array<string|number>|string} [paramsOrFallback=''] Optional interpolation parameters array or fallback string
-   * @returns {string} Translated text
+   * @returns {string} Translated text or the key itself when missing
    */
-  const t = (key, paramsOrFallback = '') => {
-    const isParams = Array.isArray(paramsOrFallback)
-    const fallback = isParams ? '' : paramsOrFallback
+  const t = (key) => {
     if (!key) {
-      return fallback
+      return ''
     }
-    const parts = key.split('.')
+    const parts = String(key).split('.')
     let current = translations
     for (const p of parts) {
       if (current && typeof current === 'object' && Object.hasOwn(current, p)) {
         current = current[p]
       } else {
-        return fallback || key
+        return String(key)
       }
     }
     if (typeof current !== 'string') {
-      return fallback || key
-    }
-    if (isParams) {
-      return paramsOrFallback.reduce(
-        (acc, val, idx) => acc.replaceAll(`{${idx}}`, String(val ?? '')),
-        current
-      )
+      return String(key)
     }
     return current
   }

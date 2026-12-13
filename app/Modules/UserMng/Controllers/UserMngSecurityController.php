@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\UserMng\Controllers;
 
-use App\Controllers\BaseController;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\Profile\Libraries\UserDeviceTracker;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Modules\UserMng\Libraries\UserAccountLifecycleLibrary;
 use Modules\UserMng\Models\UserModel;
 use Modules\UserMng\Validation\UserMngValidation;
@@ -25,7 +25,7 @@ use Psr\Log\LoggerInterface;
  * 1. Safely updates a target user's password by an administrator (via both AJAX/SPA and HTML form POST)
  *    and writes an Audit Trail (`activity_logs`) entry.
  */
-final class UserMngSecurityController extends BaseController
+final class UserMngSecurityController extends WebBaseController
 {
     /**
      * Shield user model instance.

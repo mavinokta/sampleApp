@@ -172,10 +172,17 @@ async function mountParsedHtml(rawHtml, allowBodyTag = false) {
   }
 
   try {
+    const nonceSource = document.querySelector('script[nonce]')
+    const activeNonce = nonceSource?.nonce || nonceSource?.getAttribute('nonce') || ''
     inlineScripts.forEach((code) => {
       try {
-        // eslint-disable-next-line no-eval
-        ;(0, eval)(code)
+        const scriptNode = document.createElement('script')
+        if (activeNonce) {
+          scriptNode.setAttribute('nonce', activeNonce)
+        }
+        scriptNode.text = code
+        containerRef.value.appendChild(scriptNode)
+        scriptNode.remove()
       } catch {
         // Ignore isolated inline script error in hybrid fallback
       }

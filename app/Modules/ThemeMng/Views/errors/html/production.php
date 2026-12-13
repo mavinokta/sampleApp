@@ -22,6 +22,7 @@
     $btnRefresh = $pubCtx['btnRefresh'];
     $btnHome    = $pubCtx['btnHome'];
     $viteAssets = $pubCtx['viteAssets'];
+    $faviconDataUri = (string) ($pubCtx['faviconDataUri'] ?? '');
     $hasViteCss = ! empty($viteAssets['hasCss']);
 ?>
 <!DOCTYPE html>
@@ -30,6 +31,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex">
+    <?php if ($faviconDataUri !== ''): ?>
+    <link rel="icon" type="image/svg+xml" href="<?= esc($faviconDataUri, 'attr') ?>">
+    <?php endif; ?>
     <title>500 - <?= esc($errTitle) ?> | <?= esc($siteTitle) ?></title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

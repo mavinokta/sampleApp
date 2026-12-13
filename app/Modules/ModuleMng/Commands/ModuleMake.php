@@ -81,6 +81,7 @@ final class ModuleMake extends BaseCommand
             $moduleBase . '/Controllers',
             $moduleBase . '/Language/tr',
             $moduleBase . '/Language/en',
+            $moduleBase . '/Language/de',
             $moduleBase . "/Views/{$moduleKey}/list",
             $moduleBase . '/Frontend/views',
         ];
@@ -94,6 +95,7 @@ final class ModuleMake extends BaseCommand
         $this->writeModuleFile($moduleBase . '/Config/Routes.php', ModuleScaffoldTemplateLibrary::buildRoutesSource($moduleName, $moduleKey));
         $this->writeModuleFile($moduleBase . "/Language/tr/{$moduleName}.php", ModuleScaffoldTemplateLibrary::buildLanguageTrSource($moduleName, $moduleKey));
         $this->writeModuleFile($moduleBase . "/Language/en/{$moduleName}.php", ModuleScaffoldTemplateLibrary::buildLanguageEnSource($moduleName, $moduleKey));
+        $this->writeModuleFile($moduleBase . "/Language/de/{$moduleName}.php", ModuleScaffoldTemplateLibrary::buildLanguageDeSource($moduleName, $moduleKey));
         $this->writeModuleFile($moduleBase . "/Controllers/{$moduleName}Controller.php", ModuleScaffoldTemplateLibrary::buildControllerSource($moduleName, $moduleKey));
         $this->writeModuleFile($moduleBase . "/Views/{$moduleKey}/list/content.php", ModuleScaffoldTemplateLibrary::buildContentPhpSource($moduleName, $moduleKey));
         $this->writeModuleFile($moduleBase . "/Views/{$moduleKey}/list/index.php", ModuleScaffoldTemplateLibrary::buildIndexPhpSource($moduleName));
@@ -104,7 +106,7 @@ final class ModuleMake extends BaseCommand
         CLI::write("Module `app/Modules/{$moduleName}` scaffolded successfully!", 'green');
         CLI::write("  * Route      : /{$moduleKey}", 'cyan');
         CLI::write("  * Manifest   : app/Modules/{$moduleName}/Config/Module.php", 'cyan');
-        CLI::write("  * Languages  : app/Modules/{$moduleName}/Language/{tr,en}/{$moduleName}.php", 'cyan');
+        CLI::write("  * Languages  : app/Modules/{$moduleName}/Language/{tr,en,de}/{$moduleName}.php", 'cyan');
         CLI::write("  * Vue 3 View : app/Modules/{$moduleName}/Frontend/views/{$moduleName}List.vue", 'cyan');
         CLI::write("  * Self-Test  : php spark {$moduleKey}:selftest", 'cyan');
 

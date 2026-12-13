@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\UserMng\Config;
 
+use CodeIgniter\Shield\Authentication\Actions\Email2FA;
 use Modules\UserMng\Filters\ActiveAccountAuthFilter;
 use Modules\UserMng\Libraries\ComplexityValidator;
 use Modules\UserMng\Models\UserModel;
@@ -12,7 +13,7 @@ use Modules\UserMng\Models\UserModel;
  * CodeIgniter 4 Official Config Registrar for the UserMng Module.
  *
  * Automatically registers `usermng.*` permissions into `Config\AuthGroups`,
- * Shield authentication views/validators/userProvider into `Config\Auth`,
+ * Shield authentication views/validators/userProvider/`shield_*` table names/runtime site flags into `Config\Auth`,
  * and CSRF/active-account/rate-limit filters for authentication routes into `Config\Filters`.
  */
 final class Registrar
@@ -38,13 +39,14 @@ final class Registrar
     }
 
     /**
-     * Registers UserMng theme views, custom password validators, and UserModel into `Config\Auth`.
+     * Registers UserMng theme views, custom password validators, UserModel, `shield_*` table names,
+     * and database-backed registration/2FA flags into `Config\Auth` without modifying stock Shield `Auth.php`.
      *
-     * @return array{views: array<string, string>, passwordValidators: list<class-string>, userProvider: class-string}
+     * @return array{views: array<string, string>, passwordValidators: list<class-string>, userProvider: class-string, tables: array<string, string>, allowRegistration?: bool, actions?: array<string, class-string|null>}
      */
     public static function Auth(): array
     {
-        return [
+        $overrides = [
             'views' => [
                 'login'                      => '\Modules\UserMng\Views\auth\login',
                 'register'                   => '\Modules\UserMng\Views\auth\register',
@@ -53,13 +55,42 @@ final class Registrar
                 'action_email_2fa_verify'    => '\Modules\UserMng\Views\auth\email_2fa_verify',
                 'action_email_activate_show' => '\Modules\UserMng\Views\auth\email_activate_show',
                 'magic-link-login'           => '\Modules\UserMng\Views\auth\magic_link_form',
-                'magic-link-message'        => '\Modules\UserMng\Views\auth\magic_link_message',
+                'magic-link-message'         => '\Modules\UserMng\Views\auth\magic_link_message',
             ],
             'passwordValidators' => [
                 ComplexityValidator::class,
             ],
             'userProvider' => UserModel::class,
+            'tables'       => [
+                'users'             => 'shield_users',
+                'identities'        => 'shield_auth_identities',
+                'logins'            => 'shield_auth_logins',
+                'token_logins'      => 'shield_auth_token_logins',
+                'remember_tokens'   => 'shield_auth_remember_tokens',
+                'groups_users'      => 'shield_auth_groups_users',
+                'permissions_users' => 'shield_auth_permissions_users',
+            ],
         ];
+
+        try {
+            if (function_exists('setting')) {
+                $allowReg = setting('Site.allowRegistration');
+                if ($allowReg !== null) {
+                    $overrides['allowRegistration'] = (bool) $allowReg;
+                }
+
+                $force2FA = setting('Site.force2FA');
+                if ($force2FA !== null && (bool) $force2FA === true) {
+                    $overrides['actions'] = [
+                        'login' => Email2FA::class,
+                    ];
+                }
+            }
+        } catch (\Throwable $e) {
+            // Ignore when database or settings table is not yet initialized
+        }
+
+        return $overrides;
     }
 
     /**

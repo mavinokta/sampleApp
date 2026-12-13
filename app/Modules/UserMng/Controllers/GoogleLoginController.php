@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\UserMng\Controllers;
 
-use App\Controllers\BaseController;
 use CodeIgniter\Events\Events;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -13,6 +12,7 @@ use CodeIgniter\Shield\Models\UserIdentityModel;
 use Modules\Profile\Libraries\GoogleOAuthLibrary;
 use Modules\Profile\Models\ProfileModel;
 use Modules\Profile\Models\UserEmailVerificationModel;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Modules\UserMng\Entities\User;
 use Modules\UserMng\Libraries\UserAccountLifecycleLibrary;
 use Modules\UserMng\Models\UserModel;
@@ -29,7 +29,7 @@ use Psr\Log\LoggerInterface;
  * - Library    : Modules\Profile\Libraries\GoogleOAuthLibrary
  * - Language   : app/Modules/UserMng/Language/{tr,en}/UserMng.php (`google_auth.*`)
  */
-final class GoogleLoginController extends BaseController
+final class GoogleLoginController extends WebBaseController
 {
     /**
      * Session key storing the signed CSRF OAuth state for public Google login.

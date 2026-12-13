@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Profile\Controllers;
 
-use App\Controllers\BaseController;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\Profile\Libraries\ProfileAuditAndIdentityLibrary;
@@ -16,6 +15,7 @@ use Modules\Profile\Models\UserEmailVerificationModel;
 use Modules\Profile\Services\LocationService;
 use Modules\Profile\Services\ProfileService;
 use Modules\Profile\Validation\ProfileValidation;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Modules\UserMng\Handlers\UserCreatedHandler;
 use Modules\UserMng\Models\UserModel;
 use Psr\Log\LoggerInterface;
@@ -23,7 +23,7 @@ use Psr\Log\LoggerInterface;
 /**
  * ProfileController (Biblio Gold Standard User Profile, Avatar, Password & Location Controller)
  */
-final class ProfileController extends BaseController
+final class ProfileController extends WebBaseController
 {
     /** @var ProfileModel */
     protected ProfileModel $profileModel;

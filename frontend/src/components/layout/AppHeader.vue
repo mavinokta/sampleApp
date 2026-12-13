@@ -14,7 +14,7 @@ import { useSidebar } from '@/composables/useSidebar'
 import { navigateTo } from '@/composables/usePageRouter'
 import { getLangFlagDataUri } from '@/utils/langFlags'
 import { getHeaderBrandTheme, mapToPrimeIcon } from '@/utils/sidebarTheme'
-import { submitPostNavigation } from '@/utils/globalCsrf'
+import { submitPostNavigation, withAppBasePath } from '@/utils/globalCsrf'
 
 const { t } = useI18n()
 const { isMobileOpen, toggleMobileSidebar } = useSidebar()
@@ -60,19 +60,30 @@ const activeHeaderLanguages = computed(() => {
     }
   })
 
-  const defaults = {
-    tr: { tr: 'Türkçe', en: 'Turkish' },
-    en: { tr: 'İngilizce', en: 'English' },
-    de: { tr: 'Almanca', en: 'German' }
+  let displayNames = null
+  try {
+    if (typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function') {
+      displayNames = new Intl.DisplayNames([currentLang.value || 'en'], { type: 'language' })
+    }
+  } catch {
+    displayNames = null
   }
 
   return supCodes.map((code, idx) => {
     if (byCode[code]) {
       return byCode[code]
     }
+    let resolvedLabel = code.toUpperCase()
+    if (displayNames) {
+      try {
+        resolvedLabel = displayNames.of(code) || resolvedLabel
+      } catch {
+        // Keep uppercase ISO code fallback
+      }
+    }
     return {
       code,
-      name: defaults[code] || { tr: code.toUpperCase(), en: code.toUpperCase() },
+      name: { [currentLang.value]: resolvedLabel, tr: resolvedLabel, en: resolvedLabel },
       order: idx + 1,
       status: 1
     }
@@ -190,7 +201,7 @@ onUnmounted(() => {
         </button>
 
         <a
-          href="/dashboard"
+          :href="withAppBasePath('/dashboard')"
           @click.prevent="navigateTo('/dashboard')"
           class="flex items-center gap-3 group"
         >

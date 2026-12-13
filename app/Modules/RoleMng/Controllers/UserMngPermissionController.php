@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\RoleMng\Controllers;
 
-use App\Controllers\BaseController;
 use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -13,6 +12,7 @@ use Modules\RoleMng\Libraries\RoleAccessPolicyLibrary;
 use Modules\RoleMng\Libraries\RoleMatrixPayloadLibrary;
 use Modules\RoleMng\Libraries\RoleMatrixService;
 use Modules\RoleMng\Validation\RoleMngValidation;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Modules\UserMng\Models\UserModel;
 use Psr\Log\LoggerInterface;
 
@@ -32,7 +32,7 @@ use Psr\Log\LoggerInterface;
  * 4. Records matrix and user permission updates in `activity_logs` via `RoleMatrixPayloadLibrary`.
  * -----------------------------------------------------------------------------
  */
-final class UserMngPermissionController extends BaseController
+final class UserMngPermissionController extends WebBaseController
 {
     /**
      * View root folder name.

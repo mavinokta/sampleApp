@@ -25,7 +25,7 @@ final class ThemeVueTranslationLibrary
      */
     public static function buildActiveModuleVueTranslations(string $activeLang, array $installedMods): array
     {
-        $fallbackLang  = in_array($activeLang, ['tr', 'en'], true) ? $activeLang : 'en';
+        $fallbackLang  = in_array($activeLang, ['tr', 'en', 'de'], true) ? $activeLang : 'en';
         $langLoadChain = array_values(array_unique([$fallbackLang, $activeLang]));
         $activeModKey  = self::resolveActiveModuleKey($installedMods);
         $isAddTabsHost = in_array($activeModKey, ['thememng', 'profile', 'usermng', 'settingsmng', 'modulemng'], true);

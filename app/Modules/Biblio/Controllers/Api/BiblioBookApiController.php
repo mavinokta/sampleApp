@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Biblio\Controllers\Api;
 
-use App\Controllers\BaseController;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\Biblio\Libraries\BiblioBookService;
@@ -14,6 +13,7 @@ use Modules\Biblio\Models\BiblioBookModel;
 use Modules\Biblio\Models\BiblioCategoryModel;
 use Modules\Biblio\Models\BiblioSingingDayModel;
 use Modules\Biblio\Validation\BiblioBookValidation;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -25,7 +25,7 @@ use Psr\Log\LoggerInterface;
  * - Validation : `app/Modules/Biblio/Validation/BiblioBookValidation.php`
  * - Consumers  : `Frontend/views/{BiblioBookList,BiblioBookAdd,BiblioBookEdit,BiblioBookShow}.vue` & `Frontend/utils/biblioHelpers.js`
  */
-final class BiblioBookApiController extends BaseController
+final class BiblioBookApiController extends WebBaseController
 {
     /**
      * Book model instance.
@@ -63,7 +63,7 @@ final class BiblioBookApiController extends BaseController
     private BiblioBookImageModel $biblioBookImageModel;
 
     /**
-     * Session namespace prefix (`'bibliobook'`), read by `BaseController::getSessionKey()`
+     * Session namespace prefix (`'bibliobook'`), read by `WebBaseController::getSessionKey()`
      * so JSON API list requests synchronize filter state with `BiblioBookController`.
      *
      * @var string
@@ -71,7 +71,7 @@ final class BiblioBookApiController extends BaseController
     protected string $viewFolder = 'bibliobook';
 
     /**
-     * Initializes models used by the book API controller after `BaseController::initController`.
+     * Initializes models used by the book API controller after `WebBaseController::initController`.
      *
      * @param RequestInterface  $request  Current HTTP request instance
      * @param ResponseInterface $response Current HTTP response instance

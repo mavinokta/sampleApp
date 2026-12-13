@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Profile\Controllers;
 
-use App\Controllers\BaseController;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\ModuleMng\Libraries\ModuleManager;
@@ -17,6 +16,7 @@ use Modules\Profile\Models\ProfileModel;
 use Modules\Profile\Models\UserEmailVerificationModel;
 use Modules\Profile\Validation\ProfileValidation;
 use Modules\SettingsMng\Libraries\SudoModeLibrary;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Modules\UserMng\Models\UserModel;
 use Psr\Log\LoggerInterface;
 
@@ -26,7 +26,7 @@ use Psr\Log\LoggerInterface;
  * Handles Email Change & 6-Digit Verification (with Sudo Mode protection), Google OAuth 2.0 Link/Unlink,
  * Dynamic Module Profile Tab saves, and KVKK/GDPR security endpoints for the Profile module.
  */
-final class ProfileSecurityController extends BaseController
+final class ProfileSecurityController extends WebBaseController
 {
     /** @var ProfileModel */
     protected ProfileModel $profileModel;

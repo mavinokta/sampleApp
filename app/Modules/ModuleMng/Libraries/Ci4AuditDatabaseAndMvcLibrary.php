@@ -214,7 +214,8 @@ final class Ci4AuditDatabaseAndMvcLibrary
 
     /**
      * Check #23: Enforces the Biblio Gold Standard across all module `Controllers/`, `Views/`, `Entities/` and `Commands/`:
-     * - `Controllers/` (all PHP files): standalone `final class` extending `App\Controllers\BaseController`, zero Traits,
+     * - `Controllers/` (all PHP files): standalone `final class` extending `Modules\ThemeMng\Controllers\WebBaseController`
+     *   (or `CodeIgniter\Controller` for stateless `/api/v1/*`, plus `abstract class WebBaseController extends CodeIgniter\Controller`), zero Traits,
      *   `declare(strict_types=1);`, LF line endings, `< 780` lines / `< 44,500` bytes, `initController()` lifecycle
      *   (never `__construct`), complete class & method PHPDoc (`@param`, `@return`), zero unused private/protected
      *   properties or methods, and 100% English comments.
@@ -279,12 +280,17 @@ final class Ci4AuditDatabaseAndMvcLibrary
                         $failures[] = "{$relPath}: Controller içinde 'db_connect()' kullanımı yasaktır; Model üzerinden işlem yapılmalı";
                     }
                     if (preg_match('/^\s*namespace\s+([^;]+);/m', $src, $nsM)
-                        && preg_match('/^\s*(?:final\s+)?class\s+([A-Za-z0-9_]+)/m', $src, $clM)
+                        && preg_match('/^\s*(?:(?:final|abstract)\s+)?class\s+([A-Za-z0-9_]+)/m', $src, $clM)
                     ) {
-                        $fqcn = trim($nsM[1]) . '\\' . trim($clM[1]);
+                        $fqcn          = trim($nsM[1]) . '\\' . trim($clM[1]);
+                        $isWebBaseCtrl = $relPath === 'ThemeMng/Controllers/WebBaseController.php';
                         if (class_exists($fqcn)) {
                             $ref = new \ReflectionClass($fqcn);
-                            if (! $ref->isFinal()) {
+                            if ($isWebBaseCtrl) {
+                                if (! $ref->isAbstract()) {
+                                    $failures[] = "{$relPath}: 'abstract class' olmalı";
+                                }
+                            } elseif (! $ref->isFinal()) {
                                 $failures[] = "{$relPath}: 'final class' olmalı";
                             }
                             if ($ref->getTraitNames() !== []) {
@@ -293,10 +299,12 @@ final class Ci4AuditDatabaseAndMvcLibrary
                             $parentName    = $ref->getParentClass() ? $ref->getParentClass()->getName() : '';
                             $isTabProvider = str_contains($ref->getShortName(), 'Tab');
                             $isApiV1Ctrl   = str_contains($relPath, '/Controllers/Api/V1/');
-                            if ($isApiV1Ctrl && $parentName !== 'CodeIgniter\\Controller') {
+                            if ($isWebBaseCtrl && $parentName !== 'CodeIgniter\\Controller') {
+                                $failures[] = "{$relPath}: WebBaseController doğrudan 'CodeIgniter\\Controller' sınıfını genişletmeli (mevcut: {$parentName})";
+                            } elseif ($isApiV1Ctrl && $parentName !== 'CodeIgniter\\Controller') {
                                 $failures[] = "{$relPath}: Stateless API v1 denetleyicisi doğrudan 'CodeIgniter\\Controller' sınıfını genişletmeli (mevcut: {$parentName})";
-                            } elseif (! $isApiV1Ctrl && ! $isTabProvider && $parentName !== 'App\\Controllers\\BaseController') {
-                                $failures[] = "{$relPath}: Doğrudan 'App\\Controllers\\BaseController' sınıfını genişletmeli (mevcut: {$parentName})";
+                            } elseif (! $isWebBaseCtrl && ! $isApiV1Ctrl && ! $isTabProvider && $parentName !== 'Modules\\ThemeMng\\Controllers\\WebBaseController') {
+                                $failures[] = "{$relPath}: Doğrudan 'Modules\\ThemeMng\\Controllers\\WebBaseController' sınıfını genişletmeli (mevcut: {$parentName})";
                             }
                             if ($ref->getDocComment() === false) {
                                 $failures[] = "{$relPath}: Sınıf PHPDoc bloğu eksik";
@@ -328,7 +336,7 @@ final class Ci4AuditDatabaseAndMvcLibrary
                                 if ($mName !== 'initController' && $rm->getReturnType() === null) {
                                     $failures[] = "{$relPath}::{$mName}(): Metot dönüş tipi (return type) eksik";
                                 }
-                                if (($rm->isPrivate() || $rm->isProtected()) && $mName !== 'initController') {
+                                if (($rm->isPrivate() || $rm->isProtected()) && $mName !== 'initController' && ! $isWebBaseCtrl) {
                                     if (! preg_match('/\$this->' . preg_quote($mName, '/') . '\s*\(|self::' . preg_quote($mName, '/') . '\s*\(/', $codeOnly)) {
                                         $failures[] = "{$relPath}::{$mName}(): Hiç çağrılmayan private/protected metot (ölü kod)";
                                     }

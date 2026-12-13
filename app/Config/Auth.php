@@ -27,8 +27,9 @@ use CodeIgniter\Shield\Authentication\Passwords\PwnedValidator;
 use CodeIgniter\Shield\Authentication\Passwords\ValidatorInterface;
 use CodeIgniter\Shield\Models\UserModel;
 
-class Auth extends ShieldAuth {
-    /**
+class Auth extends ShieldAuth
+{
+    /*
      * ////////////////////////////////////////////////////////////////////
      * AUTHENTICATION
      * ////////////////////////////////////////////////////////////////////
@@ -72,7 +73,6 @@ class Auth extends ShieldAuth {
      * If you need more flexibility you can override the `getUrl()` method
      * to apply any logic you may need.
      */
-    //        'login'             => '/account/profile',
     public array $redirects = [
         'register'          => '/',
         'login'             => '/',
@@ -95,33 +95,18 @@ class Auth extends ShieldAuth {
      * - register: \CodeIgniter\Shield\Authentication\Actions\EmailActivator::class
      * - login:    \CodeIgniter\Shield\Authentication\Actions\Email2FA::class
      *
+     * Custom Actions and Requirements:
+     *
+     * - All actions must implement \CodeIgniter\Shield\Authentication\Actions\ActionInterface.
+     * - Actions may implement \CodeIgniter\Shield\Authentication\Actions\ConditionalActionInterface to apply only to certain users.
+     * - Custom actions for "register" must have a class name that ends with the suffix "Activator" (e.g., `CustomSmsActivator`) ensure proper functionality.
+     *
      * @var array<string, class-string<ActionInterface>|null>
      */
     public array $actions = [
         'register' => null,
         'login'    => null,
     ];
-
-    public function __construct()
-    {
-        parent::__construct();
-
-        try {
-            if (function_exists('setting')) {
-                $allowReg = setting('Site.allowRegistration');
-                if ($allowReg !== null) {
-                    $this->allowRegistration = (bool) $allowReg;
-                }
-
-                $force2FA = setting('Site.force2FA');
-                if ($force2FA !== null && (bool) $force2FA === true) {
-                    $this->actions['login'] = \CodeIgniter\Shield\Authentication\Actions\Email2FA::class;
-                }
-            }
-        } catch (\Throwable $e) {
-            // Ignore if database/settings table is not yet initialized
-        }
-    }
 
     /**
      * --------------------------------------------------------------------
@@ -181,7 +166,7 @@ class Auth extends ShieldAuth {
      * --------------------------------------------------------------------
      * If true, will always update the `last_active` datetime for the
      * logged-in user on every page request.
-     * This feature only works when session/tokens filter is active.
+     * This feature only works when session/tokens/hmac/chain/jwt filter is active.
      *
      * @see https://codeigniter4.github.io/shield/quick_start_guide/using_session_auth/#protecting-pages for set filters.
      */
@@ -395,6 +380,15 @@ class Auth extends ShieldAuth {
     public int $hashCost = 12;
 
     /**
+     * Hash used when a login identifier does not match an account. It must use
+     * the same password algorithm and cost as real accounts so that failed
+     * logins take comparable time. Override this when changing hash settings.
+     * Run `php spark shield:generate-dummy-hash` to generate a matching hash.
+     * The corresponding plaintext password is never accepted.
+     */
+    public string $dummyPasswordHash = '$2y$12$lGwEWbbJHNlNehaFdwrcH.e7c0S3L2sMFVZr6LX/IHjU0ONwWzogq';
+
+    /*
      * ////////////////////////////////////////////////////////////////////
      * OTHER SETTINGS
      * ////////////////////////////////////////////////////////////////////
@@ -428,13 +422,13 @@ class Auth extends ShieldAuth {
      * @var array<string, string>
      */
     public array $tables = [
-        'users'             => 'shield_users',
-        'identities'        => 'shield_auth_identities',
-        'logins'            => 'shield_auth_logins',
-        'token_logins'      => 'shield_auth_token_logins',
-        'remember_tokens'   => 'shield_auth_remember_tokens',
-        'groups_users'      => 'shield_auth_groups_users',
-        'permissions_users' => 'shield_auth_permissions_users',
+        'users'             => 'users',
+        'identities'        => 'auth_identities',
+        'logins'            => 'auth_logins',
+        'token_logins'      => 'auth_token_logins',
+        'remember_tokens'   => 'auth_remember_tokens',
+        'groups_users'      => 'auth_groups_users',
+        'permissions_users' => 'auth_permissions_users',
     ];
 
     /**
@@ -455,7 +449,8 @@ class Auth extends ShieldAuth {
      * Returns the URL that a user should be redirected
      * to after a successful login.
      */
-    public function loginRedirect(): string {
+    public function loginRedirect(): string
+    {
         $session = session();
         $url     = $session->getTempdata('beforeLoginUrl') ?? setting('Auth.redirects')['login'];
 
@@ -466,7 +461,8 @@ class Auth extends ShieldAuth {
      * Returns the URL that a user should be redirected
      * to after they are logged out.
      */
-    public function logoutRedirect(): string {
+    public function logoutRedirect(): string
+    {
         $url = setting('Auth.redirects')['logout'];
 
         return $this->getUrl($url);
@@ -476,7 +472,8 @@ class Auth extends ShieldAuth {
      * Returns the URL the user should be redirected to
      * after a successful registration.
      */
-    public function registerRedirect(): string {
+    public function registerRedirect(): string
+    {
         $url = setting('Auth.redirects')['register'];
 
         return $this->getUrl($url);
@@ -486,7 +483,8 @@ class Auth extends ShieldAuth {
      * Returns the URL the user should be redirected to
      * if force_reset identity is set to true.
      */
-    public function forcePasswordResetRedirect(): string {
+    public function forcePasswordResetRedirect(): string
+    {
         $url = setting('Auth.redirects')['force_reset'];
 
         return $this->getUrl($url);
@@ -496,7 +494,8 @@ class Auth extends ShieldAuth {
      * Returns the URL the user should be redirected to
      * if permission denied.
      */
-    public function permissionDeniedRedirect(): string {
+    public function permissionDeniedRedirect(): string
+    {
         $url = setting('Auth.redirects')['permission_denied'];
 
         return $this->getUrl($url);
@@ -506,7 +505,8 @@ class Auth extends ShieldAuth {
      * Returns the URL the user should be redirected to
      * if group denied.
      */
-    public function groupDeniedRedirect(): string {
+    public function groupDeniedRedirect(): string
+    {
         $url = setting('Auth.redirects')['group_denied'];
 
         return $this->getUrl($url);
@@ -519,24 +519,12 @@ class Auth extends ShieldAuth {
      *
      * @param string $url an absolute URL or a named route or just URI path
      */
-    protected function getUrl(string $url): string {
-        // To accommodate all url patterns
-        $final_url = '';
-
-        switch (true) {
-            case strpos($url, 'http://') === 0 || strpos($url, 'https://') === 0: // URL begins with 'http' or 'https'. E.g. http://example.com
-                $final_url = $url;
-                break;
-
-            case route_to($url) !== false: // URL is a named-route
-                $final_url = rtrim(url_to($url), '/ ');
-                break;
-
-            default: // URL is a route (URI path)
-                $final_url = rtrim(site_url($url), '/ ');
-                break;
-        }
-
-        return $final_url;
+    protected function getUrl(string $url): string
+    {
+        return match (true) {
+            str_starts_with($url, 'http://') || str_starts_with($url, 'https://') => $url,
+            route_to($url) !== false                                              => rtrim(url_to($url), '/ '),
+            default                                                               => rtrim(site_url($url), '/ '),
+        };
     }
 }

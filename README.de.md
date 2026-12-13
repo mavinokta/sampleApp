@@ -2,7 +2,19 @@
 
 # sampleApp — Modulare CodeIgniter 4 + Shield Plattform
 
-**sampleApp** ist ein modulares Webanwendungs-Grundgerüst auf Basis von **CodeIgniter 4.7.6+**, **CodeIgniter Shield** und **CodeIgniter Settings** mit einer Dual-Engine-Oberfläche (**HTML + Alpine.js** und **Vue 3 MPA / Tailwind CSS v4**).
+**sampleApp** ist eine modulare Clean-Core-Webanwendungsplattform auf Basis von **CodeIgniter 4.7.7+** und den offiziellen CodeIgniter-Paketen mit einer paritätischen Dual-Engine-Oberfläche (**SSR HTML + Alpine.js** und **Vue 3 MPA + Tailwind CSS v4**).
+
+### Offizieller CodeIgniter- & Frontend-Stack
+- **Backend (Offizielle CodeIgniter-Pakete):**
+  - `codeigniter4/framework` (`^4.7.7`) — Clean-Core-Framework (`44` unveränderte Original-Kerndateien)
+  - `codeigniter4/shield` (`^1.5`) — Sitzungs-Authentifizierung, RBAC-Gruppen/Berechtigungen, E-Mail-2FA, Magic Link & Bearer-PAT-Tokens
+  - `codeigniter4/settings` (`^2.4`) — Datenbankgestützte globale und benutzerbezogene (`user:{id}`) Laufzeiteinstellungen
+  - `codeigniter4/tasks` (`~1.0`) — Zeitgesteuerter Hintergrund-Task-Scheduler (`php spark tasks:run`)
+  - `codeigniter4/queue` (`~1.0`) — Asynchrones Hintergrund-Queue-System
+  - `codeigniter4/translations` (`^4.7.6`) — Offizielle mehrsprachige System- und Validierungsmeldungen
+- **Dual-Engine-Frontend (`frontend/`):**
+  - **HTML-Engine:** Serverseitige CodeIgniter-Views + **Alpine.js 3.14**
+  - **Vue-3-MPA-Engine:** **Vue 3.5+**, **Vite 8**, **Tailwind CSS v4** (3-schichtiges TailwindAdmin-Kit mit 6 `data-color-theme`-Paletten), **PrimeVue 4** (`@primevue/themes` Aura-Preset), **PrimeIcons 7** (`7.0.0` MIT), **Axios 1.18+** und **MediaPipe Tasks Vision** (`@mediapipe/tasks-vision` für die Kamera-Gesichtserkennung im Modul `Profile`)
 
 ### Enthaltene Module
 - **8 Kernmodule:** `LegalMng`, `MenuMng`, `ModuleMng`, `Profile`, `RoleMng`, `SettingsMng`, `ThemeMng`, `UserMng`
@@ -35,7 +47,7 @@ cd sampleApp
 composer install
 ```
 
-> **Wichtiger Hinweis:** **Führen Sie `php spark shield:setup` NICHT aus.** Die Shield-Konfiguration (`Auth.php`, `AuthGroups.php`, `Routes.php`) ist im Projekt bereits vollständig eingerichtet; ein erneutes Ausführen von `shield:setup` überschreibt die bestehende Konfiguration.
+> **Wichtiger Hinweis:** **Führen Sie `php spark shield:setup` NICHT aus.** Die Shield-Konfiguration (`Auth.php`, `AuthGroups.php` sowie die `UserMng`-Registrars und -Routen) ist auf Basis der unveränderten CodeIgniter-4.7.7-Kerndateien bereits vollständig eingerichtet; ein erneutes Ausführen von `shield:setup` überschreibt die bestehende Konfiguration.
 
 ### Schritt 3 — `.env`-Datei und Datenbankkonfiguration
 
@@ -199,3 +211,11 @@ Tragen Sie genau **eine** Zeile über `crontab -e` ein (Cron prüft minütlich; 
 # OpenLiteSpeed / CyberPanel (mit Panel-PHP-8.3-Binary):
 * * * * * cd /home/example.com/sampleApp && /usr/local/lsws/lsphp83/bin/php spark tasks:run >> /dev/null 2>&1
 ```
+
+---
+
+## Lizenz
+
+Veröffentlicht unter der **[MIT-Lizenz](LICENSE)** — `Copyright (c) 2026 bluepoint`.
+
+Alle direkten Abhängigkeiten nutzen freizügige, MIT-kompatible Open-Source-Lizenzen (`CodeIgniter 4`, `Shield`, `Settings`, `Tasks`, `Queue`, `Translations`, `TailwindAdmin Free`, `Vue 3`, `Vite`, `Tailwind CSS v4`, `PrimeVue 4`, `PrimeIcons 7.0.0`, `Alpine.js`, `Axios` — **MIT**; `laminas/laminas-escaper` — **BSD-3-Clause**; `@mediapipe/tasks-vision` — **Apache-2.0**). Vollständige Urheberrechtsvermerke befinden sich in **[LICENSE](LICENSE)**.

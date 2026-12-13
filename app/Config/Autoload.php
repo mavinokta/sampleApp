@@ -17,10 +17,9 @@ use CodeIgniter\Config\AutoloadConfig;
  *
  * NOTE: This class is required prior to Autoloader instantiation,
  *       and does not extend BaseConfig.
- *
- * @immutable
  */
-class Autoload extends AutoloadConfig {
+class Autoload extends AutoloadConfig
+{
     /**
      * -------------------------------------------------------------------
      * Namespaces
@@ -92,29 +91,39 @@ class Autoload extends AutoloadConfig {
     public $helpers = ['auth', 'setting'];
 
     /**
-     * Automatically discover and register all PSR-4 modules inside app/Modules/*
-     * under their official `Modules\{ModuleName}` namespace (`general/modules.html`).
+     * Automatically discovers valid PascalCase PSR-4 module directories inside
+     * `app/Modules/*` and maps each one to `Modules\{ModuleName}` before `APPPATH`
+     * (`concepts/autoloader.html`, `general/modules.html`).
+     *
+     * @return void
      */
     public function __construct()
     {
         parent::__construct();
 
         $modulesPath = APPPATH . 'Modules';
-        if (is_dir($modulesPath)) {
-            $moduleNamespaces = [];
+        if (! is_dir($modulesPath)) {
+            return;
+        }
 
-            foreach (scandir($modulesPath) as $mod) {
-                if ($mod === '.' || $mod === '..') {
-                    continue;
-                }
+        $entries = scandir($modulesPath);
+        if ($entries === false) {
+            return;
+        }
 
-                $modDir = $modulesPath . DIRECTORY_SEPARATOR . $mod;
-                if (is_dir($modDir)) {
-                    $moduleNamespaces['Modules\\' . $mod] = $modDir;
-                }
+        $moduleNamespaces = [];
+        foreach ($entries as $mod) {
+            if (preg_match('/^[A-Z][A-Za-z0-9]*$/', $mod) !== 1) {
+                continue;
             }
 
-            // Place more specific `Modules\{Name}` paths before root `APPPATH`
+            $modDir = $modulesPath . DIRECTORY_SEPARATOR . $mod;
+            if (is_dir($modDir)) {
+                $moduleNamespaces['Modules\\' . $mod] = $modDir;
+            }
+        }
+
+        if ($moduleNamespaces !== []) {
             $this->psr4 = array_merge($moduleNamespaces, $this->psr4);
         }
     }

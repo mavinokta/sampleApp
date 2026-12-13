@@ -21,6 +21,7 @@ $suppLangs    = (array) ($publicCtx['suppLangs'] ?? ['tr', 'en']);
 $allowReg     = (bool) ($publicCtx['allowReg'] ?? false);
 $isLoggedIn   = (bool) ($publicCtx['isLoggedIn'] ?? false);
 $viteAssets   = (array) ($publicCtx['viteAssets'] ?? []);
+$faviconDataUri = (string) ($publicCtx['faviconDataUri'] ?? '');
 $hasViteCss   = ! empty($viteAssets['hasCss']);
 ?>
 <!DOCTYPE html>
@@ -45,6 +46,9 @@ $hasViteCss   = ! empty($viteAssets['hasCss']);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <?php if ($faviconDataUri !== ''): ?>
+        <link rel="icon" type="image/svg+xml" href="<?= esc($faviconDataUri, 'attr') ?>">
+    <?php endif; ?>
     <title><?= esc($siteSlogan !== '' ? "{$siteTitle} — {$siteSlogan}" : $siteTitle) ?></title>
     <script>
         (function() {

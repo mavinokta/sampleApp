@@ -3,7 +3,10 @@
 namespace Config;
 
 use CodeIgniter\Autoloader\FileLocator;
+use CodeIgniter\Autoloader\FileLocatorCached;
+use CodeIgniter\Autoloader\FileLocatorInterface;
 use CodeIgniter\Config\BaseService;
+use Modules\ModuleMng\Libraries\ModularFileLocator;
 
 /**
  * Services Configuration file.
@@ -12,29 +15,40 @@ use CodeIgniter\Config\BaseService;
  * to do its job. This is used by CodeIgniter to allow the core of the
  * framework to be swapped out easily without affecting the usage within
  * the rest of your application.
+ *
+ * This file holds any application-specific services, or service overrides
+ * that you might need. For more examples, see the core Services file at
+ * `system/Config/Services.php` and `system/Config/BaseService.php`.
  */
 class Services extends BaseService
 {
     /**
-     * Override the default FileLocator with ModularFileLocator (from ModuleMng) so views,
-     * helpers, and language files inside app/Modules/* are auto-discovered.
-     * Falls back safely to CodeIgniter's native FileLocator if ModuleMng is not present.
+     * Overrides CodeIgniter's `BaseService::locator()` with `ModularFileLocator`
+     * while preserving official `Config\Optimize::$locatorCacheEnabled` (`FileLocatorCached`)
+     * wrapping and mock injection support (`concepts/services.html`, `concepts/autoloader.html`).
+     *
+     * @param bool $getShared Whether to return the shared service instance
+     *
+     * @return FileLocatorInterface
      */
-    public static function locator(bool $getShared = true)
+    public static function locator(bool $getShared = true): FileLocatorInterface
     {
         if ($getShared) {
-            if (empty(static::$instances['locator'])) {
-                static::$instances['locator'] = static::locator(false);
+            if (! isset(static::$instances['locator'])) {
+                $baseLocator  = static::locator(false);
+                $cacheEnabled = class_exists(Optimize::class)
+                    && (new Optimize())->locatorCacheEnabled;
+
+                static::$instances['locator'] = ($cacheEnabled && $baseLocator instanceof FileLocator)
+                    ? new FileLocatorCached($baseLocator)
+                    : $baseLocator;
             }
 
             return static::$mocks['locator'] ?? static::$instances['locator'];
         }
 
-        $locatorFile = APPPATH . 'Modules/ModuleMng/Libraries/ModularFileLocator.php';
-        if (is_file($locatorFile)) {
-            require_once $locatorFile;
-
-            return new \Modules\ModuleMng\Libraries\ModularFileLocator(static::autoloader());
+        if (class_exists(ModularFileLocator::class)) {
+            return new ModularFileLocator(static::autoloader());
         }
 
         return new FileLocator(static::autoloader());

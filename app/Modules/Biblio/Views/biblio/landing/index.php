@@ -18,6 +18,7 @@ $landSupportedLangs   = (array) ($publicCtx['landSupportedLangs'] ?? ['tr', 'en'
 $landAllowReg         = (bool) ($publicCtx['landAllowReg'] ?? false);
 $isLoggedIn           = (bool) ($publicCtx['isLoggedIn'] ?? false);
 $viteAssets           = (array) ($publicCtx['viteAssets'] ?? []);
+$faviconDataUri       = (string) ($publicCtx['faviconDataUri'] ?? '');
 $hasViteCss           = ! empty($viteAssets['hasCss']);
 $landSiteFooter       = lang('BiblioSystem.landing.default_footer', [date('Y')]);
 $enablePublicCatalog  = (bool) ($publicCtx['enablePublicCatalog'] ?? true);
@@ -35,6 +36,9 @@ $publicBooks          = (array) ($publicCtx['publicBooks'] ?? []);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <?php if ($faviconDataUri !== ''): ?>
+        <link rel="icon" type="image/svg+xml" href="<?= esc($faviconDataUri, 'attr') ?>">
+    <?php endif; ?>
     <title><?= esc(lang('BiblioSystem.landing.page_title')) ?></title>
     <script>
         (function() {

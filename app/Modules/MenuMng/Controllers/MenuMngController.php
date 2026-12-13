@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\MenuMng\Controllers;
 
-use App\Controllers\BaseController;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\MenuMng\Libraries\MenuHierarchyService;
@@ -12,6 +11,7 @@ use Modules\MenuMng\Libraries\MenuLocalizer;
 use Modules\MenuMng\Libraries\MenuRouteInspector;
 use Modules\MenuMng\Models\MenuModel;
 use Modules\MenuMng\Validation\MenuMngValidation;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -21,7 +21,7 @@ use Psr\Log\LoggerInterface;
  * CRUD persistence, hierarchy validation, live activation toggles, drag-and-drop
  * reordering, and HMAC-chained audit trail queries for `shield_menu_items`.
  */
-final class MenuMngController extends BaseController
+final class MenuMngController extends WebBaseController
 {
     /**
      * Sidebar menu SQL model instance.

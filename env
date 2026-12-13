@@ -1,9 +1,14 @@
 #--------------------------------------------------------------------
-# ci4shield — Environment Configuration Template (Zero-Secret Sample)
-#--------------------------------------------------------------------
-# Copy this file to `.env` before running:
-#   php spark key:generate
-#   php spark app:check --production --strict
+# Example Environment Configuration file (CodeIgniter 4.7.7 + Shield 1.5)
+#
+# This file can be used as a starting point for your own custom `.env`
+# files. By default, all settings are commented out so `Registrar` and
+# `Config\*` defaults are never accidentally overridden (`general/configuration.html`).
+#
+# Quick start:
+#   1. Copy `env` to `.env` and uncomment only the settings you need
+#   2. Run `php spark key:generate`
+#   3. Run `php spark app:check --production --strict` before deployment
 #
 # IMPORTANT: Never commit `.env` or populate real secrets in this file.
 #--------------------------------------------------------------------
@@ -12,62 +17,66 @@
 # ENVIRONMENT
 #--------------------------------------------------------------------
 # Use 'development' locally and 'production' on live servers.
-CI_ENVIRONMENT = development
+# CI_ENVIRONMENT = production
 
 #--------------------------------------------------------------------
 # APP & MULTI-HOST
 #--------------------------------------------------------------------
 # Set HTTPS URL in production (trailing slash recommended by CI4).
-app.baseURL = 'http://localhost:8080/'
-app.indexPage = ''
+# app.baseURL = 'http://localhost:8080/'
+# If you have trouble with `.`, you could also use `_`.
+# app_baseURL = ''
+# app.indexPage = ''
+# app.forceGlobalSecureRequests = false
+# app.CSPEnabled = false
 
-# Enable in production behind HTTPS to force secure redirects and HSTS.
-app.forceGlobalSecureRequests = false
-
-# Allowed hostnames for local/multi-subdomain setups (plus Settings -> Host Profiles).
+# Allowed hostnames for apex/www or multi-subdomain setups (plus Settings -> Host Profiles).
 # app.allowedHostnames.0 = 'example.com'
-# app.allowedHostnames.1 = 'farma.example.com'
+# app.allowedHostnames.1 = 'app.example.com'
 
 #--------------------------------------------------------------------
 # DATABASE
 #--------------------------------------------------------------------
 # In production, avoid 'root' and grant privileges only to this schema.
-database.default.hostname = localhost
-database.default.database = ci4shield
-database.default.username = ci4shield_user
-database.default.password = ''
-database.default.DBDriver = MySQLi
-database.default.DBPrefix =
-database.default.port = 3306
+# database.default.hostname = localhost
+# database.default.database = sampleapp
+# database.default.username = sampleapp_user
+# database.default.password = ''
+# database.default.DBDriver = MySQLi
+# database.default.DBPrefix =
+# database.default.port = 3306
 
 #--------------------------------------------------------------------
 # ENCRYPTION
 #--------------------------------------------------------------------
-# Generate with: php spark key:generate
-encryption.key = ''
+# Generate automatically with: php spark key:generate
+# encryption.key =
 
 #--------------------------------------------------------------------
 # SESSION & COOKIE SECURITY
 #--------------------------------------------------------------------
-# In production over HTTPS, set cookie.secure = true.
-cookie.prefix = ''
-cookie.domain = ''
-cookie.path = '/'
-cookie.secure = false
-cookie.httponly = true
-cookie.samesite = 'Lax'
+# session.driver = 'CodeIgniter\Session\Handlers\FileHandler'
+# session.savePath = null
+
+# In production over HTTPS, uncomment and set cookie.secure = true.
+# cookie.prefix = ''
+# cookie.domain = ''
+# cookie.path = '/'
+# cookie.secure = false
+# cookie.httponly = true
+# cookie.samesite = 'Lax'
 
 #--------------------------------------------------------------------
 # EMAIL / SMTP (Optional — Required for Email 2FA, Password Reset & Verification)
 #--------------------------------------------------------------------
-email.fromEmail = ''
-email.fromName = 'ci4shield'
-email.protocol = smtp
-email.SMTPHost = ''
-email.SMTPUser = ''
-email.SMTPPass = ''
-email.SMTPPort = 587
-email.SMTPCrypto = tls
+# email.fromEmail = ''
+# email.fromName = 'sampleApp'
+# email.protocol = smtp
+# email.SMTPHost = ''
+# email.SMTPUser = ''
+# email.SMTPPass = ''
+# email.SMTPPort = 587
+# email.SMTPCrypto = tls
 # Uncomment on Postfix / CyberPanel servers that only advertise AUTH PLAIN:
 # email.SMTPAuthMethod = plain
 
@@ -77,10 +86,10 @@ email.SMTPCrypto = tls
 # Add both redirect URIs in Google Cloud Console:
 #   https://your-domain.com/auth/google/callback
 #   https://your-domain.com/profile/google/callback
-GOOGLE_CLIENT_ID = ''
-GOOGLE_CLIENT_SECRET = ''
+# GOOGLE_CLIENT_ID = ''
+# GOOGLE_CLIENT_SECRET = ''
 # Optional fallback override for /profile/google/callback:
-GOOGLE_REDIRECT_URI = ''
+# GOOGLE_REDIRECT_URI = ''
 
 #--------------------------------------------------------------------
 # CORE MONITORING: TELEGRAM ALERTS & SUPPORT IMAP MAIL BRIDGE (Optional)
@@ -96,7 +105,7 @@ GOOGLE_REDIRECT_URI = ''
 # SUPPORT_IMAP_FOLDER = 'INBOX'
 
 #--------------------------------------------------------------------
-# LOGGING
+# LOGGER
 #--------------------------------------------------------------------
 # 4 = Error + Critical + Alert + Emergency (recommended for production)
-logger.threshold = 4
+# logger.threshold = 4

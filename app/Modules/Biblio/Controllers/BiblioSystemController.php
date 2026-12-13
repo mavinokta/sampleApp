@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Biblio\Controllers;
 
-use App\Controllers\BaseController;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\Biblio\Libraries\BiblioBookService;
@@ -13,6 +12,7 @@ use Modules\Biblio\Models\BiblioAuthorModel;
 use Modules\Biblio\Models\BiblioBookModel;
 use Modules\Biblio\Models\BiblioCategoryModel;
 use Modules\Biblio\Validation\BiblioSystemValidation;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -30,7 +30,7 @@ use Psr\Log\LoggerInterface;
  * - Paired JSON API Controller: `app/Modules/Biblio/Controllers/Api/BiblioSystemApiController.php`
  * -----------------------------------------------------------------------------
  */
-final class BiblioSystemController extends BaseController
+final class BiblioSystemController extends WebBaseController
 {
     /**
      * Book model instance.
@@ -75,7 +75,7 @@ final class BiblioSystemController extends BaseController
     private string $subViewFolder = '';
 
     /**
-     * Initializes models used by the system logs and trash bin controller after `BaseController::initController`.
+     * Initializes models used by the system logs and trash bin controller after `WebBaseController::initController`.
      *
      * @param RequestInterface  $request  Current HTTP request instance
      * @param ResponseInterface $response Current HTTP response instance

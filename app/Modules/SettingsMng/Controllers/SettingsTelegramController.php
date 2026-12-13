@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\SettingsMng\Controllers;
 
-use App\Controllers\BaseController;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\SettingsMng\Libraries\SettingsStateLibrary;
 use Modules\SettingsMng\Libraries\TelegramAlertLibrary;
 use Modules\SettingsMng\Validation\SettingsValidation;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -18,7 +18,7 @@ use Psr\Log\LoggerInterface;
  * Persists master ON/OFF state, Chat ID, cooldown, failed login threshold, login notification mode,
  * IMAP polling interval, and core/modular event switches while enforcing `settings.action` RBAC.
  */
-final class SettingsTelegramController extends BaseController
+final class SettingsTelegramController extends WebBaseController
 {
     /**
      * Primary view folder name.

@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\MenuMng\Controllers;
 
-use App\Controllers\BaseController;
 use CodeIgniter\Events\Events;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\MenuMng\Libraries\MenuHierarchyService;
 use Modules\MenuMng\Models\MenuModel;
 use Modules\MenuMng\Validation\MenuMngValidation;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Modules\ThemeMng\Libraries\PublicLayoutContextLibrary;
 use Psr\Log\LoggerInterface;
 
@@ -21,7 +21,7 @@ use Psr\Log\LoggerInterface;
  * and bulk editing of localized menu titles (`title_lang`), enforcing optimistic
  * concurrency snapshots and locking `Site.defaultLanguage`.
  */
-final class MenuLangMngController extends BaseController
+final class MenuLangMngController extends WebBaseController
 {
     /**
      * Sidebar menu SQL model instance.

@@ -61,11 +61,10 @@ writable/uploads/*
 !writable/uploads/index.html
 
 writable/debugbar/*
-!writable/debugbar/.gitkeep
+!writable/debugbar/index.html
 
 writable/hostprofiles/*
 !writable/hostprofiles/index.html
-!writable/hostprofiles/.gitkeep
 
 writable/*.db
 writable/*.sqlite*
@@ -81,24 +80,12 @@ public/uploads/profile/*
 public/uploads/bibliobooks/*
 !public/uploads/bibliobooks/.htaccess
 !public/uploads/bibliobooks/index.html
+!public/uploads/support/
+public/uploads/support/*
+!public/uploads/support/.htaccess
+!public/uploads/support/index.html
 
 php_errors.log
-
-#-------------------------
-# User Guide Temp Files
-#-------------------------
-user_guide_src/build/*
-user_guide_src/cilexer/build/*
-user_guide_src/cilexer//dist/*
-user_guide_src/cilexer/pycilexer.egg-info/*
-
-#-------------------------
-# Test Files
-#-------------------------
-tests/coverage*
-
-# Don't save phpunit under version control.
-phpunit
 
 #-------------------------
 # Composer
@@ -142,14 +129,12 @@ nb-configuration.xml
 .vscode/
 
 /results/
-/phpunit*.xml
 
 #-------------------------
 # Frontend Build Outputs & Legacy Public Assets
 #-------------------------
 node_modules/
 /public/dist/
-/public/assets/
 /public/.user.ini
 
 #-------------------------
@@ -172,7 +157,6 @@ node_modules/
 /cookie.txt
 /*.db
 /.user.ini
-/builds
 
 #-------------------------
 # Excluded Optional Modules (Only 8 Core + Sample + Biblio are tracked)

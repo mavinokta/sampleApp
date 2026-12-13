@@ -17,6 +17,7 @@ $authAllowThemeSwitch = (bool) ($publicCtx['authAllowThemeSwitch'] ?? true);
 $authAllowLangSwitch  = (bool) ($publicCtx['authAllowLangSwitch'] ?? true);
 $authSupportedLangs   = (array) ($publicCtx['authSupportedLangs'] ?? ['tr', 'en']);
 $viteAssets           = (array) ($publicCtx['viteAssets'] ?? []);
+$faviconDataUri       = (string) ($publicCtx['faviconDataUri'] ?? '');
 $hasViteCss           = ! empty($viteAssets['hasCss']);
 $pageTitle            = trim((string) $this->renderSection('title'));
 $fullTitle            = $pageTitle !== '' ? $pageTitle . ' - ' . $authSiteTitle : $authSiteTitle;
@@ -38,6 +39,9 @@ $fullTitle            = $pageTitle !== '' ? $pageTitle . ' - ' . $authSiteTitle 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <?php if ($faviconDataUri !== ''): ?>
+        <link rel="icon" type="image/svg+xml" href="<?= esc($faviconDataUri, 'attr') ?>">
+    <?php endif; ?>
     <title><?= esc($fullTitle) ?></title>
     <script>
         (function() {

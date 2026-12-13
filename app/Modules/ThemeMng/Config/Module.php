@@ -20,6 +20,7 @@ return [
     'color'          => 'violet',
     'routePrefixes'  => [
         'dashboard',
+        'favicon.svg',
         'landing',
         'preview-page',
         'switch-engine',

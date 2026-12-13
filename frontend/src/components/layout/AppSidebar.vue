@@ -10,6 +10,7 @@ import { useSidebar } from '@/composables/useSidebar'
 import { usePageRouter, navigateTo } from '@/composables/usePageRouter'
 import { useI18n } from '@/composables/useI18n'
 import httpClient from '@/utils/httpClient'
+import { normalizeAppPathname, withAppBasePath } from '@/utils/globalCsrf'
 import {
   mapToPrimeIcon,
   getGroupBtnClass,
@@ -35,10 +36,8 @@ const isActive = (path) => {
   if (path === null || path === undefined || path === '#') {
     return false
   }
-  const currentPath = (reactiveCurrentPath.value || window.location.pathname)
-    .replace(/^\/index\.php(?=\/|$)/i, '')
-    .replace(/\/$/, '')
-  const checkPath = String(path).replace(/\/$/, '')
+  const currentPath = normalizeAppPathname(reactiveCurrentPath.value || window.location.pathname).replace(/\/$/, '')
+  const checkPath = normalizeAppPathname(String(path)).replace(/\/$/, '')
 
   if (currentPath === checkPath) {
     return true
@@ -215,7 +214,7 @@ const toggleGroup = (index) => {
  */
 const loadDynamicMenu = async () => {
   try {
-    const { data } = await httpClient.get('/menumng/api')
+    const { data } = await httpClient.get(withAppBasePath('/menumng/api'))
     if (data?.success && Array.isArray(data.menuGroups)) {
       rawMenuGroups.value = normalizeMenuGroups(data.menuGroups)
       window.__MENU_GROUPS__ = data.menuGroups
@@ -320,7 +319,7 @@ onUnmounted(() => {
                 <a
                   v-for="(item, iIndex) in group.items"
                   :key="iIndex"
-                  :href="item.path"
+                  :href="withAppBasePath(item.path)"
                   :aria-current="isActive(item.path) ? 'page' : undefined"
                   :class="[
                     'group flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors duration-200',
@@ -341,7 +340,7 @@ onUnmounted(() => {
               <!-- Single Top-Level Route Link -->
               <a
                 v-else
-                :href="group.route_path || '/'"
+                :href="withAppBasePath(group.route_path || '/')"
                 :aria-current="isActive(group.route_path || '/') ? 'page' : undefined"
                 :class="[
                   'group flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-all duration-200 ease-in-out',
@@ -357,7 +356,7 @@ onUnmounted(() => {
         <!-- Fallback Navigation if database menu is empty -->
         <div v-else>
           <a
-            href="/dashboard"
+            :href="withAppBasePath('/dashboard')"
             :aria-current="isActive('/dashboard') ? 'page' : undefined"
             @click.prevent="navigateTo('/dashboard')"
             :class="[
@@ -375,7 +374,7 @@ onUnmounted(() => {
     <!-- Bottom Brand Footer Bar -->
     <div class="p-3.5 border-t border-ld bg-lightgray dark:bg-darkgray/20 shrink-0">
       <a
-        href="/dashboard"
+        :href="withAppBasePath('/dashboard')"
         @click.prevent="navigateTo('/dashboard')"
         class="flex items-center gap-2.5 text-xs font-bold text-ld hover:text-primary transition-colors min-w-0"
       >

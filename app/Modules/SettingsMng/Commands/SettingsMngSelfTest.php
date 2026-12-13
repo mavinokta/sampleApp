@@ -126,11 +126,12 @@ final class SettingsMngSelfTest extends BaseCommand
         $authGroups    = config('AuthGroups');
         $filtersConfig = config('Filters');
         $this->check(
-            'Registrar::AuthGroups() & Registrar::Filters() register settings.*, maintenance, throttle, host_scope, ip_guard & csp_guard',
+            'Registrar::AuthGroups() & Registrar::Filters() register settings.*, core_runtime, maintenance, throttle, host_scope, ip_guard & csp_guard',
             isset(
                 $authGroups->permissions['settings.access'],
                 $authGroups->permissions['settings.action'],
                 $authGroups->permissions['settings.view'],
+                $filtersConfig->aliases['core_runtime'],
                 $filtersConfig->aliases['maintenance'],
                 $filtersConfig->aliases['throttle'],
                 $filtersConfig->aliases['host_scope'],
@@ -138,6 +139,7 @@ final class SettingsMngSelfTest extends BaseCommand
                 $filtersConfig->aliases['csp_guard']
             )
                 && in_array('throttle', $filtersConfig->methods['POST'] ?? [], true)
+                && (($filtersConfig->globals['before'][0] ?? '') === 'core_runtime')
                 && in_array('ip_guard', $filtersConfig->globals['before'] ?? [], true)
                 && in_array('csp_guard', $filtersConfig->globals['before'] ?? [], true)
                 && in_array('invalidchars', $filtersConfig->globals['before'] ?? [], true)

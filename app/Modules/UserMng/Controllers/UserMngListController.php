@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\UserMng\Controllers;
 
-use App\Controllers\BaseController;
 use CodeIgniter\Events\Events;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
+use Modules\ThemeMng\Controllers\WebBaseController;
 use Modules\UserMng\Libraries\UserAccessPolicyLibrary;
 use Modules\UserMng\Libraries\UserAccountLifecycleLibrary;
 use Modules\UserMng\Libraries\UserDetailPayloadLibrary;
@@ -31,7 +31,7 @@ use Psr\Log\LoggerInterface;
  *    POST requests with a transaction and an audit trail entry.
  * ============================================================================
  */
-final class UserMngListController extends BaseController
+final class UserMngListController extends WebBaseController
 {
     /**
      * View root folder name.

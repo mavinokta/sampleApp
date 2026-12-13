@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\SettingsMng\Config;
 
+use Modules\SettingsMng\Filters\CoreRuntimeFilter;
 use Modules\SettingsMng\Filters\CspFilter;
 use Modules\SettingsMng\Filters\HostScopeFilter;
 use Modules\SettingsMng\Filters\IpGuardFilter;
@@ -14,22 +15,43 @@ use Modules\SettingsMng\Libraries\HostRegistrarCacheLibrary;
 /**
  * CodeIgniter 4 Official Config Registrar for the SettingsMng Module.
  *
- * Automatically registers `Config\App::$allowedHostnames`, `Config\AuthGroups` (`settings.*`),
- * and security/maintenance/host-scope filters into `Config\Filters`.
+ * Automatically registers `Config\App` (`allowedHostnames`, `indexPage`, `supportedLocales`),
+ * `Config\Security` (`csrfProtection`, `regenerate`), `Config\Session`, `Config\AuthToken`,
+ * `Config\Exceptions`, `Config\AuthGroups` (`settings.*`), and global filters into `Config\Filters`.
  */
 final class Registrar
 {
     /**
-     * Registers dynamic allowed hostnames (`.env` `app.allowedHostnames.*` and saved
-     * Host Profiles cache) into `Config\App::$allowedHostnames`.
+     * Registers baseline URL/locale defaults (`indexPage`, `supportedLocales`) and dynamic allowed hostnames
+     * (`localhost`, `127.0.0.1`, `.env` `app.allowedHostnames.*`, and saved Host Profiles cache) into `Config\App`
+     * without altering stock `app/Config/App.php`.
      *
-     * @return array{allowedHostnames?: list<string>}
+     * @return array{allowedHostnames: list<string>, indexPage: string, supportedLocales: list<string>}
      */
     public static function App(): array
     {
-        $hosts = HostRegistrarCacheLibrary::collectRegistrarAllowedHostnames();
+        $dynamicHosts = HostRegistrarCacheLibrary::collectRegistrarAllowedHostnames();
+        $allowedHosts = array_values(array_unique(array_merge(['localhost', '127.0.0.1'], $dynamicHosts)));
 
-        return $hosts === [] ? [] : ['allowedHostnames' => $hosts];
+        return [
+            'allowedHostnames' => $allowedHosts,
+            'indexPage'        => '',
+            'supportedLocales' => ['tr', 'de'],
+        ];
+    }
+
+    /**
+     * Enforces session-backed CSRF protection (`Synchronizer Token Pattern`) and multi-tab safe token persistence
+     * into `Config\Security` without altering stock `app/Config/Security.php`.
+     *
+     * @return array{csrfProtection: string, regenerate: bool}
+     */
+    public static function Security(): array
+    {
+        return [
+            'csrfProtection' => 'session',
+            'regenerate'     => false,
+        ];
     }
     /**
      * Registers SettingsMng permissions and default role matrix into `Config\AuthGroups`.
@@ -65,14 +87,16 @@ final class Registrar
     {
         return [
             'aliases' => [
-                'ip_guard'    => IpGuardFilter::class,
-                'csp_guard'   => CspFilter::class,
-                'maintenance' => MaintenanceFilter::class,
-                'throttle'    => ThrottleFilter::class,
-                'host_scope'  => HostScopeFilter::class,
+                'core_runtime' => CoreRuntimeFilter::class,
+                'ip_guard'     => IpGuardFilter::class,
+                'csp_guard'    => CspFilter::class,
+                'maintenance'  => MaintenanceFilter::class,
+                'throttle'     => ThrottleFilter::class,
+                'host_scope'   => HostScopeFilter::class,
             ],
             'globals' => [
                 'before' => [
+                    'core_runtime',
                     'ip_guard',
                     'csp_guard',
                     'invalidchars',

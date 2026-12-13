@@ -19,42 +19,42 @@ class Site extends BaseConfig
      *
      * @var string
      */
-    public string $siteTitle = 'Farma-Web';
+    public string $siteTitle = 'CI4Shield';
 
     /**
      * Default platform slogan.
      *
      * @var string
      */
-    public string $siteSlogan = 'Yeni Nesil Eczane Yönetim ve İlaç Takas Platformu';
+    public string $siteSlogan = 'Modular Application Platform';
 
     /**
      * Default platform contact email address.
      *
      * @var string
      */
-    public string $siteEmail = 'destek@farma-web.test';
+    public string $siteEmail = 'info@example.com';
 
     /**
      * Default platform contact phone number.
      *
      * @var string
      */
-    public string $sitePhone = '0850 123 45 67';
+    public string $sitePhone = '';
 
     /**
      * Default platform street address.
      *
      * @var string
      */
-    public string $siteAddress = 'Eczacılar Odası Yanı, İstanbul';
+    public string $siteAddress = '';
 
     /**
      * Default platform footer copyright notice.
      *
      * @var string
      */
-    public string $siteFooter = '© 2026 Farma-Web Platformu. Tüm hakları saklıdır.';
+    public string $siteFooter = '© 2026 CI4Shield. All rights reserved.';
 
     /**
      * Default frontend rendering engine (`html` or `vue`).
@@ -85,11 +85,11 @@ class Site extends BaseConfig
     public string $defaultColorTheme = 'Blue_Theme';
 
     /**
-     * Default public landing page theme key.
+     * Default public landing page theme key (empty resolves to the active installed landing or core fallback).
      *
      * @var string
      */
-    public string $defaultLandingTheme = 'farma';
+    public string $defaultLandingTheme = '';
 
     /**
      * Whether users may switch between HTML and Vue 3 engines.
