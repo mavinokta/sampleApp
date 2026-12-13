@@ -162,15 +162,15 @@ php spark module:selftest-all
    ```
 4. `/settings` → **Üyelik, Erişim & Güvenlik** sekmesinden **Google ile Giriş & Kayıt (OAuth 2.0)** anahtarını dilediğiniz zaman açıp kapatabilirsiniz.
 
-### 2. Telegram Güvenlik & Olay Uyarıları *(AuditMng Modülü Kuruluysa)*
+### 2. Telegram Güvenlik & Olay Uyarıları *(Çekirdek Ayarlar)*
 1. Telegram'da **@BotFather** üzerinden `/newbot` komutuyla botunuzu oluşturun ve aldığınız token'ı `.env` içine ekleyin:
    ```ini
    TELEGRAM_BOT_TOKEN = '123456:ABC-DEF...'
    ```
 2. Güvenlik nedeniyle botlar sizinle ilk mesajı başlatamaz; oluşturduğunuz botu Telegram'da açıp mutlaka **`/start`** mesajı gönderin. Kendi sayısal Chat ID değerinizi `@userinfobot` üzerinden öğrenebilirsiniz.
-3. Yönetici panelinde **`/auditmng` → Telegram Uyarıları** sekmesinden ana şalteri (**Telegram Uyarılarını Aktifleştir**), Chat ID'yi, bekleme süresini (cooldown), hatalı giriş eşiğini, başarılı giriş bildirim modunu ve bildirim kategorilerini yönetip **Test Mesajı Gönder** ile doğrulayabilirsiniz (e-posta ve kullanıcı adları KVKK gereği maskelenerek iletilir).
+3. Yönetici panelinde **`/settings?tab=telegram`** sekmesinden ana şalteri (**Telegram Uyarılarını Aktifleştir**), Chat ID'yi, bekleme süresini (cooldown), hatalı giriş eşiğini, başarılı giriş bildirim modunu ve modüllerin eklediği bildirim kategorilerini yönetip **Test Mesajı Gönder** ile doğrulayabilirsiniz (e-posta ve kullanıcı adları KVKK gereği maskelenerek iletilir).
 
-### 3. Destek E-Postalarının IMAP Üzerinden Okunması & Telegram Aktarımı *(AuditMng)*
+### 3. Destek E-Postalarının IMAP Üzerinden Okunması & Telegram Aktarımı *(Çekirdek Ayarlar)*
 1. `/settings` → **Genel Bilgiler** altındaki **Sistem Destek E-Postası (`Site.siteEmail`)** alanına destek posta adresinizi (ör. `destek@example.com`) kaydedin.
 2. `.env` içine IMAP bağlantı bilgilerini ekleyin (`SUPPORT_IMAP_USER` boş bırakılırsa `Site.siteEmail` otomatik kullanılır):
    ```ini
@@ -181,9 +181,9 @@ php spark module:selftest-all
    ```
 3. Sunucuda IMAP erişimini ve okuma köprüsünü doğrulamak için çalıştırın:
    ```bash
-   php spark auditmng:check-support-mail --dry-run
+   php spark settings:check-support-mail --dry-run
    ```
-4. Kontrol sıklığını (`15 / 30 / 60 / 120` dakika) **`/auditmng` → Telegram Uyarıları** sekmesinden doğrudan değiştirebilirsiniz.
+4. Kontrol sıklığını (`15 / 30 / 60 / 120` dakika) **`/settings?tab=telegram`** sekmesinden doğrudan değiştirebilirsiniz.
 
 ### 4. Zamanlanmış Görevler (`codeigniter4/tasks` & Sunucu Cron)
 Modüllerin kaydettiği arka plan görevlerini (destek posta kutusu IMAP taraması, süresi dolan güvenlik/denetim token temizliği, kalp atışı vb.) listelemek ve çalıştırmak için:

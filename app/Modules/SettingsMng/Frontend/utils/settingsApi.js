@@ -9,5 +9,7 @@ export const SETTINGS_API = {
   setLanding: '/settings/set-landing',
   clearCache: '/settings/clear-cache',
   saveHostProfiles: '/settings/host-profiles',
-  saveSecurityPolicy: '/settings/security-policy'
+  saveSecurityPolicy: '/settings/security-policy',
+  saveTelegram: '/settings/telegram/save',
+  testTelegram: '/settings/telegram/test'
 }

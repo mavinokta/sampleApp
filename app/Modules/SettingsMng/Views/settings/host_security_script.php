@@ -515,6 +515,102 @@
                     return;
                 }
                 await this.saveSecurityPolicy(this.secSudoPassword);
+            },
+
+            /**
+             * Persists Telegram alert switches, Chat ID, thresholds, and IMAP interval via AJAX POST.
+             *
+             * @param {boolean} [retryOn403=true] Automatically refresh expired CSRF token once on 403
+             * @returns {Promise<void>}
+             */
+            async saveTelegramConfig(retryOn403 = true) {
+                if (!this.canAction || this.tgSaving || !this.initData?.saveTelegramUrl) {
+                    return;
+                }
+                this.tgSaving = true;
+                this.tgFeedback = '';
+                try {
+                    const res = await fetch(this.initData.saveTelegramUrl, {
+                        method: 'POST',
+                        headers: this.buildJsonHeaders(),
+                        body: JSON.stringify({
+                            enabled: Boolean(this.tgConfig.enabled),
+                            chat_id: String(this.tgConfig.chatId || ''),
+                            cooldown_minutes: Number(this.tgConfig.cooldownMinutes || 5),
+                            failed_login_threshold: Number(this.tgConfig.failedLoginThreshold || 3),
+                            login_mode: String(this.tgConfig.loginMode || 'admin_only'),
+                            imap_interval_minutes: Number(this.tgConfig.imapIntervalMinutes || 120),
+                            events: this.tgConfig.events || {}
+                        })
+                    });
+                    if (this.redirectIfSessionExpired(res)) {
+                        return;
+                    }
+                    this.syncCsrfToken(res);
+                    const d = await res.json().catch(() => ({}));
+                    this.syncCsrfToken(null, d);
+                    if (res.status === 403 && retryOn403 && d?.error_code !== 'FORBIDDEN' && await this.refreshCsrfToken()) {
+                        this.tgSaving = false;
+                        return await this.saveTelegramConfig(false);
+                    }
+                    if (d && d.success) {
+                        if (d.tgConfig) {
+                            this.tgConfig = {
+                                ...this.tgConfig,
+                                ...d.tgConfig,
+                                events: { ...(this.tgConfig.events || {}), ...(d.tgConfig.events || {}) }
+                            };
+                        }
+                        this.tgFeedbackType = 'success';
+                        this.tgFeedback = d.message || '';
+                    } else {
+                        this.tgFeedbackType = 'error';
+                        this.tgFeedback = (d && d.message) || '<?= esc(lang('Settings.conn_error'), 'js') ?>';
+                    }
+                } catch (e) {
+                    this.tgFeedbackType = 'error';
+                    this.tgFeedback = '<?= esc(lang('Settings.conn_error'), 'js') ?>';
+                } finally {
+                    this.tgSaving = false;
+                }
+            },
+
+            /**
+             * Dispatches a live Telegram test alert to the typed or stored Chat ID via AJAX POST.
+             *
+             * @param {boolean} [retryOn403=true] Automatically refresh expired CSRF token once on 403
+             * @returns {Promise<void>}
+             */
+            async sendTelegramTest(retryOn403 = true) {
+                if (!this.canAction || this.tgTesting || !this.initData?.testTelegramUrl) {
+                    return;
+                }
+                this.tgTesting = true;
+                this.tgFeedback = '';
+                try {
+                    const res = await fetch(this.initData.testTelegramUrl, {
+                        method: 'POST',
+                        headers: this.buildJsonHeaders(),
+                        body: JSON.stringify({ chat_id: String(this.tgConfig.chatId || '') })
+                    });
+                    if (this.redirectIfSessionExpired(res)) {
+                        return;
+                    }
+                    this.syncCsrfToken(res);
+                    const d = await res.json().catch(() => ({}));
+                    this.syncCsrfToken(null, d);
+                    if (res.status === 403 && retryOn403 && d?.error_code !== 'FORBIDDEN' && await this.refreshCsrfToken()) {
+                        this.tgTesting = false;
+                        return await this.sendTelegramTest(false);
+                    }
+                    this.tgFeedbackType = d && d.success ? 'success' : 'error';
+                    this.tgFeedback = (d && d.message) || '<?= esc(lang('Settings.conn_error'), 'js') ?>';
+                } catch (e) {
+                    this.tgFeedbackType = 'error';
+                    this.tgFeedback = '<?= esc(lang('Settings.conn_error'), 'js') ?>';
+                } finally {
+                    this.tgTesting = false;
+                }
             }
         };
     };

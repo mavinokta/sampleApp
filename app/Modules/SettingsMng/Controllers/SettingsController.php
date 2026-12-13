@@ -13,6 +13,7 @@ use Modules\SettingsMng\Libraries\HostProfileLibrary;
 use Modules\SettingsMng\Libraries\SecurityPolicyLibrary;
 use Modules\SettingsMng\Libraries\SettingsHealthService;
 use Modules\SettingsMng\Libraries\SettingsStateLibrary;
+use Modules\SettingsMng\Libraries\TelegramAlertLibrary;
 use Modules\SettingsMng\Libraries\SudoModeLibrary;
 use Modules\SettingsMng\Validation\SettingsValidation;
 use Modules\ThemeMng\Libraries\PublicLayoutContextLibrary;
@@ -140,7 +141,7 @@ final class SettingsController extends BaseController
         SettingsStateLibrary::persistSettings($normalized);
 
         $activeTab  = trim((string) $this->request->getPost('active_tab'));
-        $validTabs  = ['general', 'appearance', 'security', 'health', 'hosts', 'audit'];
+        $validTabs  = ['general', 'appearance', 'security', 'telegram', 'health', 'hosts', 'audit'];
         $redirectTo = site_url('/settings') . (in_array($activeTab, $validTabs, true) ? ('?tab=' . $activeTab) : '');
 
         return redirect()->to($redirectTo)->with('message', lang('Settings.saved_success'));
@@ -525,6 +526,10 @@ final class SettingsController extends BaseController
         $settings     = SettingsStateLibrary::getSiteSettings();
         $hostProfiles = $canViewDetails ? HostProfileLibrary::getProfiles() : [];
         $healthSvc    = $this->healthService ?? new SettingsHealthService();
+        $tgConfig     = $canViewDetails ? TelegramAlertLibrary::getConfig() : [];
+        if ($tgConfig !== [] && ! $canAction && ! empty($tgConfig['chatId'])) {
+            $tgConfig['chatId'] = TelegramAlertLibrary::maskIdentifier((string) $tgConfig['chatId']);
+        }
 
         return [
             'settings'            => $settings,
@@ -533,6 +538,9 @@ final class SettingsController extends BaseController
             'availableLanguages'  => SettingsStateLibrary::getAvailableLanguages(),
             'securityPolicy'      => $canViewDetails ? SecurityPolicyLibrary::getPolicy() : [],
             'coreSecuritySummary' => $canViewDetails ? SecurityPolicyLibrary::getCoreLockedSummary() : [],
+            'tgConfig'            => $tgConfig,
+            'tgEventGroups'       => $canViewDetails ? TelegramAlertLibrary::getExtraEventGroups() : [],
+            'integrationStatus'   => $canViewDetails ? SettingsStateLibrary::getIntegrationStatus() : [],
             'isSuperadmin'        => $isSuperadmin,
             'canAction'           => $canAction,
             'canViewDetails'      => $canViewDetails,

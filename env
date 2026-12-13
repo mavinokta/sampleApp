@@ -83,12 +83,12 @@ GOOGLE_CLIENT_SECRET = ''
 GOOGLE_REDIRECT_URI = ''
 
 #--------------------------------------------------------------------
-# OPTIONAL MODULES: TELEGRAM ALERTS & SUPPORT IMAP MAIL BRIDGE
+# CORE MONITORING: TELEGRAM ALERTS & SUPPORT IMAP MAIL BRIDGE (Optional)
 #--------------------------------------------------------------------
-# Bot token from @BotFather (configured & toggled inside /auditmng -> Telegram Alerts):
+# Bot token from @BotFather (configured & toggled under /settings?tab=telegram):
 # TELEGRAM_BOT_TOKEN = ''
 
-# Support inbox polling for AuditMng -> SupportImapReaderLibrary (via php spark tasks:run):
+# Support inbox polling for SettingsMng -> SupportImapReaderLibrary (via php spark tasks:run):
 # SUPPORT_IMAP_HOST = 'mail.example.com'
 # SUPPORT_IMAP_PORT = 993
 # SUPPORT_IMAP_USER = ''        # Optional: defaults to Site.siteEmail from /settings

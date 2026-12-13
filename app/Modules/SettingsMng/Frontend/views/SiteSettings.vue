@@ -22,6 +22,8 @@ import SiteSettingsAppearancePanel from './SiteSettingsAppearancePanel.vue'
 import SiteSettingsHealthPanel from './SiteSettingsHealthPanel.vue'
 import SiteSettingsHostProfilesPanel from './SiteSettingsHostProfilesPanel.vue'
 import SiteSettingsSecurityPolicyPanel from './SiteSettingsSecurityPolicyPanel.vue'
+import SiteSettingsTelegramPanel from './SiteSettingsTelegramPanel.vue'
+import SiteSettingsSetupGuideCard from './SiteSettingsSetupGuideCard.vue'
 import SiteSettingsAuditPanel from './SiteSettingsAuditPanel.vue'
 
 const { t } = useI18n()
@@ -43,6 +45,9 @@ const availableLanguages = ref(
 const auditHistory = ref(Array.isArray(settingsMemoryCache.auditHistory) ? settingsMemoryCache.auditHistory : [])
 const securityPolicy = ref(settingsMemoryCache.securityPolicy || ssrData?.securityPolicy || {})
 const coreSecuritySummary = ref(settingsMemoryCache.coreSecuritySummary || ssrData?.coreSecuritySummary || {})
+const tgConfig = ref(settingsMemoryCache.tgConfig || ssrData?.tgConfig || { enabled: false })
+const tgEventGroups = ref(Array.isArray(settingsMemoryCache.tgEventGroups) && settingsMemoryCache.tgEventGroups.length ? settingsMemoryCache.tgEventGroups : (Array.isArray(ssrData?.tgEventGroups) ? ssrData.tgEventGroups : []))
+const integrationStatus = ref(settingsMemoryCache.integrationStatus || ssrData?.integrationStatus || {})
 const isSuperadmin = ref(Boolean(settingsMemoryCache.isSuperadmin ?? ssrData?.isSuperadmin ?? false))
 const canAction = ref(Boolean(settingsMemoryCache.canAction ?? ssrData?.canAction ?? false))
 const canViewDetails = ref(Boolean(settingsMemoryCache.canViewDetails ?? ssrData?.canViewDetails ?? false))
@@ -92,7 +97,7 @@ const isDirty = computed(() => serializeSettingsForm(form) !== baselineSnapshot.
 const allowedTabs = computed(() => {
   const base = ['general', 'appearance', 'security']
   if (canViewDetails.value) {
-    base.push('health', 'hosts', 'audit')
+    base.push('telegram', 'health', 'hosts', 'audit')
   }
   return base
 })
@@ -225,6 +230,18 @@ const applySettingsPayload = (data, forceForm = false) => {
   if (data?.coreSecuritySummary && typeof data.coreSecuritySummary === 'object') {
     coreSecuritySummary.value = { ...data.coreSecuritySummary }
     settingsMemoryCache.coreSecuritySummary = { ...data.coreSecuritySummary }
+  }
+  if (data?.tgConfig && typeof data.tgConfig === 'object') {
+    tgConfig.value = { ...data.tgConfig }
+    settingsMemoryCache.tgConfig = { ...data.tgConfig }
+  }
+  if (Array.isArray(data?.tgEventGroups)) {
+    tgEventGroups.value = [...data.tgEventGroups]
+    settingsMemoryCache.tgEventGroups = [...data.tgEventGroups]
+  }
+  if (data?.integrationStatus && typeof data.integrationStatus === 'object') {
+    integrationStatus.value = { ...data.integrationStatus }
+    settingsMemoryCache.integrationStatus = { ...data.integrationStatus }
   }
   if (typeof data?.isSuperadmin === 'boolean') {
     isSuperadmin.value = data.isSuperadmin
@@ -476,6 +493,7 @@ onBeforeUnmount(() => {
       <button type="button" @click="setTab('general')" :class="activeTab === 'general' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-globe text-xs"></i><span>{{ t('Settings.tab_general') }}</span></button>
       <button type="button" @click="setTab('appearance')" :class="activeTab === 'appearance' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-palette text-xs"></i><span>{{ t('Settings.tab_appearance') }}</span></button>
       <button type="button" @click="setTab('security')" :class="activeTab === 'security' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-shield text-xs"></i><span>{{ t('Settings.tab_security') }}</span></button>
+      <button v-if="canViewDetails" type="button" @click="setTab('telegram')" :class="activeTab === 'telegram' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-send text-xs"></i><span>{{ t('Settings.tab_telegram') }}</span><span :class="tgConfig.enabled ? 'badge-success' : 'badge-neutral'">{{ tgConfig.enabled ? t('Settings.telegram.badge_on') : t('Settings.telegram.badge_off') }}</span></button>
       <button v-if="canViewDetails" type="button" @click="setTab('health')" :class="activeTab === 'health' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-heart-fill text-xs"></i><span>{{ t('Settings.tab_health') }}</span></button>
       <button v-if="canViewDetails" type="button" @click="setTab('hosts')" :class="activeTab === 'hosts' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-sitemap text-xs"></i><span>{{ t('Settings.tab_hosts') }}</span></button>
       <button v-if="canViewDetails" type="button" @click="setTab('audit')" :class="activeTab === 'audit' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-history text-xs"></i><span>{{ t('Settings.tab_audit') }}</span></button>
@@ -519,6 +537,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
+        <SiteSettingsSetupGuideCard v-if="canViewDetails" mode="smtp" :status="integrationStatus" />
       </div>
 
       <SiteSettingsAppearancePanel
@@ -587,6 +606,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
+        <SiteSettingsSetupGuideCard v-if="canViewDetails" mode="google" :status="integrationStatus" />
       </div>
 
       <SiteSettingsHealthPanel v-if="canViewDetails" v-show="activeTab === 'health'" :health-data="healthData" :is-clearing-cache="isClearingCache" :can-action="canAction" @clear-cache="clearSystemCache" />
@@ -609,6 +629,7 @@ onBeforeUnmount(() => {
     </form>
 
     <SiteSettingsSecurityPolicyPanel v-if="canViewDetails" v-show="activeTab === 'security'" :policy="securityPolicy" :core-summary="coreSecuritySummary" :is-superadmin="isSuperadmin" :can-action="canAction" :can-access-audit-mng="canAccessAuditMng" @saved="applySettingsPayload($event, false)" />
+    <SiteSettingsTelegramPanel v-if="canViewDetails" v-show="activeTab === 'telegram'" :initial-config="tgConfig" :event-groups="tgEventGroups" :can-action="canAction" @updated="applySettingsPayload($event, false)" />
     <SiteSettingsHostProfilesPanel v-if="canViewDetails" v-show="activeTab === 'hosts'" v-model:profiles="hostProfiles" :host-profiles-hash="hostProfilesHash" :current-host="currentHost" :landing-options="landingOptions" :color-themes="colorThemes" :optional-modules="optionalModules" :can-action="canAction" :is-superadmin="isSuperadmin" @saved="applySettingsPayload($event, false)" />
     <SiteSettingsAuditPanel v-if="canViewDetails" v-show="activeTab === 'audit'" :audit-history="auditHistory" />
   </div>

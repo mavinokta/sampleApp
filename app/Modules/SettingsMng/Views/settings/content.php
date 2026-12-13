@@ -13,6 +13,9 @@
  * @var list<array<string, string>>   $availableLanguages
  * @var array<string, int|string>     $securityPolicy
  * @var array<string, mixed>          $coreSecuritySummary
+ * @var array<string, mixed>|null     $tgConfig
+ * @var list<array<string, mixed>>|null $tgEventGroups
+ * @var array<string, mixed>|null     $integrationStatus
  * @var bool                          $isSuperadmin
  * @var bool                          $canAction
  * @var bool                          $canViewDetails
@@ -43,6 +46,9 @@ $csrfPayload = [
         'availableLanguages'  => $availableLanguages ?? [],
         'securityPolicy'      => $securityPolicy ?? [],
         'coreSecuritySummary' => $coreSecuritySummary ?? [],
+        'tgConfig'            => $tgConfig ?? [],
+        'tgEventGroups'       => $tgEventGroups ?? [],
+        'integrationStatus'   => $integrationStatus ?? [],
         'isSuperadmin'        => (bool) ($isSuperadmin ?? false),
         'canAction'           => (bool) ($canAction ?? false),
         'canViewDetails'      => (bool) ($canViewDetails ?? false),

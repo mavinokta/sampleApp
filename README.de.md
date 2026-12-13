@@ -162,15 +162,15 @@ php spark module:selftest-all
    ```
 4. Aktivieren oder deaktivieren Sie **Google Sign-In & Registration (OAuth 2.0)** jederzeit unter `/settings` → **Mitgliedschaft, Zugriff & Sicherheit**.
 
-### 2. Telegram-Sicherheits- & Ereignisbenachrichtigungen *(wenn `AuditMng` installiert ist)*
+### 2. Telegram-Sicherheits- & Ereignisbenachrichtigungen *(Core Site Settings)*
 1. Erstellen Sie einen Bot über **@BotFather** (`/newbot`) in Telegram und speichern Sie das Token in `.env`:
    ```ini
    TELEGRAM_BOT_TOKEN = '123456:ABC-DEF...'
    ```
 2. Bots dürfen keinen Chat von sich aus starten: Öffnen Sie Ihren Bot in Telegram und senden Sie einmal **`/start`**. Ihre numerische Chat-ID erhalten Sie z. B. über `@userinfobot`.
-3. Konfigurieren Sie Hauptschalter (**Telegram-Warnungen aktivieren**), Chat-ID, Cooldown, Fehlversuchs-Schwellenwert, Anmeldemeldungs-Modus und Ereignisfilter unter **`/auditmng` → Telegram-Warnungen** und prüfen Sie den Versand per **Testnachricht senden** (E-Mails und Benutzernamen werden DSGVO/KVKK-konform maskiert).
+3. Konfigurieren Sie Hauptschalter (**Telegram-Benachrichtigungen aktivieren**), Chat-ID, Cooldown, Fehlversuchs-Schwellenwert, Anmeldemeldungs-Modus und Ereignisfilter unter **`/settings?tab=telegram`** und prüfen Sie den Versand per **Testmeldung senden** (E-Mails und Benutzernamen werden DSGVO/KVKK-konform maskiert).
 
-### 3. Support-Postfach per IMAP abrufen & an Telegram weiterleiten *(AuditMng)*
+### 3. Support-Postfach per IMAP abrufen & an Telegram weiterleiten *(Core Site Settings)*
 1. Hinterlegen Sie die **System-Support-E-Mail (`Site.siteEmail`)** unter `/settings` → **Allgemeine Informationen** (z. B. `support@example.com`).
 2. Tragen Sie die IMAP-Zugangsdaten in `.env` ein (wenn `SUPPORT_IMAP_USER` leer bleibt, wird automatisch `Site.siteEmail` genutzt):
    ```ini
@@ -181,9 +181,9 @@ php spark module:selftest-all
    ```
 3. Testen Sie den Postfachzugriff gefahrlos mit:
    ```bash
-   php spark auditmng:check-support-mail --dry-run
+   php spark settings:check-support-mail --dry-run
    ```
-4. Das Abrufintervall (`15 / 30 / 60 / 120` Minuten) lässt sich direkt unter **`/auditmng` → Telegram-Warnungen** umstellen.
+4. Das Abrufintervall (`15 / 30 / 60 / 120` Minuten) lässt sich direkt unter **`/settings?tab=telegram`** umstellen.
 
 ### 4. Geplante Aufgaben (`codeigniter4/tasks` & Server-Cron)
 Registrierte Hintergrundaufgaben (IMAP-Support-Bridge, Token-/Audit-Bereinigung, Heartbeat usw.) prüfen und aktivieren:

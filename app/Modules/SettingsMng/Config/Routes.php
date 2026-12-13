@@ -26,4 +26,6 @@ $routes->group('settings', ['namespace' => 'Modules\SettingsMng\Controllers', 'f
     $routes->post('clear-cache', 'SettingsController::clearCache', ['filter' => ['custom_permission:settings.action', 'throttle:10,60,settings_critical']]);
     $routes->post('host-profiles', 'SettingsController::saveHostProfiles', ['filter' => ['custom_permission:settings.action', 'throttle:10,60,settings_critical']]);
     $routes->post('security-policy', 'SettingsController::saveSecurityPolicy', ['filter' => ['custom_permission:settings.action', 'throttle:10,60,settings_critical']]);
+    $routes->post('telegram/save', 'SettingsTelegramController::save', ['filter' => ['custom_permission:settings.action', 'throttle:20,60,settings_telegram_save']]);
+    $routes->post('telegram/test', 'SettingsTelegramController::test', ['filter' => ['custom_permission:settings.action', 'throttle:5,60,settings_telegram_test']]);
 });

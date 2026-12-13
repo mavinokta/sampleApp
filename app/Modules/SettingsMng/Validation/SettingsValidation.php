@@ -278,4 +278,76 @@ final class SettingsValidation
             ],
         ];
     }
+
+    /**
+     * Returns validation rules for saving Telegram alert settings (`POST /settings/telegram/save`).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function telegramConfigRules(): array
+    {
+        return [
+            'chat_id' => [
+                'label'  => lang('Settings.telegram.field_chat_id'),
+                'rules'  => ['permit_empty', 'max_length[64]', 'regex_match[/^-?\d{5,20}$/]'],
+                'errors' => [
+                    'regex_match' => 'Settings.telegram.val_chat_id_invalid',
+                ],
+            ],
+            'cooldown_minutes' => [
+                'label'  => lang('Settings.telegram.field_cooldown'),
+                'rules'  => ['required', 'is_natural_no_zero', 'greater_than_equal_to[1]', 'less_than_equal_to[1440]'],
+                'errors' => [
+                    'required'              => 'Settings.telegram.val_cooldown_invalid',
+                    'is_natural_no_zero'    => 'Settings.telegram.val_cooldown_invalid',
+                    'greater_than_equal_to' => 'Settings.telegram.val_cooldown_invalid',
+                    'less_than_equal_to'    => 'Settings.telegram.val_cooldown_invalid',
+                ],
+            ],
+            'failed_login_threshold' => [
+                'label'  => lang('Settings.telegram.field_fail_threshold'),
+                'rules'  => ['required', 'is_natural_no_zero', 'greater_than_equal_to[1]', 'less_than_equal_to[50]'],
+                'errors' => [
+                    'required'              => 'Settings.telegram.val_threshold_invalid',
+                    'is_natural_no_zero'    => 'Settings.telegram.val_threshold_invalid',
+                    'greater_than_equal_to' => 'Settings.telegram.val_threshold_invalid',
+                    'less_than_equal_to'    => 'Settings.telegram.val_threshold_invalid',
+                ],
+            ],
+            'login_mode' => [
+                'label'  => lang('Settings.telegram.field_login_mode'),
+                'rules'  => ['required', 'in_list[off,admin_only,all]'],
+                'errors' => [
+                    'required' => 'Settings.telegram.val_login_mode_invalid',
+                    'in_list'  => 'Settings.telegram.val_login_mode_invalid',
+                ],
+            ],
+            'imap_interval_minutes' => [
+                'label'  => lang('Settings.telegram.field_imap_interval'),
+                'rules'  => ['required', 'in_list[15,30,60,120]'],
+                'errors' => [
+                    'required' => 'Settings.telegram.val_imap_interval_invalid',
+                    'in_list'  => 'Settings.telegram.val_imap_interval_invalid',
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Returns validation rules for sending a live test Telegram message (`POST /settings/telegram/test`).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function telegramTestRules(): array
+    {
+        return [
+            'chat_id' => [
+                'label'  => lang('Settings.telegram.field_chat_id'),
+                'rules'  => ['permit_empty', 'max_length[64]', 'regex_match[/^-?\d{5,20}$/]'],
+                'errors' => [
+                    'regex_match' => 'Settings.telegram.val_chat_id_invalid',
+                ],
+            ],
+        ];
+    }
 }

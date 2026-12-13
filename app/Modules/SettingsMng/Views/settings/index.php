@@ -63,8 +63,13 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
    'clearCacheUrl'         => site_url('/settings/clear-cache'),
    'saveHostProfilesUrl'   => site_url('/settings/host-profiles'),
    'saveSecurityPolicyUrl' => site_url('/settings/security-policy'),
+   'saveTelegramUrl'       => site_url('/settings/telegram/save'),
+   'testTelegramUrl'       => site_url('/settings/telegram/test'),
    'securityPolicy'        => $securityPolicy ?? [],
    'coreSecuritySummary'   => $coreSecuritySummary ?? [],
+   'tgConfig'              => $tgConfig ?? [],
+   'tgEventGroups'         => $tgEventGroups ?? [],
+   'integrationStatus'     => $integrationStatus ?? [],
    'isSuperadmin'          => (bool) ($isSuperadmin ?? false),
    'canAction'             => $hasAction,
    'canViewDetails'        => $hasViewDetails,
@@ -168,6 +173,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
    <button type="button" @click="setTab('appearance')" :class="activeTab === 'appearance' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-palette text-xs"></i><span><?= esc(lang('Settings.tab_appearance')) ?></span></button>
    <button type="button" @click="setTab('security')" :class="activeTab === 'security' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-shield text-xs"></i><span><?= esc(lang('Settings.tab_security')) ?></span></button>
    <?php if ($hasViewDetails): ?>
+    <button type="button" @click="setTab('telegram')" :class="activeTab === 'telegram' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-send text-xs"></i><span><?= esc(lang('Settings.tab_telegram')) ?></span><span :class="tgConfig.enabled ? 'badge-success' : 'badge-neutral'" x-text="tgConfig.enabled ? '<?= esc(lang('Settings.telegram.badge_on'), 'js') ?>' : '<?= esc(lang('Settings.telegram.badge_off'), 'js') ?>'"></span></button>
     <button type="button" @click="setTab('health')" :class="activeTab === 'health' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-heart-fill text-xs"></i><span><?= esc(lang('Settings.tab_health')) ?></span></button>
     <button type="button" @click="setTab('hosts')" :class="activeTab === 'hosts' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-sitemap text-xs"></i><span><?= esc(lang('Settings.tab_hosts')) ?></span></button>
     <button type="button" @click="setTab('audit')" :class="activeTab === 'audit' ? 'tab-item-active' : ''" class="tab-item"><i class="pi pi-history text-xs"></i><span><?= esc(lang('Settings.tab_audit')) ?></span></button>
@@ -228,6 +234,9 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
       </div>
      </div>
     </div>
+    <?php if ($hasViewDetails): ?>
+     <?= $this->include('Modules\SettingsMng\Views\settings\setup_guides_smtp'); ?>
+    <?php endif; ?>
    </div>
 
    <!-- TAB 2: APPEARANCE & ENGINE -->
@@ -482,6 +491,9 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
       </div>
      </div>
     </div>
+    <?php if ($hasViewDetails): ?>
+     <?= $this->include('Modules\SettingsMng\Views\settings\setup_guides_google'); ?>
+    <?php endif; ?>
    </div>
 
    <?php if ($hasViewDetails): ?>
@@ -507,6 +519,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
 
   <?php if ($hasViewDetails): ?>
    <?= $this->include('Modules\SettingsMng\Views\settings\security_policy_panel'); ?>
+   <?= $this->include('Modules\SettingsMng\Views\settings\telegram_tab'); ?>
    <?= $this->include('Modules\SettingsMng\Views\settings\host_profiles_tab'); ?>
    <?= $this->include('Modules\SettingsMng\Views\settings\audit_history_tab'); ?>
   <?php endif; ?>

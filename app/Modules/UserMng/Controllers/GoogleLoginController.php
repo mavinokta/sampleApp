@@ -291,7 +291,9 @@ final class GoogleLoginController extends BaseController
         $picture  = isset($pending['picture']) ? (string) $pending['picture'] : null;
 
         // Guard against race conditions where the same email/Google ID was linked meanwhile
-        if ($this->userModel->findByCredentials(['email' => $email]) !== null) {
+        if ($this->userModel->findByCredentials(['email' => $email]) !== null
+            || $this->userModel->findUserByGoogleIdentity($googleId) !== null
+        ) {
             session()->remove(self::PENDING_SESSION_KEY);
 
             return redirect()->to(site_url('/login'))

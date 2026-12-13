@@ -73,6 +73,40 @@
             isSavingSecPolicy: false,
             secPolicySuccess: '',
             secPolicyError: '',
+            tgConfig: {
+                enabled: false,
+                botTokenConfigured: false,
+                imapConfigured: false,
+                imapMailbox: '',
+                imapIntervalMinutes: 120,
+                chatId: '',
+                cooldownMinutes: 5,
+                failedLoginThreshold: 3,
+                loginMode: 'admin_only',
+                events: {
+                    ip_ban: true,
+                    failed_login: true,
+                    throttle_429: true,
+                    host_block: true,
+                    user_register: true,
+                    support_mail: true
+                }
+            },
+            tgEventGroups: [],
+            integrationStatus: {
+                smtpConfigured: false,
+                googleConfigured: false,
+                originUrl: '',
+                googleAuthCallbackUrl: '',
+                googleProfileCallbackUrl: ''
+            },
+            smtpGuideOpen: false,
+            googleGuideOpen: false,
+            tgGuideOpen: false,
+            tgSaving: false,
+            tgTesting: false,
+            tgFeedback: '',
+            tgFeedbackType: 'success',
             secSudoModalOpen: false,
             secSudoPassword: '',
             secSudoError: '',
@@ -146,7 +180,7 @@
             getAllowedTabs() {
                 const tabs = ['general', 'appearance', 'security'];
                 if (this.canViewDetails) {
-                    tabs.push('health', 'hosts', 'audit');
+                    tabs.push('telegram', 'health', 'hosts', 'audit');
                 }
                 return tabs;
             },
@@ -196,6 +230,28 @@
                     if (p.coreSecuritySummary && typeof p.coreSecuritySummary === 'object') {
                         this.coreSecuritySummary = { ...this.coreSecuritySummary, ...p.coreSecuritySummary };
                     }
+                    this.tgEventGroups = Array.isArray(p.tgEventGroups) ? p.tgEventGroups : [];
+                    const dynamicEvDefaults = {};
+                    this.tgEventGroups.forEach((grp) => {
+                        (grp?.events || []).forEach((ev) => {
+                            if (ev?.key) {
+                                dynamicEvDefaults[ev.key] = true;
+                            }
+                        });
+                    });
+                    if (p.tgConfig && typeof p.tgConfig === 'object') {
+                        this.tgConfig = {
+                            ...this.tgConfig,
+                            ...p.tgConfig,
+                            events: { ...this.tgConfig.events, ...dynamicEvDefaults, ...(p.tgConfig.events || {}) }
+                        };
+                    } else {
+                        this.tgConfig.events = { ...this.tgConfig.events, ...dynamicEvDefaults };
+                    }
+                    if (p.integrationStatus && typeof p.integrationStatus === 'object') {
+                        this.integrationStatus = { ...this.integrationStatus, ...p.integrationStatus };
+                    }
+                    this.tgGuideOpen = !this.tgConfig.botTokenConfigured || !this.tgConfig.chatId;
                     this.hostProfiles = this.mapHostProfiles(p.hostProfiles);
                     this.csrfHeader = p.csrfHeader || 'X-CSRF-TOKEN';
                     const meta = document.querySelector(`meta[name="${this.csrfHeader}"]`);

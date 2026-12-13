@@ -20,6 +20,9 @@ export const settingsMemoryCache = {
   availableLanguages: null,
   securityPolicy: null,
   coreSecuritySummary: null,
+  tgConfig: null,
+  tgEventGroups: [],
+  integrationStatus: null,
   isSuperadmin: false,
   canAction: false,
   canViewDetails: false,
@@ -302,6 +305,9 @@ export function hydrateSettingsMemoryCacheFromSsr() {
     settingsMemoryCache.availableLanguages = Array.isArray(ssrData.availableLanguages) ? [...ssrData.availableLanguages] : []
     settingsMemoryCache.securityPolicy = ssrData.securityPolicy ? { ...ssrData.securityPolicy } : null
     settingsMemoryCache.coreSecuritySummary = ssrData.coreSecuritySummary ? { ...ssrData.coreSecuritySummary } : null
+    settingsMemoryCache.tgConfig = ssrData.tgConfig ? { ...ssrData.tgConfig } : null
+    settingsMemoryCache.tgEventGroups = Array.isArray(ssrData.tgEventGroups) ? [...ssrData.tgEventGroups] : []
+    settingsMemoryCache.integrationStatus = ssrData.integrationStatus ? { ...ssrData.integrationStatus } : null
     settingsMemoryCache.isSuperadmin = Boolean(ssrData.isSuperadmin)
     settingsMemoryCache.canAction = Boolean(ssrData.canAction)
     settingsMemoryCache.canViewDetails = Boolean(ssrData.canViewDetails)

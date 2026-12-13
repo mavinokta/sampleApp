@@ -505,6 +505,38 @@ final class SettingsStateLibrary
     }
 
     /**
+     * Collects non-secret runtime integration readiness flags and exact public OAuth callback URLs
+     * for display inside the interactive setup guide cards.
+     *
+     * @return array<string, mixed>
+     */
+    public static function getIntegrationStatus(): array
+    {
+        $smtpHost     = '';
+        $smtpUser     = '';
+        $googleId     = function_exists('env') ? trim((string) env('GOOGLE_CLIENT_ID', '')) : '';
+        $googleSecret = function_exists('env') ? trim((string) env('GOOGLE_CLIENT_SECRET', '')) : '';
+
+        try {
+            $emailCfg = config('Email');
+            $smtpHost = trim((string) ($emailCfg->SMTPHost ?? ''));
+            $smtpUser = trim((string) ($emailCfg->SMTPUser ?? ''));
+        } catch (\Throwable $e) {
+            // Fall through safely when Email config is unavailable
+        }
+
+        $rootUrl = rtrim((string) site_url('/'), '/');
+
+        return [
+            'smtpConfigured'           => $smtpHost !== '' && $smtpUser !== '',
+            'googleConfigured'         => $googleId !== '' && $googleSecret !== '',
+            'originUrl'                => $rootUrl !== '' ? $rootUrl : 'https://example.com',
+            'googleAuthCallbackUrl'    => site_url('auth/google/callback'),
+            'googleProfileCallbackUrl' => site_url('profile/google/callback'),
+        ];
+    }
+
+    /**
      * Normalizes loose boolean flags received from HTML forms or JSON payloads.
      *
      * @param mixed $raw Raw flag value

@@ -162,15 +162,15 @@ php spark module:selftest-all
    ```
 4. Toggle **Google Sign-In & Registration (OAuth 2.0)** at any time under `/settings` → **Membership, Access & Security**.
 
-### 2. Telegram Security & Event Alerts *(When `AuditMng` Module Is Installed)*
+### 2. Telegram Security & Event Alerts *(Core Site Settings)*
 1. Create a bot via **@BotFather** (`/newbot`) on Telegram and add its token to `.env`:
    ```ini
    TELEGRAM_BOT_TOKEN = '123456:ABC-DEF...'
    ```
 2. Bots cannot initiate chats first: open your bot in Telegram and send **`/start`**. Retrieve your numeric Chat ID (for example via `@userinfobot`).
-3. Configure the master toggle (**Enable Telegram Alerts**), Chat ID, cooldown, failed-login threshold, login notification mode, and per-event switches under **`/auditmng` → Telegram Alerts**, then verify using **Send Test Message** (emails and usernames are automatically KVKK-masked).
+3. Configure the master toggle (**Enable Telegram Notifications**), Chat ID, cooldown, failed-login threshold, login notification mode, and core/module event switches under **`/settings?tab=telegram`**, then verify using **Send Test Alert** (emails and usernames are automatically KVKK-masked).
 
-### 3. Support Mailbox IMAP Polling & Telegram Bridge *(AuditMng)*
+### 3. Support Mailbox IMAP Polling & Telegram Bridge *(Core Site Settings)*
 1. Set **System Support Email (`Site.siteEmail`)** under `/settings` → **General Information** (e.g. `support@example.com`).
 2. Add your IMAP credentials to `.env` (`SUPPORT_IMAP_USER` defaults to `Site.siteEmail` when omitted):
    ```ini
@@ -181,9 +181,9 @@ php spark module:selftest-all
    ```
 3. Verify mailbox connectivity with a dry run:
    ```bash
-   php spark auditmng:check-support-mail --dry-run
+   php spark settings:check-support-mail --dry-run
    ```
-4. Adjust the polling interval (`15 / 30 / 60 / 120` minutes) directly from **`/auditmng` → Telegram Alerts**.
+4. Adjust the polling interval (`15 / 30 / 60 / 120` minutes) directly from **`/settings?tab=telegram`**.
 
 ### 4. Scheduled Tasks (`codeigniter4/tasks` & Server Cron)
 Inspect and enable registered background tasks (support mailbox IMAP bridge, expired audit/token cleanup, queue heartbeat, etc.):

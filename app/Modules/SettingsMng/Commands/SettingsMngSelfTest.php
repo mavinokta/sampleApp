@@ -10,6 +10,7 @@ use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\Test\TestResponse;
 use Config\Services;
 use Modules\SettingsMng\Controllers\SettingsController;
+use Modules\SettingsMng\Controllers\SettingsTelegramController;
 use Modules\SettingsMng\Filters\CspFilter;
 use Modules\SettingsMng\Filters\IpGuardFilter;
 use Modules\SettingsMng\Filters\MaintenanceFilter;
@@ -22,6 +23,8 @@ use Modules\SettingsMng\Libraries\SecurityPolicyLibrary;
 use Modules\SettingsMng\Libraries\SettingsHealthService;
 use Modules\SettingsMng\Libraries\SettingsStateLibrary;
 use Modules\SettingsMng\Libraries\SudoModeLibrary;
+use Modules\SettingsMng\Libraries\SupportImapReaderLibrary;
+use Modules\SettingsMng\Libraries\TelegramAlertLibrary;
 use Modules\SettingsMng\Validation\SettingsValidation;
 
 /**
@@ -466,14 +469,18 @@ final class SettingsMngSelfTest extends BaseCommand
         $routesSrc    = (string) file_get_contents(APPPATH . 'Modules/SettingsMng/Config/Routes.php');
         $ctrlSrc      = (string) file_get_contents(APPPATH . 'Modules/SettingsMng/Controllers/SettingsController.php');
         $maintCtrlSrc = (string) file_get_contents(APPPATH . 'Modules/SettingsMng/Controllers/MaintenanceController.php');
+        $tgHtmlSample = TelegramAlertLibrary::formatHtmlMessage('TEST', 'Alert', ['Email' => 'benimkutu@example.com', 'Password' => 'Sec!']);
+        $imapB64      = SupportImapReaderLibrary::sanitizePreviewSnippet("Content-Transfer-Encoding: base64\n\n" . base64_encode('Merhaba destek talebi şğü'));
+        $tgCtrlRef    = new \ReflectionClass(SettingsTelegramController::class);
         $this->check(
-            'Routes, SettingsController (FORBIDDEN, 409, noCache, settings.view), and MaintenanceController (503) contracts',
-            str_contains($routesSrc, "'throttle:10,60,settings_critical'")
-                && str_contains($ctrlSrc, "'FORBIDDEN'")
-                && str_contains($ctrlSrc, 'setStatusCode(409)')
-                && str_contains($ctrlSrc, "can('settings.view')")
-                && str_contains($ctrlSrc, '->noCache()')
-                && str_contains($maintCtrlSrc, '->setStatusCode(503)')
+            'Routes, Controllers (FORBIDDEN, 409, noCache, settings.view), 503, and Telegram/IMAP contracts',
+            str_contains($routesSrc, "'throttle:10,60,settings_critical'") && str_contains($routesSrc, "'telegram/save'")
+                && str_contains($ctrlSrc, "'FORBIDDEN'") && str_contains($ctrlSrc, 'setStatusCode(409)')
+                && str_contains($ctrlSrc, "can('settings.view')") && str_contains($ctrlSrc, '->noCache()')
+                && str_contains($maintCtrlSrc, '->setStatusCode(503)') && $tgCtrlRef->isFinal() && $tgCtrlRef->getTraitNames() === []
+                && str_contains($tgHtmlSample, 'be***u@example.com') && str_contains($tgHtmlSample, '[REDACTED]')
+                && $imapB64 === 'Merhaba destek talebi şğü'
+                && isset(SettingsValidation::telegramConfigRules()['chat_id'], SettingsValidation::telegramTestRules()['chat_id'])
         );
     }
 
@@ -552,6 +559,8 @@ final class SettingsMngSelfTest extends BaseCommand
             'availableLanguages'  => [['code' => 'tr', 'label' => 'Türkçe', 'flag' => '🇹🇷', 'flagSvg' => ''], ['code' => 'de', 'label' => 'Deutsch', 'flag' => '🇩🇪', 'flagSvg' => '']],
             'securityPolicy'      => SecurityPolicyLibrary::getPolicy(),
             'coreSecuritySummary' => SecurityPolicyLibrary::getCoreLockedSummary(),
+            'tgConfig'            => TelegramAlertLibrary::getConfig(),
+            'tgEventGroups'       => TelegramAlertLibrary::getExtraEventGroups(),
             'isSuperadmin'        => true,
             'canAction'           => true,
             'canViewDetails'      => true,
@@ -655,16 +664,8 @@ final class SettingsMngSelfTest extends BaseCommand
         } catch (\Throwable $e) {
             $this->check('SettingsController end-to-end (csrf, apiGet, index HTML & Vue) executes cleanly', false, $e->getMessage());
         } finally {
-            if ($prevAuthUser !== null) {
-                $session->set($authSessionKey, $prevAuthUser);
-            } else {
-                $session->remove($authSessionKey);
-            }
-            if ($ctrlPrevEngine !== null) {
-                $session->set('frontend_engine', $ctrlPrevEngine);
-            } else {
-                $session->remove('frontend_engine');
-            }
+            $prevAuthUser !== null ? $session->set($authSessionKey, $prevAuthUser) : $session->remove($authSessionKey);
+            $ctrlPrevEngine !== null ? $session->set('frontend_engine', $ctrlPrevEngine) : $session->remove('frontend_engine');
             Services::resetSingle('auth');
             Services::injectMock('request', $origReq);
             Services::resetSingle('security');
