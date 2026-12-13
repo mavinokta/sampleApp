@@ -1,0 +1,44 @@
+name: OWASP ZAP Baseline Scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: "Full HTTPS target URL to scan passively (e.g. https://www.example.com)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  zap_baseline:
+    name: Passive OWASP ZAP Baseline Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate HTTPS target URL
+        shell: bash
+        env:
+          TARGET_URL: ${{ inputs.target_url }}
+        run: |
+          if [[ ! "$TARGET_URL" =~ ^https://[a-zA-Z0-9._-]+(:[0-9]+)?(/.*)?$ ]]; then
+            echo "Error: target_url must be a valid https:// URL." >&2
+            exit 1
+          fi
+
+      - name: Run OWASP ZAP Baseline Scan
+        uses: zaproxy/action-baseline@v0.14.0
+        with:
+          target: ${{ inputs.target_url }}
+          allow_issue_writing: false
+          cmd_options: "-a"
+
+      - name: Upload OWASP ZAP report artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: owasp-zap-baseline-report
+          path: |
+            report_html.html
+            report_md.md
+          retention-days: 14
