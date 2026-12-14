@@ -359,8 +359,8 @@ final class AppCheck extends BaseCommand
     {
         $filters = config('Filters');
         $missing = [];
-        $before  = (array) ($filters->globals['before'] ?? []);
-        $after   = (array) ($filters->globals['after'] ?? []);
+        $before  = array_merge((array) ($filters->required['before'] ?? []), (array) ($filters->globals['before'] ?? []));
+        $after   = array_merge((array) ($filters->required['after'] ?? []), (array) ($filters->globals['after'] ?? []));
 
         if (! isset($filters->aliases['csrf'])) {
             $missing[] = 'csrf';

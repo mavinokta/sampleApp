@@ -60,7 +60,6 @@ final class HostProfileLibrary
         'logout',
         'register',
         'forgot-password',
-        'sifremi-unuttum',
         'auth',
         'profile',
         'legal',

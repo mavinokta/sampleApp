@@ -13,6 +13,4 @@ use Modules\ModuleMng\Libraries\ModuleManager;
  * Subscribes ModuleMng's discovery and metadata caches to core system events so
  * external cache flushes automatically invalidate in-process and file-backed module caches.
  */
-Events::on('system.cache_cleared', static function (): void {
-    ModuleManager::clearCache();
-});
+Events::on('system.cache_cleared', [ModuleManager::class, 'clearCache']);

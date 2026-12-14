@@ -29,7 +29,7 @@ final class LegalInitSeeder extends Seeder
 
         $this->db->transBegin();
         try {
-            $model         = new LegalPageModel();
+            $model         = new LegalPageModel($this->db);
             $existingRows  = $model->select('slug')->where('module_key', 'global')->findAll(100);
             $existingSlugs = array_column($existingRows, 'slug');
             $inserted      = 0;
@@ -56,6 +56,7 @@ final class LegalInitSeeder extends Seeder
 
             if ($this->db->transStatus() === false) {
                 $this->db->transRollback();
+                log_message('error', 'LegalInitSeeder transaction rolled back due to database error.');
 
                 return;
             }

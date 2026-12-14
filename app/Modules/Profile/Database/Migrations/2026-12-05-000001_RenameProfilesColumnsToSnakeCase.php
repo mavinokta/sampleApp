@@ -21,8 +21,8 @@ final class RenameProfilesColumnsToSnakeCase extends Migration
     {
         return [
             'profileId'                    => ['new' => 'id', 'def' => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'auto_increment' => true]],
-            'profileUserId'                => ['new' => 'user_id', 'def' => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true]],
-            'profileFirstName'             => ['new' => 'first_name', 'def' => ['type' => 'VARCHAR', 'constraint' => 50]],
+            'profileUserId'                => ['new' => 'user_id', 'def' => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'null' => false]],
+            'profileFirstName'             => ['new' => 'first_name', 'def' => ['type' => 'VARCHAR', 'constraint' => 50, 'null' => false]],
             'profileLastName'              => ['new' => 'last_name', 'def' => ['type' => 'VARCHAR', 'constraint' => 50, 'null' => true]],
             'profileFullName'              => ['new' => 'full_name', 'def' => ['type' => 'VARCHAR', 'constraint' => 100, 'null' => true]],
             'profileEczaneId'              => ['new' => 'eczane_id', 'def' => ['type' => 'INT', 'constraint' => 13, 'null' => true]],

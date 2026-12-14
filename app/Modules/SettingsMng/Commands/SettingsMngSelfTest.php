@@ -139,11 +139,11 @@ final class SettingsMngSelfTest extends BaseCommand
                 $filtersConfig->aliases['csp_guard']
             )
                 && in_array('throttle', $filtersConfig->methods['POST'] ?? [], true)
-                && (($filtersConfig->globals['before'][0] ?? '') === 'core_runtime')
-                && in_array('ip_guard', $filtersConfig->globals['before'] ?? [], true)
-                && in_array('csp_guard', $filtersConfig->globals['before'] ?? [], true)
+                && in_array('core_runtime', $filtersConfig->required['before'] ?? [], true)
+                && in_array('ip_guard', $filtersConfig->required['before'] ?? [], true)
+                && in_array('csp_guard', $filtersConfig->required['before'] ?? [], true)
                 && in_array('invalidchars', $filtersConfig->globals['before'] ?? [], true)
-                && in_array('secureheaders', $filtersConfig->globals['after'] ?? [], true)
+                && in_array('secureheaders', $filtersConfig->required['after'] ?? [], true)
         );
     }
 
@@ -223,6 +223,7 @@ final class SettingsMngSelfTest extends BaseCommand
             && str_starts_with($nonceAttr, 'nonce="')
             && str_contains($emittedCsp, "default-src 'none'")
             && str_contains($emittedCsp, "'nonce-")
+            && str_contains($emittedCsp, "style-src-attr 'unsafe-inline'")
             && ! str_contains($emittedCsp, "script-src 'self' 'unsafe-inline'");
 
         $this->check('Native CI4 CSP (default-src none, csp_script_nonce, zero script unsafe-inline) & Permissions-Policy/COOP/CORP verified', $cspOk && $cspHeadersOk);

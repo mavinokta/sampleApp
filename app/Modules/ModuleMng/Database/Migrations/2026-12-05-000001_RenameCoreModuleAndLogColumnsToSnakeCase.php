@@ -27,22 +27,26 @@ final class RenameCoreModuleAndLogColumnsToSnakeCase extends Migration
     }
 
     /**
-     * Reverts `systemmodules` and `activity_logs` columns from `snake_case` back to legacy `camelCase`.
+     * Reverts `systemmodules` columns from `snake_case` back to legacy `camelCase`.
+     * Preserves the shared cross-module `activity_logs` table unchanged (`DBM-03`).
      *
      * @return void
      */
     public function down(): void
     {
-        foreach ($this->getForwardSchemas() as $table => $columns) {
-            $reverse = [];
-            foreach ($columns as $oldName => $definition) {
-                $newName           = (string) $definition['name'];
-                $revDef            = $definition;
-                $revDef['name']    = $oldName;
-                $reverse[$newName] = $revDef;
-            }
-            $this->renameTableColumns($table, $reverse);
+        $schemas = $this->getForwardSchemas();
+        if (! isset($schemas['systemmodules'])) {
+            return;
         }
+
+        $reverse = [];
+        foreach ($schemas['systemmodules'] as $oldName => $definition) {
+            $newName           = (string) $definition['name'];
+            $revDef            = $definition;
+            $revDef['name']    = $oldName;
+            $reverse[$newName] = $revDef;
+        }
+        $this->renameTableColumns('systemmodules', $reverse);
     }
 
     /**
@@ -59,11 +63,17 @@ final class RenameCoreModuleAndLogColumnsToSnakeCase extends Migration
             return;
         }
 
-        foreach ($columns as $sourceName => $definition) {
-            $targetName = (string) $definition['name'];
-            if ($this->db->fieldExists($sourceName, $table) && ! $this->db->fieldExists($targetName, $table)) {
-                $this->forge->modifyColumn($table, [$sourceName => $definition]);
+        $this->db->disableForeignKeyChecks();
+
+        try {
+            foreach ($columns as $sourceName => $definition) {
+                $targetName = (string) $definition['name'];
+                if ($this->db->fieldExists($sourceName, $table) && ! $this->db->fieldExists($targetName, $table)) {
+                    $this->forge->modifyColumn($table, [$sourceName => $definition]);
+                }
             }
+        } finally {
+            $this->db->enableForeignKeyChecks();
         }
     }
 
@@ -77,37 +87,37 @@ final class RenameCoreModuleAndLogColumnsToSnakeCase extends Migration
         return [
             'systemmodules' => [
                 'moduleId'              => ['name' => 'id', 'type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'auto_increment' => true],
-                'moduleFolder'          => ['name' => 'folder', 'type' => 'VARCHAR', 'constraint' => 100],
-                'moduleKey'             => ['name' => 'module_key', 'type' => 'VARCHAR', 'constraint' => 100],
-                'moduleTitle'           => ['name' => 'title', 'type' => 'VARCHAR', 'constraint' => 191],
+                'moduleFolder'          => ['name' => 'folder', 'type' => 'VARCHAR', 'constraint' => 100, 'null' => false],
+                'moduleKey'             => ['name' => 'module_key', 'type' => 'VARCHAR', 'constraint' => 100, 'null' => false],
+                'moduleTitle'           => ['name' => 'title', 'type' => 'VARCHAR', 'constraint' => 191, 'null' => false],
                 'moduleDescription'     => ['name' => 'description', 'type' => 'TEXT', 'null' => true],
-                'moduleIcon'            => ['name' => 'icon', 'type' => 'VARCHAR', 'constraint' => 64, 'default' => 'box'],
-                'moduleColor'           => ['name' => 'color', 'type' => 'VARCHAR', 'constraint' => 32, 'default' => 'brand'],
+                'moduleIcon'            => ['name' => 'icon', 'type' => 'VARCHAR', 'constraint' => 64, 'default' => 'box', 'null' => false],
+                'moduleColor'           => ['name' => 'color', 'type' => 'VARCHAR', 'constraint' => 32, 'default' => 'brand', 'null' => false],
                 'moduleSiteTitle'       => ['name' => 'site_title', 'type' => 'VARCHAR', 'constraint' => 191, 'null' => true],
                 'moduleSiteSlogan'      => ['name' => 'site_slogan', 'type' => 'VARCHAR', 'constraint' => 255, 'null' => true],
-                'moduleVersion'         => ['name' => 'version', 'type' => 'VARCHAR', 'constraint' => 32, 'default' => '1.0.0'],
-                'moduleIsCore'          => ['name' => 'is_core', 'type' => 'TINYINT', 'constraint' => 1, 'default' => 0],
-                'moduleInstalled'       => ['name' => 'is_installed', 'type' => 'TINYINT', 'constraint' => 1, 'default' => 1],
-                'moduleActive'          => ['name' => 'is_active', 'type' => 'TINYINT', 'constraint' => 1, 'default' => 1],
-                'moduleLandingActive'   => ['name' => 'is_landing_active', 'type' => 'TINYINT', 'constraint' => 1, 'default' => 1],
-                'moduleDashboardActive' => ['name' => 'is_dashboard_active', 'type' => 'TINYINT', 'constraint' => 1, 'default' => 1],
-                'moduleProfileActive'   => ['name' => 'is_profile_active', 'type' => 'TINYINT', 'constraint' => 1, 'default' => 1],
-                'moduleUsermngActive'   => ['name' => 'is_usermng_active', 'type' => 'TINYINT', 'constraint' => 1, 'default' => 1],
-                'moduleUsermenuActive'  => ['name' => 'is_usermenu_active', 'type' => 'TINYINT', 'constraint' => 1, 'default' => 1],
-                'moduleSettingsActive'  => ['name' => 'is_settings_active', 'type' => 'TINYINT', 'constraint' => 1, 'default' => 1],
-                'moduleMenuActive'      => ['name' => 'is_menu_active', 'type' => 'TINYINT', 'constraint' => 1, 'default' => 1],
+                'moduleVersion'         => ['name' => 'version', 'type' => 'VARCHAR', 'constraint' => 32, 'default' => '1.0.0', 'null' => false],
+                'moduleIsCore'          => ['name' => 'is_core', 'type' => 'TINYINT', 'constraint' => 1, 'default' => 0, 'null' => false],
+                'moduleInstalled'       => ['name' => 'is_installed', 'type' => 'TINYINT', 'constraint' => 1, 'default' => 1, 'null' => false],
+                'moduleActive'          => ['name' => 'is_active', 'type' => 'TINYINT', 'constraint' => 1, 'default' => 1, 'null' => false],
+                'moduleLandingActive'   => ['name' => 'is_landing_active', 'type' => 'TINYINT', 'constraint' => 1, 'default' => 1, 'null' => false],
+                'moduleDashboardActive' => ['name' => 'is_dashboard_active', 'type' => 'TINYINT', 'constraint' => 1, 'default' => 1, 'null' => false],
+                'moduleProfileActive'   => ['name' => 'is_profile_active', 'type' => 'TINYINT', 'constraint' => 1, 'default' => 1, 'null' => false],
+                'moduleUsermngActive'   => ['name' => 'is_usermng_active', 'type' => 'TINYINT', 'constraint' => 1, 'default' => 1, 'null' => false],
+                'moduleUsermenuActive'  => ['name' => 'is_usermenu_active', 'type' => 'TINYINT', 'constraint' => 1, 'default' => 1, 'null' => false],
+                'moduleSettingsActive'  => ['name' => 'is_settings_active', 'type' => 'TINYINT', 'constraint' => 1, 'default' => 1, 'null' => false],
+                'moduleMenuActive'      => ['name' => 'is_menu_active', 'type' => 'TINYINT', 'constraint' => 1, 'default' => 1, 'null' => false],
                 'moduleCreatedAt'       => ['name' => 'created_at', 'type' => 'DATETIME', 'null' => true],
                 'moduleUpdatedAt'       => ['name' => 'updated_at', 'type' => 'DATETIME', 'null' => true],
             ],
             'activity_logs' => [
                 'logId'        => ['name' => 'id', 'type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'auto_increment' => true],
                 'logUserId'    => ['name' => 'user_id', 'type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'null' => true],
-                'logModule'    => ['name' => 'module', 'type' => 'VARCHAR', 'constraint' => 100],
-                'logAction'    => ['name' => 'action', 'type' => 'VARCHAR', 'constraint' => 50],
-                'logRecordId'  => ['name' => 'record_id', 'type' => 'INT', 'constraint' => 11, 'unsigned' => true],
+                'logModule'    => ['name' => 'module', 'type' => 'VARCHAR', 'constraint' => 100, 'null' => false],
+                'logAction'    => ['name' => 'action', 'type' => 'VARCHAR', 'constraint' => 50, 'null' => false],
+                'logRecordId'  => ['name' => 'record_id', 'type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'null' => false],
                 'logDetails'   => ['name' => 'details', 'type' => 'TEXT', 'null' => true],
                 'logIpAddress' => ['name' => 'ip_address', 'type' => 'VARCHAR', 'constraint' => 45, 'null' => true],
-                'logCreatedAt' => ['name' => 'created_at', 'type' => 'DATETIME'],
+                'logCreatedAt' => ['name' => 'created_at', 'type' => 'DATETIME', 'null' => false],
             ],
         ];
     }

@@ -167,10 +167,11 @@ final class MenuMngSelfTest extends BaseCommand
             $modelSrc     = (string) file_get_contents($baseDir . 'Models/MenuModel.php');
             $noBypass     = ! str_contains($modelSrc, "inGroup('superadmin')");
             $noTraits     = (new \ReflectionClass(MenuModel::class))->getTraitNames() === [];
+            $deleteGuard  = ! $menuModel->deleteByParentId(0) && str_contains($modelSrc, 'self::clearCache();');
             $this->assertCheck(
-                '3. MenuModel uses zero traits, protects timestamps, and removes hardcoded superadmin bypass',
-                $cleanAllowed && $noBypass && $noTraits,
-                ($cleanAllowed && $noBypass && $noTraits) ? 'Pure Shield $user->can() & timestamp guard confirmed' : 'Found bypass, trait, or timestamp leak'
+                '3. MenuModel uses zero traits, protects timestamps, guards deleteByParentId(0) & clears cache',
+                $cleanAllowed && $noBypass && $noTraits && $deleteGuard,
+                ($cleanAllowed && $noBypass && $noTraits && $deleteGuard) ? 'Pure Shield $user->can(), timestamp & cache guards confirmed' : 'Found bypass, trait, cache or timestamp issue'
             );
 
             // 4. Read-Only GET Guarantee & Locale-Aware Title Resolution

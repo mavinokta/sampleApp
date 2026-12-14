@@ -149,6 +149,21 @@ final class Ci4AuditDatabaseAndMvcLibrary
                     if ($kind === 'migration' && preg_match('/->(insert|insertBatch|update|delete|truncate)\s*\(/i', $codeOnly, $dmlMigM)) {
                         $failures[] = "{$relPath}: Migration yalnızca saf Forge DDL içermeli; '->{$dmlMigM[1]}()' veri işlemi Seeds/ içine taşınmalı";
                     }
+                    if ($kind === 'migration' && in_array($mod, ModuleManager::REQUIRED_CORE_MODULES, true)) {
+                        if (str_contains($codeOnly, 'modifyColumn(') || str_contains($codeOnly, 'addColumn(')) {
+                            if (preg_match_all('/[\'"]type[\'"]\s*=>\s*[\'"][A-Za-z]+[\'"][^\]]*/s', $codeOnly, $colDefs)) {
+                                foreach ($colDefs[0] as $colBlock) {
+                                    if (! str_contains($colBlock, 'auto_increment') && ! preg_match('/[\'"]null[\'"]\s*=>/', $colBlock)) {
+                                        $failures[] = "{$relPath}: modifyColumn()/addColumn() sütun tanımında açık 'null' => true|false zorunludur (forge.md)";
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if (preg_match('/addForeignKey\s*\([^;]*,\s*[\'"][^\'"]+[\'"]\s*\)/', $codeOnly)) {
+                            $failures[] = "{$relPath}: addForeignKey() 6. parametresi SQLite3 uyumluluğu için sabit metin olmamalı (DBDriver === 'SQLite3' ? '' : '...')";
+                        }
+                    }
 
                     if (preg_match('/^\s*namespace\s+([^;]+);/m', $src, $nsM)
                         && preg_match('/^\s*(?:final\s+)?class\s+([A-Za-z0-9_]+)/m', $src, $clM)

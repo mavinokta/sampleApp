@@ -11,6 +11,7 @@ use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\Shield\Authentication\Authenticators\Session;
 use CodeIgniter\Shield\Entities\User as ShieldUser;
 use CodeIgniter\Shield\Models\UserIdentityModel;
+use Modules\SettingsMng\Libraries\HostProfileLibrary;
 use Modules\UserMng\Libraries\UserAccountLifecycleLibrary;
 use Modules\UserMng\Models\UserModel;
 
@@ -25,8 +26,8 @@ final class ActiveAccountAuthFilter implements FilterInterface
     /**
      * Checks Shield login, forgot-password, and magic-link endpoints against blocked accounts.
      *
-     * @param RequestInterface       $request   Current HTTP request instance
-     * @param array<int, mixed>|null $arguments Optional filter arguments
+     * @param RequestInterface  $request   Current HTTP request instance
+     * @param list<string>|null $arguments Optional filter arguments
      *
      * @return ResponseInterface|null
      */
@@ -36,7 +37,7 @@ final class ActiveAccountAuthFilter implements FilterInterface
             return null;
         }
 
-        $path   = $this->normalizePath($request->getUri()->getPath());
+        $path   = HostProfileLibrary::normalizeRoutePath((string) $request->getUri()->getPath());
         $method = strtoupper($request->getMethod());
 
         if ($method === 'POST' && $path === 'login') {
@@ -63,7 +64,7 @@ final class ActiveAccountAuthFilter implements FilterInterface
             return null;
         }
 
-        if ($method === 'POST' && in_array($path, ['forgot-password', 'sifremi-unuttum', 'login/magic-link'], true)) {
+        if ($method === 'POST' && in_array($path, ['forgot-password', 'login/magic-link'], true)) {
             $email = trim((string) ($request->getPost('email') ?? ''));
             if ($email === '') {
                 return null;
@@ -71,8 +72,11 @@ final class ActiveAccountAuthFilter implements FilterInterface
 
             $user = (new UserModel())->findByCredentials(['email' => $email]);
             if ($user instanceof ShieldUser && UserAccountLifecycleLibrary::isUserBlockedFromAuth($user)) {
-                return redirect()->route('magic-link')
-                    ->with('error', lang('UserMng.google_auth.account_inactive'));
+                $redirectResponse = $path === 'forgot-password'
+                    ? redirect()->to(site_url('forgot-password'))
+                    : redirect()->route('magic-link');
+
+                return $redirectResponse->with('error', lang('UserMng.google_auth.account_inactive'));
             }
 
             return null;
@@ -105,31 +109,14 @@ final class ActiveAccountAuthFilter implements FilterInterface
     /**
      * After-filter hook (unused).
      *
-     * @param RequestInterface       $request   Current HTTP request instance
-     * @param ResponseInterface      $response  Outgoing HTTP response instance
-     * @param array<int, mixed>|null $arguments Optional filter arguments
+     * @param RequestInterface  $request   Current HTTP request instance
+     * @param ResponseInterface $response  Outgoing HTTP response instance
+     * @param list<string>|null $arguments Optional filter arguments
      *
      * @return ResponseInterface|null
      */
     public function after(RequestInterface $request, ResponseInterface $response, $arguments = null)
     {
         return null;
-    }
-
-    /**
-     * Normalizes request paths and strips repeated leading `index.php` segments.
-     *
-     * @param string $rawPath Raw URI path
-     *
-     * @return string Normalized lowercase path without leading/trailing slashes
-     */
-    private function normalizePath(string $rawPath): string
-    {
-        $path = strtolower(trim($rawPath, '/'));
-        while ($path === 'index.php' || str_starts_with($path, 'index.php/')) {
-            $path = $path === 'index.php' ? '' : ltrim(substr($path, 10), '/');
-        }
-
-        return $path;
     }
 }

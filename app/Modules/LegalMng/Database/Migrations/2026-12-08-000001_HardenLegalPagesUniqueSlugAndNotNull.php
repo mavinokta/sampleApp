@@ -41,65 +41,71 @@ final class HardenLegalPagesUniqueSlugAndNotNull extends Migration
      */
     public function up(): void
     {
-        if (! $this->db->tableExists(self::TABLE_NAME)) {
+        if (! $this->db->tableExists(self::TABLE_NAME) || ! $this->db->fieldExists('slug', self::TABLE_NAME)) {
             return;
         }
 
-        $this->forge->modifyColumn(self::TABLE_NAME, [
-            'module_key' => [
-                'type'       => 'VARCHAR',
-                'constraint' => 64,
-                'default'    => 'global',
-                'null'       => false,
-            ],
-            'slug' => [
-                'type'       => 'VARCHAR',
-                'constraint' => 64,
-                'null'       => false,
-            ],
-            'title_tr' => [
-                'type'       => 'VARCHAR',
-                'constraint' => 255,
-                'null'       => false,
-            ],
-            'content_tr' => [
-                'type' => 'MEDIUMTEXT',
-                'null' => false,
-            ],
-            'show_in_footer' => [
-                'type'       => 'TINYINT',
-                'constraint' => 1,
-                'default'    => 1,
-                'null'       => false,
-            ],
-            'show_in_register' => [
-                'type'       => 'TINYINT',
-                'constraint' => 1,
-                'default'    => 0,
-                'null'       => false,
-            ],
-            'sort_order' => [
-                'type'       => 'INT',
-                'constraint' => 11,
-                'default'    => 1,
-                'null'       => false,
-            ],
-            'is_active' => [
-                'type'       => 'TINYINT',
-                'constraint' => 1,
-                'default'    => 1,
-                'null'       => false,
-            ],
-        ]);
+        $this->db->disableForeignKeyChecks();
 
-        if ($this->indexExists(self::TABLE_NAME, self::LEGACY_INDEX)) {
-            $this->forge->dropKey(self::TABLE_NAME, self::LEGACY_INDEX, false);
-        }
+        try {
+            $this->forge->modifyColumn(self::TABLE_NAME, [
+                'module_key' => [
+                    'type'       => 'VARCHAR',
+                    'constraint' => 64,
+                    'default'    => 'global',
+                    'null'       => false,
+                ],
+                'slug' => [
+                    'type'       => 'VARCHAR',
+                    'constraint' => 64,
+                    'null'       => false,
+                ],
+                'title_tr' => [
+                    'type'       => 'VARCHAR',
+                    'constraint' => 255,
+                    'null'       => false,
+                ],
+                'content_tr' => [
+                    'type' => 'MEDIUMTEXT',
+                    'null' => false,
+                ],
+                'show_in_footer' => [
+                    'type'       => 'TINYINT',
+                    'constraint' => 1,
+                    'default'    => 1,
+                    'null'       => false,
+                ],
+                'show_in_register' => [
+                    'type'       => 'TINYINT',
+                    'constraint' => 1,
+                    'default'    => 0,
+                    'null'       => false,
+                ],
+                'sort_order' => [
+                    'type'       => 'INT',
+                    'constraint' => 11,
+                    'default'    => 1,
+                    'null'       => false,
+                ],
+                'is_active' => [
+                    'type'       => 'TINYINT',
+                    'constraint' => 1,
+                    'default'    => 1,
+                    'null'       => false,
+                ],
+            ]);
 
-        if (! $this->indexExists(self::TABLE_NAME, self::UNIQUE_INDEX)) {
-            $this->forge->reset();
-            $this->forge->addKey(['module_key', 'slug'], false, true, self::UNIQUE_INDEX);
-            $this->forge->processIndexes(self::TABLE_NAME);
+            if ($this->indexExists(self::TABLE_NAME, self::LEGACY_INDEX)) {
+                $this->forge->dropKey(self::TABLE_NAME, self::LEGACY_INDEX, false);
+            }
+
+            if (! $this->indexExists(self::TABLE_NAME, self::UNIQUE_INDEX)) {
+                $this->forge->reset();
+                $this->forge->addKey(['module_key', 'slug'], false, true, self::UNIQUE_INDEX);
+                $this->forge->processIndexes(self::TABLE_NAME);
+            }
+        } finally {
+            $this->db->enableForeignKeyChecks();
         }
     }
 
@@ -114,14 +120,20 @@ final class HardenLegalPagesUniqueSlugAndNotNull extends Migration
             return;
         }
 
-        if ($this->indexExists(self::TABLE_NAME, self::UNIQUE_INDEX)) {
-            $this->forge->dropKey(self::TABLE_NAME, self::UNIQUE_INDEX, false);
-        }
+        $this->db->disableForeignKeyChecks();
 
-        if (! $this->indexExists(self::TABLE_NAME, self::LEGACY_INDEX)) {
-            $this->forge->reset();
-            $this->forge->addKey(['module_key', 'slug'], false, false, self::LEGACY_INDEX);
-            $this->forge->processIndexes(self::TABLE_NAME);
+        try {
+            if ($this->indexExists(self::TABLE_NAME, self::UNIQUE_INDEX)) {
+                $this->forge->dropKey(self::TABLE_NAME, self::UNIQUE_INDEX, false);
+            }
+
+            if (! $this->indexExists(self::TABLE_NAME, self::LEGACY_INDEX) && $this->db->fieldExists('slug', self::TABLE_NAME)) {
+                $this->forge->reset();
+                $this->forge->addKey(['module_key', 'slug'], false, false, self::LEGACY_INDEX);
+                $this->forge->processIndexes(self::TABLE_NAME);
+            }
+        } finally {
+            $this->db->enableForeignKeyChecks();
         }
     }
 

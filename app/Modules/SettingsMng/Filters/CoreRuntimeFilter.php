@@ -14,8 +14,9 @@ use RuntimeException;
 /**
  * CoreRuntimeFilter — Global Mandatory Core Integrity & Early Locale Bootstrap Filter.
  *
- * Runs first in `Config\Filters::$globals['before']` via `SettingsMng\Config\Registrar::Filters()`
- * so stock `app/Controllers/BaseController.php` remains 100% unmodified while guaranteeing:
+ * Runs in `Config\Filters::$required['before']` via `SettingsMng\Config\Registrar::Filters()`
+ * so stock `app/Controllers/BaseController.php` remains 100% unmodified while guaranteeing
+ * (even on unrouted 404 error responses):
  * 1. Mandatory 8 core modules are verified on disk before any vendor Shield controller, stateless
  *    API endpoint, or web controller executes.
  * 2. Active request and Language service locales are synchronized (`[KI-17]`) without starting

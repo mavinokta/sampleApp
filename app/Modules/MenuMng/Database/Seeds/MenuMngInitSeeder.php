@@ -30,7 +30,7 @@ final class MenuMngInitSeeder extends Seeder
             return;
         }
 
-        $menuModel = new MenuModel();
+        $menuModel = new MenuModel($this->db);
         $this->db->transBegin();
         try {
             if ((int) $this->db->table('shield_menu_items')->countAllResults() === 0) {
@@ -47,13 +47,17 @@ final class MenuMngInitSeeder extends Seeder
 
             $menuModel->ensureMenuTranslationsPopulated();
 
-            $langs = $menuModel->getMenuLanguages(false);
-            if (! empty($langs)) {
-                $menuModel->saveMenuLanguages($langs);
+            $settingsTable = (string) (config('Settings')->database['table'] ?? 'settings');
+            if ($this->db->tableExists($settingsTable) && function_exists('setting') && setting('MenuMng.languages') === null) {
+                $langs = $menuModel->getMenuLanguages(false);
+                if (! empty($langs)) {
+                    $menuModel->saveMenuLanguages($langs);
+                }
             }
 
             if ($this->db->transStatus() === false) {
                 $this->db->transRollback();
+                log_message('error', '[MenuMngInitSeeder::run] Transaction rolled back due to database error.');
 
                 return;
             }
@@ -83,7 +87,6 @@ final class MenuMngInitSeeder extends Seeder
                 'header' => lang('MenuMng.seed.header_usermng'),
                 'items'  => [
                     ['title' => lang('MenuMng.seed.item_users'), 'path' => '/usermng', 'icon' => 'pi pi-users', 'perm' => 'usermng.access'],
-                    ['title' => lang('MenuMng.seed.item_user_add'), 'path' => '/usermng/add', 'icon' => 'pi pi-user-plus', 'perm' => 'usermng.action'],
                     ['title' => lang('MenuMng.seed.item_roles'), 'path' => '/rolemng', 'icon' => 'pi pi-shield', 'perm' => 'rolemng.access'],
                 ],
             ],

@@ -21,10 +21,20 @@ final class MenuMngValidation
      */
     public static function normalizeInput(array $input): array
     {
-        $out = [];
+        $out       = [];
+        $arrayKeys = ['title_lang', 'name'];
         foreach ($input as $key => $value) {
             if (is_bool($value)) {
                 $out[$key] = $value ? '1' : '0';
+
+                continue;
+            }
+            if (is_array($value)) {
+                if (in_array((string) $key, $arrayKeys, true)) {
+                    $out[$key] = $value;
+                } else {
+                    $out[$key] = $value === [] ? '' : $value;
+                }
 
                 continue;
             }
@@ -67,7 +77,7 @@ final class MenuMngValidation
 
         return [
             'title' => [
-                'label'  => lang('MenuMng.val_title'),
+                'label'  => 'MenuMng.val_title',
                 'rules'  => ['required', 'min_length[1]', 'max_length[255]'],
                 'errors' => [
                     'required'   => 'MenuMng.validation.title_required',
@@ -76,7 +86,7 @@ final class MenuMngValidation
                 ],
             ],
             'route_path' => [
-                'label'  => lang('MenuMng.val_route_path'),
+                'label'  => 'MenuMng.val_route_path',
                 'rules'  => $routeRules,
                 'errors' => [
                     'required'    => 'MenuMng.validation.route_required',
@@ -85,7 +95,7 @@ final class MenuMngValidation
                 ],
             ],
             'icon' => [
-                'label'  => lang('MenuMng.val_icon'),
+                'label'  => 'MenuMng.val_icon',
                 'rules'  => ['permit_empty', 'max_length[100]', 'regex_match[/^pi pi-[a-z0-9\-]+$/]'],
                 'errors' => [
                     'max_length'  => 'MenuMng.validation.icon_max',
@@ -93,7 +103,7 @@ final class MenuMngValidation
                 ],
             ],
             'icon_color' => [
-                'label'  => lang('MenuMng.val_icon_color'),
+                'label'  => 'MenuMng.val_icon_color',
                 'rules'  => ['permit_empty', 'max_length[24]', 'in_list[brand,indigo,sky,cyan,emerald,teal,violet,purple,amber,rose]'],
                 'errors' => [
                     'max_length' => 'MenuMng.validation.color_max',
@@ -101,7 +111,7 @@ final class MenuMngValidation
                 ],
             ],
             'permission_name' => [
-                'label'  => lang('MenuMng.val_permission_name'),
+                'label'  => 'MenuMng.val_permission_name',
                 'rules'  => ['permit_empty', 'max_length[100]', 'in_list[' . $permInList . ']'],
                 'errors' => [
                     'max_length' => 'MenuMng.validation.permission_max',
@@ -109,7 +119,7 @@ final class MenuMngValidation
                 ],
             ],
             'sort_order' => [
-                'label'  => lang('MenuMng.val_sort_order'),
+                'label'  => 'MenuMng.val_sort_order',
                 'rules'  => ['permit_empty', 'integer', 'greater_than_equal_to[1]', 'less_than_equal_to[9999]'],
                 'errors' => [
                     'integer'               => 'MenuMng.validation.sort_integer',
@@ -118,14 +128,14 @@ final class MenuMngValidation
                 ],
             ],
             'is_header' => [
-                'label'  => lang('MenuMng.val_is_header'),
+                'label'  => 'MenuMng.val_is_header',
                 'rules'  => ['permit_empty', 'in_list[0,1]'],
                 'errors' => [
                     'in_list' => 'MenuMng.validation.flag_in_list',
                 ],
             ],
             'is_active' => [
-                'label'  => lang('MenuMng.val_is_active'),
+                'label'  => 'MenuMng.val_is_active',
                 'rules'  => ['permit_empty', 'in_list[0,1]'],
                 'errors' => [
                     'in_list' => 'MenuMng.validation.flag_in_list',
@@ -143,7 +153,7 @@ final class MenuMngValidation
     {
         return [
             'id' => [
-                'label'  => lang('MenuMng.field_title'),
+                'label'  => 'MenuMng.field_title',
                 'rules'  => ['required', 'is_natural_no_zero'],
                 'errors' => [
                     'required'           => 'MenuMng.validation.id_required',
@@ -151,7 +161,7 @@ final class MenuMngValidation
                 ],
             ],
             'sort_order' => [
-                'label'  => lang('MenuMng.val_sort_order'),
+                'label'  => 'MenuMng.val_sort_order',
                 'rules'  => ['required', 'integer', 'greater_than_equal_to[1]', 'less_than_equal_to[9999]'],
                 'errors' => [
                     'required'              => 'MenuMng.validation.sort_required',
@@ -161,10 +171,10 @@ final class MenuMngValidation
                 ],
             ],
             'parent_id' => [
-                'label'  => lang('MenuMng.field_parent'),
-                'rules'  => ['permit_empty', 'integer'],
+                'label'  => 'MenuMng.field_parent',
+                'rules'  => ['permit_empty', 'is_natural'],
                 'errors' => [
-                    'integer' => 'MenuMng.validation.parent_integer',
+                    'is_natural' => 'MenuMng.validation.parent_integer',
                 ],
             ],
         ];
@@ -179,7 +189,7 @@ final class MenuMngValidation
     {
         return [
             'group_key' => [
-                'label'  => lang('MenuMng.langmng_groups_title'),
+                'label'  => 'MenuMng.langmng_groups_title',
                 'rules'  => ['required', 'min_length[1]', 'max_length[100]'],
                 'errors' => [
                     'required'   => 'MenuMng.validation.group_required',
@@ -199,7 +209,7 @@ final class MenuMngValidation
     {
         return [
             'code' => [
-                'label'  => lang('MenuMng.langmng_col_code'),
+                'label'  => 'MenuMng.langmng_col_code',
                 'rules'  => ['required', 'min_length[2]', 'max_length[5]', 'regex_match[/^[a-z]{2,5}$/]'],
                 'errors' => [
                     'required'    => 'MenuMng.validation.code_required',
@@ -209,7 +219,7 @@ final class MenuMngValidation
                 ],
             ],
             'order' => [
-                'label'  => lang('MenuMng.langmng_col_order'),
+                'label'  => 'MenuMng.langmng_col_order',
                 'rules'  => ['permit_empty', 'integer', 'greater_than_equal_to[1]', 'less_than_equal_to[9999]'],
                 'errors' => [
                     'integer'               => 'MenuMng.validation.sort_integer',
@@ -218,7 +228,7 @@ final class MenuMngValidation
                 ],
             ],
             'status' => [
-                'label'  => lang('MenuMng.langmng_col_status'),
+                'label'  => 'MenuMng.langmng_col_status',
                 'rules'  => ['permit_empty', 'in_list[0,1]'],
                 'errors' => [
                     'in_list' => 'MenuMng.validation.flag_in_list',

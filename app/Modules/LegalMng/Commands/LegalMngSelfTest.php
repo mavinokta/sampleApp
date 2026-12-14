@@ -159,7 +159,7 @@ final class LegalMngSelfTest extends BaseCommand
             $hasPerms      = isset($authGroups->permissions['legalmng.access'], $authGroups->permissions['legalmng.view'], $authGroups->permissions['legalmng.action']);
             $guardAlias    = $filtersCfg->aliases['legal_register_guard'] ?? null;
             $guardPaths    = (array) ($filtersCfg->filters['legal_register_guard']['before'] ?? []);
-            $globalsBefore = (array) ($filtersCfg->globals['before'] ?? []);
+            $globalsBefore = array_merge((array) ($filtersCfg->required['before'] ?? []), (array) ($filtersCfg->globals['before'] ?? []));
             $routesSrc     = (string) file_get_contents($baseDir . 'Config/Routes.php');
             $this->assertCheck(
                 '3. AuthGroups, Filter registration (non-clobbering) & tiered Routes throttle active',
@@ -192,11 +192,15 @@ final class LegalMngSelfTest extends BaseCommand
             // 5. Core templates, placeholder resolution in getLightweightLinks(), and admin masking
             $templates    = LegalPageModel::getDefaultTemplates();
             $links        = $model->getLightweightLinks('tr', 'BrandCheckX');
+            $deLinks      = $model->getLightweightLinks('de', 'BrandCheckX');
+            $enLinks      = $model->getLightweightLinks('en', 'BrandCheckX');
+            $deFallbackOk = ($deLinks !== [] && $enLinks !== [] && ($deLinks[0]['title'] ?? '') === ($enLinks[0]['title'] ?? ''));
             $maskedRows   = $model->getPagesForAdmin('global', 5, false);
             $maskedFirst  = $maskedRows[0] ?? null;
             $imprintMask  = LegalPageModel::getCompanyImprint(false);
             $maskingWorks = ($maskedFirst === null || (($maskedFirst['is_masked'] ?? false) === true && ($maskedFirst['content_tr'] ?? 'x') === ''))
-                && ($imprintMask['companyAddress'] === '' || $imprintMask['companyAddress'] === '***');
+                && ($imprintMask['companyAddress'] === '' || $imprintMask['companyAddress'] === '***')
+                && $deFallbackOk;
             $this->assertCheck(
                 '5. Templates, lightweight links & legalmng.view masking verified',
                 count($templates) === 4 && $links !== [] && $maskingWorks

@@ -9,8 +9,11 @@ use Modules\Profile\Models\ProfileModel;
 /**
  * UserCreatedHandler
  *
- * Listens for the CodeIgniter Shield `register` event and automatically
- * creates an initial `profiles` record for the newly registered user.
+ * Single source of truth for default `profiles` row creation. Registered as the official callable
+ * Shield `register` listener (`Events::on('register', [UserCreatedHandler::class, 'handle'])`) and
+ * reused by lazy profile initialization paths (`UserModel::resolveUserAndProfile()`,
+ * `ProfileViewPayloadLibrary::buildPayload()`). Idempotent: the `profiles.user_id` UNIQUE key
+ * (`unique_user`) plus the pre-insert lookup guarantee at most one profile row per user.
  */
 final class UserCreatedHandler
 {

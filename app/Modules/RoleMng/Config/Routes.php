@@ -12,17 +12,17 @@ use CodeIgniter\Router\RouteCollection;
  *
  * @var RouteCollection $routes
  */
-$routes->group('rolemng', ['namespace' => 'Modules\RoleMng\Controllers', 'filter' => ['custom_permission', 'session', 'csrf']], static function (RouteCollection $routes): void {
+$routes->group('rolemng', ['namespace' => 'Modules\RoleMng\Controllers', 'filter' => ['csrf']], static function (RouteCollection $routes): void {
     // Global Role Group & Permission Matrix routes
-    $routes->get('', 'UserMngPermissionController::groupsList', ['filter' => ['custom_permission:rolemng.access', 'throttle:60,60,rolemng_read']]);
-    $routes->get('api', 'UserMngPermissionController::apiGroups', ['filter' => ['custom_permission:rolemng.access', 'throttle:60,60,rolemng_read']]);
-    $routes->get('csrf', 'UserMngPermissionController::csrfToken', ['filter' => ['custom_permission:rolemng.access', 'throttle:30,60,rolemng_csrf']]);
-    $routes->get('group-users/(:segment)', 'UserMngPermissionController::groupUsers/$1', ['filter' => ['custom_permission:rolemng.view,rolemng.action', 'throttle:60,60,rolemng_read']]);
-    $routes->post('save', 'UserMngPermissionController::saveGroup', ['filter' => ['custom_permission:rolemng.action', 'throttle:20,60,rolemng_write']]);
-    $routes->post('remove-group-member', 'UserMngPermissionController::removeGroupMember', ['filter' => ['custom_permission:rolemng.action', 'throttle:20,60,rolemng_write']]);
-    $routes->post('revoke-direct-permission', 'UserMngPermissionController::revokeDirectPermission', ['filter' => ['custom_permission:rolemng.action', 'throttle:20,60,rolemng_write']]);
+    $routes->get('', 'UserMngPermissionController::groupsList', ['filter' => ['custom_permission:rolemng.access', 'session', 'throttle:60,60,rolemng_read']]);
+    $routes->get('api', 'UserMngPermissionController::apiGroups', ['filter' => ['custom_permission:rolemng.access', 'session', 'throttle:60,60,rolemng_read']]);
+    $routes->get('csrf', 'UserMngPermissionController::csrfToken', ['filter' => ['custom_permission:rolemng.access', 'session', 'throttle:30,60,rolemng_csrf']]);
+    $routes->get('group-users/(:segment)', 'UserMngPermissionController::groupUsers/$1', ['filter' => ['custom_permission:rolemng.view,rolemng.action', 'session', 'throttle:60,60,rolemng_read']]);
+    $routes->post('save', 'UserMngPermissionController::saveGroup', ['filter' => ['custom_permission:rolemng.action', 'session', 'throttle:20,60,rolemng_write']]);
+    $routes->post('remove-group-member', 'UserMngPermissionController::removeGroupMember', ['filter' => ['custom_permission:rolemng.action', 'session', 'throttle:20,60,rolemng_write']]);
+    $routes->post('revoke-direct-permission', 'UserMngPermissionController::revokeDirectPermission', ['filter' => ['custom_permission:rolemng.action', 'session', 'throttle:20,60,rolemng_write']]);
 
     // Per-user role & direct permission assignment routes
-    $routes->get('permissions/(:num)', 'UserMngPermissionController::index/$1', ['filter' => ['custom_permission:rolemng.view,rolemng.action', 'throttle:60,60,rolemng_read']]);
-    $routes->post('updateuserpermissions/(:num)', 'UserMngPermissionController::updateUserPermissions/$1', ['filter' => ['custom_permission:rolemng.action', 'throttle:20,60,rolemng_write']]);
+    $routes->get('permissions/(:num)', 'UserMngPermissionController::index/$1', ['filter' => ['custom_permission:rolemng.view,rolemng.action', 'session', 'throttle:60,60,rolemng_read']]);
+    $routes->post('updateuserpermissions/(:num)', 'UserMngPermissionController::updateUserPermissions/$1', ['filter' => ['custom_permission:rolemng.action', 'session', 'throttle:20,60,rolemng_write']]);
 });

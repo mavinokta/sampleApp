@@ -530,9 +530,19 @@ final class Ci4AuditManifestValidationLibrary
                 $valFailures[] = "{$vRel} (Dosya yükleme kuralları ile permit_empty birleştirilemez — libraries/validation.html)";
             }
 
-            // Hardcoded string literal labels are forbidden in Validation classes; must use lang('...')
-            if (preg_match('/[\'"]label[\'"]\s*=>\s*[\'"][^\'"]+[\'"]/', $vCode)) {
-                $valFailures[] = "{$vRel} (Sabit metin 'label' yasak; lang('...') kullanılmalı)";
+            // Hardcoded plain-text labels are forbidden in Validation classes; must use official CI4 dot-syntax keys ('Module.key') or lang('...')
+            if (preg_match_all('/[\'"]label[\'"]\s*=>\s*[\'"]([^\'"]+)[\'"]/', $vCode, $lblMatches)) {
+                foreach ($lblMatches[1] as $lblVal) {
+                    if (! preg_match('/^[A-Za-z0-9_]+\.[A-Za-z0-9_.]+$/', $lblVal)) {
+                        $valFailures[] = "{$vRel} (Sabit metin 'label' yasak; resmi 'Module.key' dil anahtarı kullanılmalı: {$lblVal})";
+                    } else {
+                        foreach (['tr', 'en', 'de'] as $loc) {
+                            if (lang($lblVal, [], $loc) === $lblVal) {
+                                $valFailures[] = "{$vRel} (Eksik {$loc} label dil anahtarı: {$lblVal})";
+                            }
+                        }
+                    }
+                }
             }
 
             // Loose valid_url and unparameterized valid_date check

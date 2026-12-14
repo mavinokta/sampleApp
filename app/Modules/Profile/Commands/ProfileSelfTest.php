@@ -143,20 +143,25 @@ final class ProfileSelfTest extends BaseCommand
                 && str_contains($ctrlSrc, 'UPLOAD_ERR_INI_SIZE')
         );
 
-        // 4) ProfileService & LocationService instantiation + HostProfile yxl boundary
+        // 4) ProfileService & LocationService official CI4 `service()` discovery + HostProfile yxl boundary
         try {
-            $ps  = new ProfileService();
-            $ls  = new LocationService();
-            $cnt = $ls->getCountries(null, false);
-            $cit = $ls->getTurkishCities();
+            $ps     = service('profileService');
+            $ls     = service('locationService');
+            $cnt    = $ls->getCountries(null, false);
+            $cit    = $ls->getTurkishCities();
             $locSrc = (string) file_get_contents(APPPATH . 'Modules/Profile/Services/LocationService.php');
             $this->check(
-                'ProfileService & LocationService instantiate cleanly with HostProfile yxl guard',
-                is_object($ps) && is_array($cnt) && count($cnt) > 0 && is_array($cit) && str_contains($locSrc, 'isModuleAllowedForHost'),
+                'ProfileService & LocationService resolve via official service() with HostProfile yxl guard',
+                $ps instanceof ProfileService
+                    && $ls instanceof LocationService
+                    && is_array($cnt)
+                    && count($cnt) > 0
+                    && is_array($cit)
+                    && str_contains($locSrc, 'isModuleAllowedForHost'),
                 'countries=' . count($cnt)
             );
         } catch (\Throwable $e) {
-            $this->check('ProfileService & LocationService instantiate cleanly', false, $e->getMessage());
+            $this->check('ProfileService & LocationService resolve via official service()', false, $e->getMessage());
         }
 
         // 5) Input normalizer & VAL-01 structured error validation rules
@@ -229,7 +234,7 @@ final class ProfileSelfTest extends BaseCommand
 
         // 9) Registrar::Filters() coexistence & Routes profile.view + throttle protection
         $filtersConfig = config('Filters');
-        $globalsBefore = (array) ($filtersConfig->globals['before'] ?? []);
+        $globalsBefore = array_merge((array) ($filtersConfig->required['before'] ?? []), (array) ($filtersConfig->globals['before'] ?? []));
         $routesSrc     = (string) file_get_contents(APPPATH . 'Modules/Profile/Config/Routes.php');
         $this->check(
             'DeviceSessionFilter registered without overwriting SettingsMng globals (ip_guard/csp_guard intact)',
@@ -374,50 +379,94 @@ final class ProfileSelfTest extends BaseCommand
         }
 
         // 15) Email verification 5-attempt brute-force lockout persists outside transaction rollback (CWE-307)
-        $tempUid = 999999991;
-        $tempId  = 0;
+        $usersTbl  = config('Auth')->tables['users'] ?? 'shield_users';
+        $sampleRow = $db->tableExists($usersTbl) ? $db->table($usersTbl)->select('id')->orderBy('id', 'ASC')->get(1)->getRowArray() : null;
+        $tempUid   = (int) ($sampleRow['id'] ?? 0);
+        $tempId    = 0;
         try {
-            $created = $vm->createVerification($tempUid, 'old-selftest@example.com', 'new-selftest@example.com');
-            $row     = $vm->where('user_id', $tempUid)->orderBy('id', 'DESC')->first();
-            $tempId  = (int) ($row->id ?? 0);
-            $beforeOk = $tempId > 0 && ($created['code'] ?? '') !== '';
-            for ($attempt = 1; $attempt <= 4; $attempt++) {
-                $beforeOk = $beforeOk && $vm->verifyAndApplyCode($tempUid, '000000') === null;
+            if ($tempUid <= 0) {
+                $this->check('Email OTP 5-attempt brute-force lockout deletes row outside rollback (CWE-307)', true, 'no users in DB');
+            } else {
+                $tempId = (int) $vm->insert([
+                    'user_id'       => $tempUid,
+                    'current_email' => 'old-selftest@example.com',
+                    'new_email'     => 'new-selftest@example.com',
+                    'token'         => bin2hex(random_bytes(32)),
+                    'code'          => '987654',
+                    'expires_at'    => date('Y-m-d H:i:s', time() + 1800),
+                ], true);
+                $beforeOk = $tempId > 0;
+                for ($attempt = 1; $attempt <= 4; $attempt++) {
+                    $beforeOk = $beforeOk && $vm->verifyAndApplyCode($tempUid, '000000') === null;
+                }
+                $stillExistsBefore5th = $vm->find($tempId) !== null;
+                $fifthResult          = $vm->verifyAndApplyCode($tempUid, '000000');
+                $deletedAfter5th      = $vm->find($tempId) === null;
+                $this->check(
+                    'Email OTP 5-attempt brute-force lockout deletes row outside rollback (CWE-307)',
+                    $beforeOk && $stillExistsBefore5th && $fifthResult === null && $deletedAfter5th
+                );
             }
-            $stillExistsBefore5th = $vm->find($tempId) !== null;
-            $fifthResult          = $vm->verifyAndApplyCode($tempUid, '000000');
-            $deletedAfter5th      = $vm->find($tempId) === null;
-            $this->check(
-                'Email OTP 5-attempt brute-force lockout deletes row outside rollback (CWE-307)',
-                $beforeOk && $stillExistsBefore5th && $fifthResult === null && $deletedAfter5th
-            );
         } catch (\Throwable $e) {
             $this->check('Email OTP 5-attempt brute-force lockout deletes row outside rollback (CWE-307)', false, $e->getMessage());
         } finally {
             if ($tempId > 0) {
                 cache()->delete('email_verify_attempts_' . $tempId);
+                $vm->delete($tempId);
             }
-            $vm->where('user_id', $tempUid)->delete();
         }
 
-        // 16) LocationService hyphenated locale (`zh-CN`) query safety & `getCityName` fallback
+        // 16) LocationService RawSql/zh-CN, live state/city resolution, compact payload, limit cap & ProfileService normalization
         $langSvc = service('language');
         $origLoc = $langSvc->getLocale();
         try {
             $langSvc->setLocale('zh');
             $zhCountries = $ls->getCountries('Tur', false);
-            $langSvc->setLocale($origLoc);
-            $lsFallback = new LocationService();
-            $statesProp = new \ReflectionProperty(LocationService::class, 'statesReady');
+            $langSvc->setLocale('de');
+            $lsFallback   = new LocationService();
+            $statesProp   = new \ReflectionProperty(LocationService::class, 'stateTablesPopulated');
+            $countriesPrp = new \ReflectionProperty(LocationService::class, 'countryTablePopulated');
             $statesProp->setValue($lsFallback, false);
-            $cityTr34 = $lsFallback->getCityName('TR', '34');
+            $countriesPrp->setValue($lsFallback, false);
+            $cityTr34      = $lsFallback->getCityName('TR', '34');
+            $deCountryName = $lsFallback->getCountryName('TR');
+            $emptySearch   = $lsFallback->getCountries('nonexistent_country_xyz');
+            $langSvc->setLocale($origLoc);
+
+            $liveStateCity = $ls->getCityName('TR', '2212');
+            $livePlateCity = $ls->getCityName('TR', '05');
+            $phoneBytes    = strlen((string) json_encode($ls->getCountriesWithPhoneCodes()));
+            $cappedCities  = $ls->getCities('US', null, 500);
+            $prepData      = $ps->prepareProfileData([
+                'first_name'         => '  Ali   Veli ',
+                'last_name'          => '  Yılmaz ',
+                'phone_country_code' => '+90',
+                'phone'              => ['malformed_array'],
+                'country'            => 'tr',
+                'nationality'        => '',
+            ]);
+            $prepOk = $prepData['full_name'] === 'Ali Veli Yılmaz'
+                && $prepData['phone_country_code'] === '90'
+                && $prepData['phone'] === null
+                && $prepData['country'] === 'TR'
+                && $prepData['nationality'] === 'TR';
+
             $this->check(
-                'LocationService handles hyphenated JSON locales (zh-CN) & resolves city fallback',
-                is_array($zhCountries) && ($cityTr34->text ?? '') !== ''
+                'LocationService (RawSql, state/city lookup, compact phoneCodes, limit<=100, de fallback) & ProfileService verified',
+                is_array($zhCountries)
+                    && ($cityTr34->text ?? '') !== ''
+                    && $deCountryName === 'Türkei'
+                    && $emptySearch === []
+                    && ($liveStateCity->text ?? '') !== ''
+                    && ($livePlateCity->text ?? '') !== ''
+                    && $phoneBytes < 30000
+                    && count($cappedCities) <= 100
+                    && $prepOk,
+                'phoneCodes=' . $phoneBytes . 'B, usCities=' . count($cappedCities)
             );
         } catch (\Throwable $e) {
             $langSvc->setLocale($origLoc);
-            $this->check('LocationService handles hyphenated JSON locales (zh-CN) & resolves city fallback', false, $e->getMessage());
+            $this->check('LocationService & ProfileService behavioral checks', false, $e->getMessage());
         }
 
         // 17) DeviceSessionFilter path normalization & UserDeviceTracker fail-closed revocation
@@ -430,9 +479,24 @@ final class ProfileSelfTest extends BaseCommand
                 && $skipRef->invoke($dsf, 'support/contact')
                 && ! $skipRef->invoke($dsf, 'profile');
             $unknownRevoke = UserDeviceTracker::revokeSingleDevice(999999991, 'dev_0123456789abcdef');
+
+            // Simulate Shield Session::logout() wiping `_ci4_device_id` before firing `Events::trigger('logout')`
+            $logoutUid = 999999992;
+            $prevDevId = session()->get('_ci4_device_id');
+            UserDeviceTracker::saveRawDeviceMap($logoutUid, [
+                'dev_logout_probe' => ['deviceId' => 'dev_logout_probe', 'sessionId' => 'sid_probe'],
+            ]);
+            session()->set('_ci4_device_id', 'dev_logout_probe');
+            UserDeviceTracker::capturePreLogoutDevice();
+            session()->remove('_ci4_device_id');
+            \CodeIgniter\Events\Events::trigger('logout', (object) ['id' => $logoutUid]);
+            $logoutCleaned = UserDeviceTracker::getRawDeviceMap($logoutUid) === [];
+            UserDeviceTracker::purgeUserSettings($logoutUid);
+            $prevDevId === null ? session()->remove('_ci4_device_id') : session()->set('_ci4_device_id', $prevDevId);
+
             $this->check(
-                'DeviceSessionFilter decodes/skips auth & contact paths and unknown device revocation fails closed',
-                $normPath === 'login' && $skipOk && $unknownRevoke === false
+                'DeviceSessionFilter decodes/skips auth & contact paths, logout removes device after session wipe, and unknown revocation fails closed',
+                $normPath === 'login' && $skipOk && $unknownRevoke === false && $logoutCleaned
             );
         } catch (\Throwable $e) {
             $this->check('DeviceSessionFilter decodes/skips auth & contact paths', false, $e->getMessage());
@@ -507,6 +571,54 @@ final class ProfileSelfTest extends BaseCommand
             Services::resetSingle('security');
             Services::resetSingle('renderer');
         }
+
+        // 18) Behavioral ProfileValidation contract: bcrypt 72-byte password cap & empty-array scalar normalization
+        $valSvc    = service('validation');
+        $valSvc->reset();
+        $longPwd   = str_repeat('ğ', 37); // 74 UTF-8 bytes > 72-byte bcrypt limit
+        $pwdDenied = ! $valSvc->setRules(ProfileValidation::passwordRules(true))->run([
+            'newPassword'     => $longPwd,
+            'confirmPassword' => $longPwd,
+        ]);
+        $normArr   = ProfileValidation::normalizeInput(['phone' => [], 'first_name' => '  Ali  ']);
+        $normOk    = $normArr['phone'] === '' && $normArr['first_name'] === 'Ali';
+        $valSvc->reset();
+        $this->check('ProfileValidation: bcrypt 72-byte max_byte & empty-array scalar normalization verified', $pwdDenied && $normOk);
+
+        // 19) Live schema hardening: profiles NOT NULL, clean-core columns & user_email_verifications FK
+        $profileSchemaOk = true;
+        if ($db->tableExists('profiles')) {
+            $pFields = [];
+            foreach ($db->getFieldData('profiles') as $fd) {
+                $pFields[$fd->name] = (bool) $fd->nullable;
+            }
+            $profileSchemaOk = ($pFields['user_id'] ?? true) === false
+                && ($pFields['first_name'] ?? true) === false
+                && ! array_key_exists('eczane_id', $pFields)
+                && ! array_key_exists('education_level', $pFields);
+        }
+        if ($profileSchemaOk && $db->tableExists('user_email_verifications')) {
+            $hasUevFk = false;
+            foreach ($db->getForeignKeyData('user_email_verifications') as $fk) {
+                if (in_array('user_id', (array) ($fk->column_name ?? []), true)) {
+                    $hasUevFk = true;
+                    break;
+                }
+            }
+            $profileSchemaOk = $hasUevFk;
+        }
+        $this->check('Live profiles NOT NULL, clean-core columns & user_email_verifications FK verified', $profileSchemaOk);
+
+        // 20) Behavioral ProfileModel & UserEmailVerificationModel contracts (ensureUniqueUser null-id guard & zero dead verify methods)
+        $refEnsure   = new \ReflectionMethod(ProfileModel::class, 'ensureUniqueUser');
+        $nullIdEvent = ['id' => null, 'data' => ['user_id' => 1]];
+        $ensureNullOk = $refEnsure->invoke($pm, $nullIdEvent) === $nullIdEvent;
+        $noDeadVerify = ! method_exists($vm, 'verify') && ! method_exists($vm, 'verifyByToken');
+        $emailCaseOk  = ! $vm->isEmailInUseByAnotherUser('', 0);
+        $this->check(
+            'ProfileModel::ensureUniqueUser null-id builder guard & UserEmailVerificationModel dead-method cleanup verified',
+            $ensureNullOk && $noDeadVerify && $emailCaseOk
+        );
 
         CLI::newLine();
         CLI::write($this->fail === 0 ? 'ALL CHECKS PASSED' : "{$this->fail} CHECK(S) FAILED", $this->fail === 0 ? 'green' : 'red');

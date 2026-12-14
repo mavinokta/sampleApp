@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Profile\Libraries;
 
+use CodeIgniter\HTTP\IncomingRequest;
+
 /**
  * UserDeviceTracker (Authenticated User Device & Session Security Tracker Library)
  *
@@ -13,6 +15,11 @@ namespace Modules\Profile\Libraries;
  */
 final class UserDeviceTracker
 {
+    /** @var string In-memory `_ci4_device_id` captured before Shield `Session::logout()` clears session keys */
+    private static string $capturedDeviceId = '';
+
+    /** @var string In-memory `session_id()` captured before Shield `Session::logout()` regenerates the session ID */
+    private static string $capturedSessionId = '';
     /**
      * Parses readable Browser, Operating System, and Icon metadata from a User-Agent string.
      *
@@ -202,10 +209,91 @@ final class UserDeviceTracker
                 $sess->set('_ci4_device_id', $devId);
             }
 
+            if ($devId !== '') {
+                self::$capturedDeviceId = $devId;
+            }
+            $sid = (string) session_id();
+            if ($sid !== '') {
+                self::$capturedSessionId = $sid;
+            }
+
             return $devId;
         } catch (\Throwable $e) {
             return '';
         }
+    }
+
+    /**
+     * Captures `_ci4_device_id` and `session_id()` in memory before controller execution so `Events::on('logout')`
+     * can remove the device after Shield `Session::logout()` clears `$_SESSION` (cookie-less safe `[KI-21]`).
+     *
+     * @return void
+     */
+    public static function capturePreLogoutDevice(): void
+    {
+        try {
+            if (! is_cli() && session_status() !== PHP_SESSION_ACTIVE) {
+                $req        = service('request');
+                $cookieName = (string) (config('Session')->cookieName ?: 'ci_session');
+                if (! ($req instanceof IncomingRequest) || $cookieName === '' || $req->getCookie($cookieName) === null) {
+                    return;
+                }
+            }
+            $devId = (string) (session()->get('_ci4_device_id') ?? '');
+            if ($devId !== '') {
+                self::$capturedDeviceId = $devId;
+            }
+            $sid = (string) session_id();
+            if ($sid !== '') {
+                self::$capturedSessionId = $sid;
+            }
+        } catch (\Throwable $e) {
+        }
+    }
+
+    /**
+     * Removes the signing-out browser device from `Profile.userDevices` via live or pre-captured device/session ID.
+     *
+     * @param int $userId Target Shield user ID
+     *
+     * @return bool True when a device entry was matched and removed
+     */
+    public static function removeCurrentDeviceOnLogout(int $userId): bool
+    {
+        if ($userId <= 0) {
+            return false;
+        }
+
+        try {
+            $hasSess   = is_cli() || session_status() === PHP_SESSION_ACTIVE;
+            $liveDevId = $hasSess ? (string) (session()->get('_ci4_device_id') ?? '') : '';
+            $devId     = $liveDevId !== '' ? $liveDevId : self::$capturedDeviceId;
+            $sid       = self::$capturedSessionId;
+
+            self::$capturedDeviceId  = '';
+            self::$capturedSessionId = '';
+
+            $map = self::getRawDeviceMap($userId);
+            if ($devId !== '' && isset($map[$devId])) {
+                unset($map[$devId]);
+                self::saveRawDeviceMap($userId, $map);
+
+                return true;
+            }
+            if ($sid !== '') {
+                foreach ($map as $key => $info) {
+                    if ((string) ($info['sessionId'] ?? '') === $sid) {
+                        unset($map[$key]);
+                        self::saveRawDeviceMap($userId, $map);
+
+                        return true;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+
+        return false;
     }
 
     /**

@@ -8,7 +8,6 @@ use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\Profile\Models\ProfileModel;
 use Modules\ThemeMng\Controllers\WebBaseController;
-use Modules\UserMng\Entities\User;
 use Modules\UserMng\Models\UserModel;
 use Modules\UserMng\Validation\UserMngValidation;
 use Psr\Log\LoggerInterface;
@@ -176,7 +175,7 @@ final class UserMngAddController extends WebBaseController
                 ->with('errors', $errs);
         }
 
-        $user           = new User();
+        $user           = $this->userModel->createNewUser();
         $user->username = $input['username'];
         $user->email    = $input['email'];
         $user->password = $input['password'];

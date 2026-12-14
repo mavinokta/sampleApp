@@ -271,7 +271,7 @@ final class RoleAccessPolicyLibrary
             $isPending = false;
         }
 
-        $guestAuthPaths = ['login', 'register', 'forgot-password', 'sifremi-unuttum', 'magic-link'];
+        $guestAuthPaths = ['login', 'register', 'forgot-password', 'magic-link'];
         if ($isLoggedIn && in_array($relLower, $guestAuthPaths, true)) {
             return $safeFallback;
         }

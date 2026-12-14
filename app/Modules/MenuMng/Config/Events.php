@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+namespace Modules\MenuMng\Config;
+
 use CodeIgniter\Events\Events;
 use Modules\MenuMng\Models\MenuModel;
 
@@ -11,8 +13,4 @@ use Modules\MenuMng\Models\MenuModel;
  * Clears in-memory and file-backed menu/language caches whenever the global
  * `system.cache_cleared` event is triggered.
  */
-Events::on('system.cache_cleared', static function (): void {
-    if (class_exists(MenuModel::class)) {
-        MenuModel::clearCache();
-    }
-});
+Events::on('system.cache_cleared', [MenuModel::class, 'clearCache']);

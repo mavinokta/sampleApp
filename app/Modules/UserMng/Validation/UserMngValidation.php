@@ -26,7 +26,9 @@ final class UserMngValidation
     {
         $cleaned = [];
         foreach ($input as $key => $value) {
-            if (is_string($value)) {
+            if (is_array($value)) {
+                $cleaned[$key] = $value === [] ? '' : $value;
+            } elseif (is_string($value)) {
                 $trimmed = trim($value);
                 if (in_array(strtolower($trimmed), ['null', 'undefined'], true)) {
                     $cleaned[$key] = '';
@@ -67,11 +69,12 @@ final class UserMngValidation
                 'in_list' => 'UserMng.validation.groups.invalid',
             ];
         }
+        $minLength       = max(1, (int) (config('Auth')->minimumPasswordLength ?? 8));
         $passwordMaxRule = Passwords::getMaxLengthRule();
 
         return [
             'username' => [
-                'label'  => lang('UserMng.username'),
+                'label'  => 'UserMng.username',
                 'rules'  => [
                     'required',
                     'min_length[3]',
@@ -88,7 +91,7 @@ final class UserMngValidation
                 ],
             ],
             'email' => [
-                'label'  => lang('UserMng.email'),
+                'label'  => 'UserMng.email',
                 'rules'  => [
                     'required',
                     'max_length[254]',
@@ -103,8 +106,8 @@ final class UserMngValidation
                 ],
             ],
             'password' => [
-                'label'  => lang('UserMng.password'),
-                'rules'  => ['required', 'min_length[8]', $passwordMaxRule],
+                'label'  => 'UserMng.password',
+                'rules'  => ['required', "min_length[{$minLength}]", $passwordMaxRule],
                 'errors' => [
                     'required'   => 'UserMng.addmodul.password_required',
                     'min_length' => 'UserMng.addmodul.password_required',
@@ -113,7 +116,7 @@ final class UserMngValidation
                 ],
             ],
             'password_confirm' => [
-                'label'  => lang('UserMng.password_confirm'),
+                'label'  => 'UserMng.password_confirm',
                 'rules'  => ['required', 'matches[password]'],
                 'errors' => [
                     'required' => 'UserMng.addmodul.password_confirm_required',
@@ -121,30 +124,32 @@ final class UserMngValidation
                 ],
             ],
             'first_name' => [
-                'label'  => lang('UserMng.name'),
-                'rules'  => ['required', 'min_length[2]', 'max_length[50]'],
+                'label'  => 'UserMng.name',
+                'rules'  => ['required', 'min_length[2]', 'max_length[50]', 'regex_match[/^[\p{L}\p{M}\s.\'-]+$/u]'],
                 'errors' => [
-                    'required'   => 'UserMng.validation.firstName.required',
-                    'min_length' => 'UserMng.validation.firstName.minLength',
-                    'max_length' => 'UserMng.validation.firstName.maxLength',
+                    'required'    => 'UserMng.validation.firstName.required',
+                    'min_length'  => 'UserMng.validation.firstName.minLength',
+                    'max_length'  => 'UserMng.validation.firstName.maxLength',
+                    'regex_match' => 'UserMng.validation.firstName.regex_match',
                 ],
             ],
             'last_name' => [
-                'label'  => lang('UserMng.lastName'),
-                'rules'  => ['required', 'min_length[2]', 'max_length[50]'],
+                'label'  => 'UserMng.lastName',
+                'rules'  => ['required', 'min_length[2]', 'max_length[50]', 'regex_match[/^[\p{L}\p{M}\s.\'-]+$/u]'],
                 'errors' => [
-                    'required'   => 'UserMng.validation.lastName.required',
-                    'min_length' => 'UserMng.validation.lastName.minLength',
-                    'max_length' => 'UserMng.validation.lastName.maxLength',
+                    'required'    => 'UserMng.validation.lastName.required',
+                    'min_length'  => 'UserMng.validation.lastName.minLength',
+                    'max_length'  => 'UserMng.validation.lastName.maxLength',
+                    'regex_match' => 'UserMng.validation.lastName.regex_match',
                 ],
             ],
             'group' => [
-                'label'  => lang('UserMng.user_group'),
+                'label'  => 'UserMng.user_group',
                 'rules'  => $groupRules,
                 'errors' => $groupErrors,
             ],
             'active' => [
-                'label'  => lang('UserMng.status'),
+                'label'  => 'UserMng.status',
                 'rules'  => ['permit_empty', 'in_list[0,1,true,false]'],
                 'errors' => [
                     'in_list' => 'UserMng.validation.status.invalid',
@@ -166,25 +171,27 @@ final class UserMngValidation
 
         return [
             'first_name' => [
-                'label'  => lang('UserMng.name'),
-                'rules'  => ['required', 'min_length[2]', 'max_length[50]'],
+                'label'  => 'UserMng.name',
+                'rules'  => ['required', 'min_length[2]', 'max_length[50]', 'regex_match[/^[\p{L}\p{M}\s.\'-]+$/u]'],
                 'errors' => [
-                    'required'   => 'UserMng.validation.firstName.required',
-                    'min_length' => 'UserMng.validation.firstName.minLength',
-                    'max_length' => 'UserMng.validation.firstName.maxLength',
+                    'required'    => 'UserMng.validation.firstName.required',
+                    'min_length'  => 'UserMng.validation.firstName.minLength',
+                    'max_length'  => 'UserMng.validation.firstName.maxLength',
+                    'regex_match' => 'UserMng.validation.firstName.regex_match',
                 ],
             ],
             'last_name' => [
-                'label'  => lang('UserMng.lastName'),
-                'rules'  => ['required', 'min_length[2]', 'max_length[50]'],
+                'label'  => 'UserMng.lastName',
+                'rules'  => ['required', 'min_length[2]', 'max_length[50]', 'regex_match[/^[\p{L}\p{M}\s.\'-]+$/u]'],
                 'errors' => [
-                    'required'   => 'UserMng.validation.lastName.required',
-                    'min_length' => 'UserMng.validation.lastName.minLength',
-                    'max_length' => 'UserMng.validation.lastName.maxLength',
+                    'required'    => 'UserMng.validation.lastName.required',
+                    'min_length'  => 'UserMng.validation.lastName.minLength',
+                    'max_length'  => 'UserMng.validation.lastName.maxLength',
+                    'regex_match' => 'UserMng.validation.lastName.regex_match',
                 ],
             ],
             'phone_country_code' => [
-                'label'  => lang('UserMng.phone'),
+                'label'  => 'UserMng.phone_country_code',
                 'rules'  => ['permit_empty', 'max_length[5]', 'regex_match[/^\+?[0-9]{1,4}$/]'],
                 'errors' => [
                     'max_length'  => 'UserMng.validation.phoneCountryCode.invalid',
@@ -192,7 +199,7 @@ final class UserMngValidation
                 ],
             ],
             'phone' => [
-                'label'  => lang('UserMng.phone'),
+                'label'  => 'UserMng.phone',
                 'rules'  => ['permit_empty', 'min_length[7]', 'max_length[20]', 'regex_match[/^[0-9+\-\s()]+$/]'],
                 'errors' => [
                     'min_length'  => 'UserMng.validation.phone.minLength',
@@ -201,7 +208,7 @@ final class UserMngValidation
                 ],
             ],
             'age' => [
-                'label'  => lang('UserMng.age'),
+                'label'  => 'UserMng.age',
                 'rules'  => ['permit_empty', 'integer', 'greater_than[0]', 'less_than[150]'],
                 'errors' => [
                     'integer'      => 'UserMng.validation.age.numeric',
@@ -210,14 +217,14 @@ final class UserMngValidation
                 ],
             ],
             'gender' => [
-                'label'  => lang('UserMng.gender'),
+                'label'  => 'UserMng.gender',
                 'rules'  => ['permit_empty', "in_list[{$genderList}]"],
                 'errors' => [
                     'in_list' => 'UserMng.validation.gender.invalid',
                 ],
             ],
             'country' => [
-                'label'  => lang('UserMng.country'),
+                'label'  => 'UserMng.country',
                 'rules'  => ['permit_empty', 'max_length[8]', 'alpha_numeric'],
                 'errors' => [
                     'max_length'    => 'UserMng.validation.country.invalid',
@@ -225,21 +232,21 @@ final class UserMngValidation
                 ],
             ],
             'city' => [
-                'label'  => lang('UserMng.city'),
+                'label'  => 'UserMng.city',
                 'rules'  => ['permit_empty', 'max_length[20]'],
                 'errors' => [
                     'max_length' => 'UserMng.validation.city.maxLength',
                 ],
             ],
             'nationality' => [
-                'label'  => lang('UserMng.country'),
+                'label'  => 'UserMng.nationality',
                 'rules'  => ['permit_empty', 'max_length[50]'],
                 'errors' => [
                     'max_length' => 'UserMng.validation.nationality.maxLength',
                 ],
             ],
             'active' => [
-                'label'  => lang('UserMng.status'),
+                'label'  => 'UserMng.status',
                 'rules'  => ['permit_empty', 'in_list[0,1,true,false]'],
                 'errors' => [
                     'in_list' => 'UserMng.validation.status.invalid',
@@ -255,12 +262,13 @@ final class UserMngValidation
      */
     public static function passwordRules(): array
     {
+        $minLength       = max(1, (int) (config('Auth')->minimumPasswordLength ?? 8));
         $passwordMaxRule = Passwords::getMaxLengthRule();
 
         return [
             'newPassword' => [
-                'label'  => lang('UserMng.security.new_password'),
-                'rules'  => ['required', 'min_length[8]', $passwordMaxRule],
+                'label'  => 'UserMng.security.new_password',
+                'rules'  => ['required', "min_length[{$minLength}]", $passwordMaxRule],
                 'errors' => [
                     'required'   => 'UserMng.password_new_req',
                     'min_length' => 'UserMng.password_min_length',
@@ -269,7 +277,7 @@ final class UserMngValidation
                 ],
             ],
             'confirmPassword' => [
-                'label'  => lang('UserMng.security.confirm_password'),
+                'label'  => 'UserMng.security.confirm_password',
                 'rules'  => ['required', 'matches[newPassword]'],
                 'errors' => [
                     'required' => 'UserMng.password_confirm_req',
@@ -288,7 +296,7 @@ final class UserMngValidation
     {
         return [
             'notes' => [
-                'label'  => lang('UserMng.admin_notes_label'),
+                'label'  => 'UserMng.admin_notes_label',
                 'rules'  => ['permit_empty', 'max_length[5000]'],
                 'errors' => [
                     'max_length' => 'UserMng.validation.notes.maxLength',
@@ -308,7 +316,7 @@ final class UserMngValidation
     {
         return [
             $field => [
-                'label'  => lang('UserMng.profile_image.title'),
+                'label'  => 'UserMng.profile_image.title',
                 'rules'  => [
                     "uploaded[{$field}]",
                     "is_image[{$field}]",

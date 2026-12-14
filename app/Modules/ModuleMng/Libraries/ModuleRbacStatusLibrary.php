@@ -471,7 +471,7 @@ final class ModuleRbacStatusLibrary
             '/permission-users',
         ];
 
-        $legacyAliasPaths = array_merge(['/forgot-password', '/sifremi-unuttum', '/mylogin', '/maintenance'], array_map('strval', (array) ($mod['hiddenRoutes'] ?? [])));
+        $legacyAliasPaths = array_merge(['/forgot-password', '/mylogin', '/maintenance'], array_map('strval', (array) ($mod['hiddenRoutes'] ?? [])));
 
         $pages = [];
         $seen  = [];

@@ -41,6 +41,7 @@ final class CreateShieldMenuItemsTable extends Migration
                 'title' => [
                     'type'       => 'VARCHAR',
                     'constraint' => 255,
+                    'null'       => false,
                 ],
                 'title_lang' => [
                     'type'    => 'TEXT',
@@ -75,16 +76,19 @@ final class CreateShieldMenuItemsTable extends Migration
                     'type'       => 'INT',
                     'constraint' => 11,
                     'default'    => 0,
+                    'null'       => false,
                 ],
                 'is_header' => [
                     'type'       => 'TINYINT',
                     'constraint' => 1,
                     'default'    => 0,
+                    'null'       => false,
                 ],
                 'is_active' => [
                     'type'       => 'TINYINT',
                     'constraint' => 1,
                     'default'    => 1,
+                    'null'       => false,
                 ],
                 'created_at' => [
                     'type' => 'DATETIME',

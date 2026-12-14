@@ -5,42 +5,24 @@ declare(strict_types=1);
 namespace Modules\LegalMng\Config;
 
 use CodeIgniter\Events\Events;
-use Config\Database;
-use Modules\LegalMng\Database\Seeds\LegalInitSeeder;
 use Modules\LegalMng\Libraries\LegalRenderer;
 use Modules\LegalMng\Models\LegalPageModel;
-use Modules\ModuleMng\Libraries\ModuleManager;
 
 /**
  * LegalMng Module Official CodeIgniter 4 Event Listeners (`app/Modules/LegalMng/Config/Events.php`).
  *
- * Operates under the Zero-Hook principle without modifying business modules (`Biblio`, `Rx`, `Medlax`, `Sample`, `Yxl`):
- * 1. `module.sql_synced`: Seeds the 4 core legal pages (`about`, `kvkk`, `terms`, `privacy`) when `legalmng` is synchronized.
- * 2. `landing.rendered`: Injects footer legal links, cookie preferences modal, and cookie banner into landing footers.
- * 3. `auth.register_form`: Injects dynamic `show_in_register` privacy notices, consent checkbox, and marketing opt-in into `/register`.
- * 4. `auth.footer`: Injects legal links, cookie preferences modal, and cookie banner into auth footers.
- * 5. `layout.head_state`: Supplies global footer legal links to administration layouts (`layout/tailwind.php` & `AdminLayout.vue`).
- * 6. `register` (Official CodeIgniter Shield event): Records accepted legal slugs, marketing opt-in, and IP address in `activity_logs`.
- * 7. `system.cache_cleared`: Flushes resolved legal link, policy, and imprint caches when system caches are cleared.
+ * Operates under the Zero-Hook principle without modifying business modules (`Biblio`, `Rx`, `Medlax`, `Sample`, `Yxl`).
+ * The 4 core legal pages (`about`, `kvkk`, `terms`, `privacy`) are seeded once per sync by the manifest
+ * `seeder` (`Config/Module.php` → `LegalInitSeeder`) executed in `ModuleSyncSetupLibrary::syncModuleSetup()`.
+ * 1. `landing.rendered`: Injects footer legal links, cookie preferences modal, and cookie banner into landing footers.
+ * 2. `auth.register_form`: Injects dynamic `show_in_register` privacy notices, consent checkbox, and marketing opt-in into `/register`.
+ * 3. `auth.footer`: Injects legal links, cookie preferences modal, and cookie banner into auth footers.
+ * 4. `layout.head_state`: Supplies global footer legal links to administration layouts (`layout/tailwind.php` & `AdminLayout.vue`).
+ * 5. `register` (Official CodeIgniter Shield event): Records accepted legal slugs, marketing opt-in, and IP address in `activity_logs`.
+ * 6. `system.cache_cleared`: Flushes resolved legal link, policy, and imprint caches when system caches are cleared.
  */
-Events::on('module.sql_synced', static function (string $moduleKey): void {
-    if (! class_exists(ModuleManager::class) || ! ModuleManager::isInstalled('legalmng') || ! LegalRenderer::isEnabled()) {
-        return;
-    }
-
-    if ($moduleKey !== 'legalmng') {
-        return;
-    }
-
-    try {
-        Database::seeder()->call(LegalInitSeeder::class);
-    } catch (\Throwable $e) {
-        log_message('error', '[LegalMng] Seeder execution during module.sql_synced failed: ' . $e->getMessage());
-    }
-});
-
 Events::on('landing.rendered', static function (\ArrayObject $payload): void {
-    if (! class_exists(ModuleManager::class) || ! ModuleManager::isInstalled('legalmng') || ! LegalRenderer::isEnabled()) {
+    if (! LegalRenderer::isEnabled()) {
         return;
     }
 
@@ -48,7 +30,7 @@ Events::on('landing.rendered', static function (\ArrayObject $payload): void {
 });
 
 Events::on('auth.register_form', static function (\ArrayObject $payload): void {
-    if (! class_exists(ModuleManager::class) || ! ModuleManager::isInstalled('legalmng') || ! LegalRenderer::isEnabled()) {
+    if (! LegalRenderer::isEnabled()) {
         return;
     }
 
@@ -56,7 +38,7 @@ Events::on('auth.register_form', static function (\ArrayObject $payload): void {
 });
 
 Events::on('auth.footer', static function (\ArrayObject $payload): void {
-    if (! class_exists(ModuleManager::class) || ! ModuleManager::isInstalled('legalmng') || ! LegalRenderer::isEnabled()) {
+    if (! LegalRenderer::isEnabled()) {
         return;
     }
 
@@ -64,7 +46,7 @@ Events::on('auth.footer', static function (\ArrayObject $payload): void {
 });
 
 Events::on('layout.head_state', static function (\ArrayObject $payload): void {
-    if (! class_exists(ModuleManager::class) || ! ModuleManager::isInstalled('legalmng') || ! LegalRenderer::isEnabled()) {
+    if (! LegalRenderer::isEnabled()) {
         return;
     }
 
@@ -72,11 +54,7 @@ Events::on('layout.head_state', static function (\ArrayObject $payload): void {
 });
 
 Events::on('register', static function (mixed $user): void {
-    if (is_cli()) {
-        return;
-    }
-
-    if (! class_exists(ModuleManager::class) || ! ModuleManager::isInstalled('legalmng') || ! LegalRenderer::isEnabled()) {
+    if (is_cli() || ! LegalRenderer::isEnabled()) {
         return;
     }
 
@@ -113,6 +91,4 @@ Events::on('register', static function (mixed $user): void {
     }
 });
 
-Events::on('system.cache_cleared', static function (): void {
-    LegalPageModel::clearResolvedCache();
-});
+Events::on('system.cache_cleared', [LegalPageModel::class, 'clearResolvedCache']);

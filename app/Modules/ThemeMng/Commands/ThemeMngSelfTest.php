@@ -147,11 +147,10 @@ final class ThemeMngSelfTest extends BaseCommand
             $getRoutes['landing'],
             $getRoutes['landing/([^/]+)'],
             $getRoutes['preview-page/([^/]+)'],
-            $getRoutes['switch-engine/([^/]+)'],
             $getRoutes['switch-language/([^/]+)'],
             $postRoutes['switch-engine/([^/]+)'],
             $postRoutes['switch-language/([^/]+)']
-        );
+        ) && ! isset($getRoutes['switch-engine/([^/]+)']);
         $hasReg = isset($authGroups->permissions['theme.access'], $authGroups->permissions['theme.action'], $authGroups->permissions['theme.view'])
             && $routingCfg->defaultNamespace === 'Modules\\ThemeMng\\Controllers'
             && isset($pagerCfg->templates['tailwind'])
@@ -502,6 +501,9 @@ final class ThemeMngSelfTest extends BaseCommand
         // 13..17. Behavioral Regression Suite (`ThemeMngSelfTestHelperLibrary`)
         $csrfCheck = \Modules\ThemeMng\Libraries\ThemeMngSelfTestHelperLibrary::verifyCsrfRefreshContract();
         $this->assertCheck('13. Home::csrfRefresh() token, dynamic header & no-store contract verified', $csrfCheck['ok'], $csrfCheck['detail']);
+
+        $notFoundCheck = \Modules\ThemeMng\Libraries\ThemeMngSelfTestHelperLibrary::verify404OverrideContract();
+        $this->assertCheck('13b. Routing::$override404 -> Home::show404 HTML/JSON 404 contract verified', $notFoundCheck['ok'], $notFoundCheck['detail']);
 
         $engineCheck = \Modules\ThemeMng\Libraries\ThemeMngSelfTestHelperLibrary::verifyEngineResolutionAndHybridRestore();
         $this->assertCheck('14. LayoutViewData::resolveActiveEngine(), null-session hybrid restore & engine lock verified', $engineCheck['ok'], $engineCheck['detail']);

@@ -36,7 +36,7 @@ final class AddProfilePerformanceIndexes extends Migration
     {
         $indexes = $this->db->getIndexData($table);
 
-        return isset($indexes[$index]);
+        return isset($indexes[$index]) || isset($indexes[$this->db->DBPrefix . $index]);
     }
 
     /**
@@ -52,8 +52,8 @@ final class AddProfilePerformanceIndexes extends Migration
             if (! $this->db->tableExists('profiles')) {
                 $this->forge->addField([
                     'id'                 => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'auto_increment' => true],
-                    'user_id'            => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true],
-                    'first_name'         => ['type' => 'VARCHAR', 'constraint' => 50],
+                    'user_id'            => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'null' => false],
+                    'first_name'         => ['type' => 'VARCHAR', 'constraint' => 50, 'null' => false],
                     'last_name'          => ['type' => 'VARCHAR', 'constraint' => 50, 'null' => true],
                     'full_name'          => ['type' => 'VARCHAR', 'constraint' => 100, 'null' => true],
                     'phone_country_code' => ['type' => 'VARCHAR', 'constraint' => 5, 'null' => true],
@@ -74,7 +74,8 @@ final class AddProfilePerformanceIndexes extends Migration
                 $this->forge->addKey(['country', 'city'], false, false, 'idx_profile_country_city');
                 $usersTable = config('Auth')->tables['users'] ?? 'shield_users';
                 if ($this->db->tableExists($usersTable)) {
-                    $this->forge->addForeignKey('user_id', $usersTable, 'id', 'CASCADE', 'CASCADE', 'fk_user_account');
+                    $fkName = $this->db->DBDriver === 'SQLite3' ? '' : 'fk_user_account';
+                    $this->forge->addForeignKey('user_id', $usersTable, 'id', 'CASCADE', 'CASCADE', $fkName);
                 }
                 $this->forge->createTable('profiles', true);
             } elseif (! $this->db->fieldExists('notes', 'profiles') && ! $this->db->fieldExists('profileNotes', 'profiles')) {
@@ -91,12 +92,12 @@ final class AddProfilePerformanceIndexes extends Migration
             if (! $this->db->tableExists('user_email_verifications')) {
                 $this->forge->addField([
                     'id'            => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'auto_increment' => true],
-                    'user_id'       => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true],
-                    'current_email' => ['type' => 'VARCHAR', 'constraint' => 255],
-                    'new_email'     => ['type' => 'VARCHAR', 'constraint' => 255],
-                    'token'         => ['type' => 'VARCHAR', 'constraint' => 64],
-                    'code'          => ['type' => 'VARCHAR', 'constraint' => 10],
-                    'expires_at'    => ['type' => 'DATETIME'],
+                    'user_id'       => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'null' => false],
+                    'current_email' => ['type' => 'VARCHAR', 'constraint' => 255, 'null' => false],
+                    'new_email'     => ['type' => 'VARCHAR', 'constraint' => 255, 'null' => false],
+                    'token'         => ['type' => 'VARCHAR', 'constraint' => 64, 'null' => false],
+                    'code'          => ['type' => 'VARCHAR', 'constraint' => 10, 'null' => false],
+                    'expires_at'    => ['type' => 'DATETIME', 'null' => false],
                     'verified_at'   => ['type' => 'DATETIME', 'null' => true],
                     'created_at'    => ['type' => 'DATETIME', 'null' => true],
                 ]);
@@ -105,6 +106,11 @@ final class AddProfilePerformanceIndexes extends Migration
                 $this->forge->addKey('token', false, false, 'idx_uev_token');
                 $this->forge->addKey('code', false, false, 'idx_uev_code');
                 $this->forge->addKey(['user_id', 'verified_at', 'expires_at'], false, false, 'idx_uev_user_verified_expires');
+                $usersTable = config('Auth')->tables['users'] ?? 'shield_users';
+                if ($this->db->tableExists($usersTable)) {
+                    $uevFkName = $this->db->DBDriver === 'SQLite3' ? '' : 'fk_uev_user_account';
+                    $this->forge->addForeignKey('user_id', $usersTable, 'id', 'CASCADE', 'CASCADE', $uevFkName);
+                }
                 $this->forge->createTable('user_email_verifications', true);
             }
 
@@ -113,6 +119,7 @@ final class AddProfilePerformanceIndexes extends Migration
                     continue;
                 }
                 $added = false;
+                $this->forge->reset();
                 foreach ($defs as $name => $cols) {
                     if ($this->indexExists($table, $name)) {
                         continue;

@@ -106,8 +106,208 @@ final class Ci4AuditCoreChecksLibrary
         return array_merge(
             $configViolations,
             self::auditCrossModuleFilterCollisions($modules),
+            self::auditDuplicateSeederRegistrations($modulesDir, $modules),
+            self::auditRegistrarPropertyContracts($modulesDir, $modules),
+            self::auditCoreRuntimeSecurityContracts($modulesDir),
             Ci4AuditSecurityAndParityLibrary::auditCoreOptionalBoundaries($modulesDir, $modules)
         );
+    }
+
+    /**
+     * Prevents duplicate seeder execution when a module declares a seeder class in `Config/Module.php`
+     * (`seeder` / `seeders`) AND also invokes the same seeder class inside `Config/Events.php` (`module.sql_synced`).
+     *
+     * @param string       $modulesDir Absolute path to `app/Modules`
+     * @param list<string> $modules    Discovered module directory names
+     *
+     * @return list<string> List of duplicate-seeder violation messages
+     */
+    private static function auditDuplicateSeederRegistrations(string $modulesDir, array $modules): array
+    {
+        $failures = [];
+
+        foreach ($modules as $mod) {
+            $modFile    = $modulesDir . '/' . $mod . '/Config/Module.php';
+            $eventsFile = $modulesDir . '/' . $mod . '/Config/Events.php';
+            if (! is_file($modFile) || ! is_file($eventsFile)) {
+                continue;
+            }
+
+            $modData = include $modFile;
+            if (! is_array($modData)) {
+                continue;
+            }
+
+            $declaredSeeders = [];
+            if (! empty($modData['seeder']) && is_string($modData['seeder'])) {
+                $declaredSeeders[] = $modData['seeder'];
+            }
+            foreach ((array) ($modData['seeders'] ?? []) as $seederClass) {
+                if (is_string($seederClass) && $seederClass !== '') {
+                    $declaredSeeders[] = $seederClass;
+                }
+            }
+            if ($declaredSeeders === []) {
+                continue;
+            }
+
+            $eventsCode = Ci4AuditManifestValidationLibrary::stripComments((string) file_get_contents($eventsFile));
+            if (! str_contains($eventsCode, 'module.sql_synced')) {
+                continue;
+            }
+
+            $modKey = (string) ($modData['key'] ?? strtolower($mod));
+            if (preg_match('/\$moduleKey\s*===\s*[\'"]' . preg_quote($modKey, '/') . '[\'"][^\{]*\{\s*return\s*;/s', $eventsCode)) {
+                continue;
+            }
+
+            foreach (array_unique($declaredSeeders) as $seederFqcn) {
+                $parts     = explode('\\', ltrim($seederFqcn, '\\'));
+                $shortName = (string) end($parts);
+                if ($shortName === '') {
+                    continue;
+                }
+                if (preg_match('/->call\s*\([^;\)]*' . preg_quote($shortName, '/') . '/i', $eventsCode)) {
+                    $failures[] = "{$mod}: Çift seeder çalıştırması — '{$shortName}' hem Config/Module.php hem Config/Events.php (module.sql_synced) içinde çağrılıyor";
+                }
+            }
+        }
+
+        return $failures;
+    }
+
+    /**
+     * Verifies every `Config/Registrar.php` method targets an existing Config class, returns only real properties,
+     * avoids redundant scalar overrides identical to stock `app/Config/*` defaults, and avoids dead `setting('Site.*')`
+     * lookups inside `Registrar::Auth()`.
+     *
+     * @param string       $modulesDir Absolute path to `app/Modules`
+     * @param list<string> $modules    Discovered module directory names
+     *
+     * @return list<string> List of registrar contract violation messages
+     */
+    private static function auditRegistrarPropertyContracts(string $modulesDir, array $modules): array
+    {
+        $failures       = [];
+        $configPrefixes = [
+            'Config\\',
+            'CodeIgniter\\Shield\\Config\\',
+            'CodeIgniter\\Settings\\Config\\',
+            'CodeIgniter\\Queue\\Config\\',
+        ];
+
+        foreach ($modules as $mod) {
+            $regClass = "Modules\\{$mod}\\Config\\Registrar";
+            if (! class_exists($regClass)) {
+                continue;
+            }
+
+            $regRef = new \ReflectionClass($regClass);
+            foreach ($regRef->getMethods(\ReflectionMethod::IS_PUBLIC | \ReflectionMethod::IS_STATIC) as $method) {
+                $methodName = $method->getName();
+                if (str_starts_with($methodName, '__')) {
+                    continue;
+                }
+
+                $targetClass = null;
+                foreach ($configPrefixes as $prefix) {
+                    if (class_exists($prefix . $methodName)) {
+                        $targetClass = $prefix . $methodName;
+                        break;
+                    }
+                }
+                if ($targetClass === null) {
+                    $failures[] = "{$mod}: Registrar::{$methodName}() için hedef Config sınıfı bulunamadı";
+                    continue;
+                }
+
+                $returned = $regClass::{$methodName}();
+                if (! is_array($returned)) {
+                    $failures[] = "{$mod}: Registrar::{$methodName}() dizi döndürmelidir";
+                    continue;
+                }
+
+                $targetRef     = new \ReflectionClass($targetClass);
+                $stockDefaults = $targetRef->getDefaultProperties();
+
+                foreach ($returned as $propKey => $propVal) {
+                    $propName = (string) $propKey;
+                    if (! $targetRef->hasProperty($propName)) {
+                        $failures[] = "{$mod}: Registrar::{$methodName}() tanımsız özellik döndürüyor ('{$propName}')";
+                        continue;
+                    }
+                    if (
+                        array_key_exists($propName, $stockDefaults)
+                        && (is_scalar($propVal) || $propVal === null)
+                        && $propVal === $stockDefaults[$propName]
+                    ) {
+                        $failures[] = "{$mod}: Registrar::{$methodName}() stok varsayılanla birebir aynı gereksiz değer döndürüyor ('{$propName}')";
+                    }
+                }
+            }
+
+            $regFile = $modulesDir . '/' . $mod . '/Config/Registrar.php';
+            if (is_file($regFile) && method_exists($regClass, 'Auth')) {
+                $regCode = Ci4AuditManifestValidationLibrary::stripComments((string) file_get_contents($regFile));
+                if (preg_match('/function\s+Auth\s*\([^)]*\)[^{]*\{(.*?)\n    \}/s', $regCode, $authMatch)) {
+                    if (preg_match('/setting\s*\(\s*[\'"]Site\./', $authMatch[1])) {
+                        $failures[] = "{$mod}: Registrar::Auth() içinde gereksiz setting('Site.*') çağrısı yasak (resmi setting('Auth.*') kullanılmalı)";
+                    }
+                }
+            }
+        }
+
+        return $failures;
+    }
+
+    /**
+     * Verifies core runtime security contracts: official `Config\Routing::$override404`,
+     * `$required` before/after security filter placement (`core_runtime`, `ip_guard`, `csp_guard`, `secureheaders`),
+     * and subfolder-safe CSP `report-uri` (`site_url('csp-report')`) in `CspPolicyLibrary::configureNativeCsp()`.
+     *
+     * @param string $modulesDir Absolute path to `app/Modules`
+     *
+     * @return list<string> List of runtime security contract violation messages
+     */
+    private static function auditCoreRuntimeSecurityContracts(string $modulesDir): array
+    {
+        $failures = [];
+
+        $routing     = config('Routing');
+        $override404 = is_string($routing->override404 ?? null) ? trim($routing->override404) : '';
+        if ($override404 === '' || ! str_contains($override404, '::')) {
+            $failures[] = 'Routing::$override404 tanımlı değil (404 yanıtlarında $required[after] güvenlik başlıkları için zorunlu)';
+        } else {
+            [$cls404, $method404] = explode('::', $override404, 2);
+            if (! class_exists($cls404) || ! method_exists($cls404, $method404)) {
+                $failures[] = "Routing::\$override404 hedefi bulunamadı ('{$override404}')";
+            }
+        }
+
+        $filters   = config('Filters');
+        $reqBefore = (array) ($filters->required['before'] ?? []);
+        $reqAfter  = (array) ($filters->required['after'] ?? []);
+
+        foreach (['core_runtime', 'ip_guard', 'csp_guard'] as $reqFilter) {
+            if (! in_array($reqFilter, $reqBefore, true)) {
+                $failures[] = "Filters::\$required['before'] içinde '{$reqFilter}' eksik";
+            }
+        }
+        foreach (['secureheaders', 'csp_guard', 'ip_guard'] as $reqFilter) {
+            if (! in_array($reqFilter, $reqAfter, true)) {
+                $failures[] = "Filters::\$required['after'] içinde '{$reqFilter}' eksik";
+            }
+        }
+
+        $cspLibFile = $modulesDir . '/SettingsMng/Libraries/CspPolicyLibrary.php';
+        if (is_file($cspLibFile)) {
+            $cspCode = Ci4AuditManifestValidationLibrary::stripComments((string) file_get_contents($cspLibFile));
+            if (! preg_match('/setReportURI\s*\(\s*site_url\s*\(\s*[\'"]csp-report[\'"]\s*\)\s*\)/', $cspCode)) {
+                $failures[] = "SettingsMng/Libraries/CspPolicyLibrary.php: configureNativeCsp() içinde alt-klasör güvenli setReportURI(site_url('csp-report')) eksik";
+            }
+        }
+
+        return $failures;
     }
 
     /**

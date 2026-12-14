@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ModuleMng\Models;
 
+use CodeIgniter\Database\ConnectionInterface;
 use CodeIgniter\Model;
 use Modules\ModuleMng\Libraries\AuditLogIntegrityLibrary;
 
@@ -64,6 +65,7 @@ final class SystemActivityLogModel extends Model
      * @param int                       $recordId       Target record ID (defaults to `0`)
      * @param array<string, mixed>|null $details        JSON-serializable change details
      * @param int|null                  $explicitUserId Optional explicit actor ID for pre-login flows (`register` events)
+     * @param ConnectionInterface|null  $db             Optional database connection override
      *
      * @return bool
      */
@@ -72,10 +74,11 @@ final class SystemActivityLogModel extends Model
         string $action,
         int $recordId = 0,
         ?array $details = null,
-        ?int $explicitUserId = null
+        ?int $explicitUserId = null,
+        ?ConnectionInterface $db = null
     ): bool {
         try {
-            $instance = new self();
+            $instance = new self($db);
             if (! $instance->db->tableExists($instance->table)) {
                 return false;
             }
@@ -107,9 +110,6 @@ final class SystemActivityLogModel extends Model
                 'details'    => $detailsJson,
                 'ip_address' => $ipAddr,
             ];
-            if (! $instance->db->fieldExists('ip_address', $instance->table)) {
-                unset($row['ip_address']);
-            }
 
             return (bool) $instance->insert($row);
         } catch (\Throwable $e) {
@@ -122,16 +122,21 @@ final class SystemActivityLogModel extends Model
     /**
      * Fetches the latest `activity_logs` entries for a specific system module.
      *
-     * @param string $module           Module key (`settings`, `rolemng`, etc.)
-     * @param int    $limit            Maximum number of rows to return (1..100)
-     * @param string $fallbackUsername Fallback username label when `username` is null
+     * @param string                   $module           Module key (`settings`, `rolemng`, etc.)
+     * @param int                      $limit            Maximum number of rows to return (1..100)
+     * @param string                   $fallbackUsername Fallback username label when `username` is null
+     * @param ConnectionInterface|null $db               Optional database connection override
      *
      * @return list<array<string, mixed>>
      */
-    public static function getModuleActivityHistory(string $module, int $limit = 20, string $fallbackUsername = ''): array
-    {
+    public static function getModuleActivityHistory(
+        string $module,
+        int $limit = 20,
+        string $fallbackUsername = '',
+        ?ConnectionInterface $db = null
+    ): array {
         try {
-            $instance = new self();
+            $instance = new self($db);
             if (! $instance->db->tableExists($instance->table)) {
                 return [];
             }
@@ -139,8 +144,9 @@ final class SystemActivityLogModel extends Model
             $safeLimit = max(1, min(100, $limit));
             $builder   = $instance->builder()
                 ->select($instance->table . '.*')
-                ->where('module', $module)
-                ->orderBy('created_at', 'DESC')
+                ->where($instance->table . '.module', $module)
+                ->orderBy($instance->table . '.created_at', 'DESC')
+                ->orderBy($instance->table . '.id', 'DESC')
                 ->limit($safeLimit);
 
             $usersTable = config('Auth')->tables['users'] ?? 'shield_users';
@@ -183,7 +189,8 @@ final class SystemActivityLogModel extends Model
             $safeLimit = max(1, min(50, $limit));
             $builder   = $this->builder()
                 ->select($this->table . '.*')
-                ->orderBy('created_at', 'DESC')
+                ->orderBy($this->table . '.created_at', 'DESC')
+                ->orderBy($this->table . '.id', 'DESC')
                 ->limit($safeLimit);
 
             $usersTable = config('Auth')->tables['users'] ?? 'shield_users';

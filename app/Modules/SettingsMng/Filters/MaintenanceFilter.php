@@ -58,7 +58,6 @@ final class MaintenanceFilter implements FilterInterface
             'login/*',
             'auth/*',
             'forgot-password',
-            'sifremi-unuttum',
             'logout',
             'legal/*',
             'support/contact',
@@ -79,11 +78,22 @@ final class MaintenanceFilter implements FilterInterface
         }
 
         // Allow logged-in users holding settings permissions or superadmin membership
-        $auth = service('auth');
-        if ($auth->loggedIn()) {
-            $user = $auth->user();
-            if ($user !== null && ($user->inGroup('superadmin') || $user->can('settings.access') || $user->can('settings.action'))) {
-                return;
+        // without starting a PHP session on cookie-less guest requests (`[KI-21]`)
+        $sessionCookie = (string) (config('Session')->cookieName ?: 'ci_session');
+        $hasSession    = session_status() === PHP_SESSION_ACTIVE
+            || ($request instanceof IncomingRequest && $sessionCookie !== '' && $request->getCookie($sessionCookie) !== null);
+
+        if ($hasSession) {
+            try {
+                $auth = service('auth');
+                if ($auth->loggedIn()) {
+                    $user = $auth->user();
+                    if ($user !== null && ! $user->isBanned() && ($user->inGroup('superadmin') || $user->can('settings.access') || $user->can('settings.action'))) {
+                        return;
+                    }
+                }
+            } catch (\Throwable $e) {
+                // Fall through to maintenance response when DB or auth service is unavailable
             }
         }
 

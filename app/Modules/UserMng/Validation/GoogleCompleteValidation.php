@@ -21,7 +21,7 @@ final class GoogleCompleteValidation
 
         return [
             'username' => [
-                'label'  => lang('UserMng.google_auth.username_label'),
+                'label'  => 'UserMng.google_auth.username_label',
                 'rules'  => [
                     'required',
                     'min_length[3]',

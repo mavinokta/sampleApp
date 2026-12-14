@@ -13,7 +13,7 @@ use Modules\UserMng\Validation\UserMngValidation;
  * UserAvatarUploadLibrary — Shared Avatar Upload Validation & Storage Helper.
  *
  * Centralizes uploaded avatar file resolution (`image` / `photo`), PHP upload error reporting,
- * CodeIgniter 4 `Validation::withRequest()`, binary content validation, and WebP storage
+ * CodeIgniter 4 `Validation::run([])` (`FileRules`), binary content validation, and WebP storage
  * so `UserMngProfileController::updateProfile()` and `updateProfileImage()` share a single path.
  */
 final class UserAvatarUploadLibrary
@@ -93,7 +93,7 @@ final class UserAvatarUploadLibrary
         $validator->reset();
         $validator->setRules(UserMngValidation::imageRules($fieldName));
 
-        if (! $validator->withRequest($request)->run()) {
+        if (! $validator->run([])) {
             $errs   = $validator->getErrors();
             $errStr = implode(' ', $errs);
 

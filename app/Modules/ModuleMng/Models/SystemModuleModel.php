@@ -77,6 +77,6 @@ final class SystemModuleModel extends Model
             return [];
         }
 
-        return $this->builder()->get()->getResultArray();
+        return $this->findAll();
     }
 }

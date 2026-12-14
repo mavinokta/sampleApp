@@ -125,6 +125,57 @@ final class ThemeMngSelfTestHelperLibrary
     }
 
     /**
+     * Verifies the official `Config\Routing::$override404` wiring to `Home::show404()` returning
+     * HTTP 404 HTML for browsers and HTTP 404 JSON (`NOT_FOUND`) for `Accept: application/json`.
+     *
+     * @return array{ok: bool, detail: string}
+     */
+    public static function verify404OverrideContract(): array
+    {
+        $origReq  = Services::request();
+        $origResp = Services::response();
+        try {
+            $wired = config('Routing')->override404 === 'Modules\ThemeMng\Controllers\Home::show404';
+
+            $htmlReq = Services::incomingrequest(null, false);
+            $htmlReq->setMethod('GET');
+            Services::injectMock('request', $htmlReq);
+            $htmlResp = Services::response(null, false);
+            $htmlCtl  = new Home();
+            $htmlCtl->initController($htmlReq, $htmlResp, Services::logger());
+            $htmlOut  = $htmlCtl->show404('probe');
+            $htmlOk   = is_string($htmlOut) && str_contains($htmlOut, '404') && $htmlResp->getStatusCode() === 404;
+
+            $jsonReq = Services::incomingrequest(null, false);
+            $jsonReq->setMethod('GET');
+            $jsonReq->setHeader('Accept', 'application/json');
+            Services::injectMock('request', $jsonReq);
+            $jsonResp = Services::response(null, false);
+            $jsonCtl  = new Home();
+            $jsonCtl->initController($jsonReq, $jsonResp, Services::logger());
+            $jsonOut  = $jsonCtl->show404('probe');
+            $decoded  = is_object($jsonOut) ? json_decode((string) $jsonOut->getBody(), true) : null;
+            $jsonOk   = is_array($decoded) && ($decoded['error_code'] ?? '') === 'NOT_FOUND' && $jsonResp->getStatusCode() === 404;
+
+            $ok = $wired && $htmlOk && $jsonOk;
+
+            return [
+                'ok'     => $ok,
+                'detail' => $ok
+                    ? 'override404 -> Home::show404 renders 404 HTML and NOT_FOUND JSON with status 404'
+                    : 'wired=' . ($wired ? '1' : '0') . ' html=' . ($htmlOk ? '1' : '0') . ' json=' . ($jsonOk ? '1' : '0'),
+            ];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'detail' => $e->getMessage()];
+        } finally {
+            Services::injectMock('request', $origReq);
+            Services::injectMock('response', $origResp);
+            Services::resetSingle('security');
+            Services::resetSingle('renderer');
+        }
+    }
+
+    /**
      * Verifies `LayoutViewData::resolveActiveEngine()`, hybrid fallback null-session restoration,
      * and locked-engine policy enforcement using an isolated in-memory Settings handler.
      *

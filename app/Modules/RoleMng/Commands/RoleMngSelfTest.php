@@ -368,9 +368,10 @@ final class RoleMngSelfTest extends BaseCommand
                 && RoleMngValidation::isWithinBulkLimit(['rolemng.access']);
             $hashA = RoleMatrixPayloadLibrary::computeGroupMatrixHash('admin', ['rolemng.view', 'rolemng.access']);
             $hashB = RoleMatrixPayloadLibrary::computeGroupMatrixHash('ADMIN', ['rolemng.access', 'rolemng.view', 'rolemng.access']);
-            $contractsOk = str_contains($routesContent, "'filter' => ['custom_permission', 'session', 'csrf']")
-                && str_contains($routesContent, "groupsList', ['filter' => ['custom_permission:rolemng.access', 'throttle:60,60,rolemng_read']]")
-                && str_contains($routesContent, "index/\$1', ['filter' => ['custom_permission:rolemng.view,rolemng.action', 'throttle:60,60,rolemng_read']]")
+            $contractsOk = str_contains($routesContent, "'filter' => ['csrf']")
+                && ! str_contains($routesContent, "'filter' => ['custom_permission', 'session', 'csrf']")
+                && str_contains($routesContent, "groupsList', ['filter' => ['custom_permission:rolemng.access', 'session', 'throttle:60,60,rolemng_read']]")
+                && str_contains($routesContent, "index/\$1', ['filter' => ['custom_permission:rolemng.view,rolemng.action', 'session', 'throttle:60,60,rolemng_read']]")
                 && str_contains($ctrlContent, "'error_code' => 'FORBIDDEN'")
                 && str_contains($ctrlContent, 'setStatusCode(409)')
                 && str_contains($contentPhp, 'window.vueFlash')

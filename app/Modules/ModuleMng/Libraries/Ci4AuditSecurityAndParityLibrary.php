@@ -44,7 +44,15 @@ final class Ci4AuditSecurityAndParityLibrary
             if (str_contains($code, 'api/v1') && ! preg_match('/[\'"]throttle:/', $code)) {
                 $failures[] = "{$mod}: Config/Routes.php içinde 'api/v1' rotaları için 'throttle' hız sınırı zorunludur";
             }
-            $failures = array_merge($failures, self::checkMutatingRoutesCsrf($mod, $code));
+            $isCoreMod = in_array($mod, ['ThemeMng', 'UserMng', 'RoleMng', 'MenuMng', 'SettingsMng', 'ModuleMng', 'Profile', 'LegalMng'], true);
+            $failures  = array_merge($failures, self::checkMutatingRoutesCsrf($mod, $code, $isCoreMod));
+            $evFile    = $modulesDir . '/' . $mod . '/Config/Events.php';
+            if ($isCoreMod && is_file($evFile)) {
+                $evCode = Ci4AuditManifestValidationLibrary::stripComments((string) file_get_contents($evFile));
+                if (! preg_match('/^\s*namespace\s+Modules\\\\' . preg_quote($mod, '/') . '\\\\Config\s*;/m', $evCode)) {
+                    $failures[] = "{$mod}: Config/Events.php içinde 'namespace Modules\\{$mod}\\Config;' zorunludur";
+                }
+            }
         }
 
         return $failures;
@@ -54,15 +62,18 @@ final class Ci4AuditSecurityAndParityLibrary
      * Verifies that state-changing routes (`post`, `put`, `patch`, `delete`) outside API token
      * route groups are covered by a `'csrf'` filter at either group or route level.
      *
-     * @param string $mod  Module folder name
-     * @param string $code Comment-stripped `Config/Routes.php` source code
+     * @param string $mod       Module folder name
+     * @param string $code      Comment-stripped `Config/Routes.php` source code
+     * @param bool   $isCoreMod Whether to enforce strict single-pass group filter ordering (extended to optional modules under DEBT-03)
      *
      * @return list<string> List of violation messages
      */
-    private static function checkMutatingRoutesCsrf(string $mod, string $code): array
+    private static function checkMutatingRoutesCsrf(string $mod, string $code, bool $isCoreMod = false): array
     {
         $failures       = [];
         $groupCsrfOk    = false;
+        $groupHasAuth   = false;
+        $groupAuthWarn  = false;
         $braceDepth     = 0;
         $inGroup        = false;
         $inTokenClosure = false;
@@ -81,22 +92,23 @@ final class Ci4AuditSecurityAndParityLibrary
                 continue;
             }
             if (preg_match('/\$routes->group\s*\((.+)\{/', $line, $gm)) {
-                $inGroup     = true;
-                $braceDepth  = substr_count($line, '{') - substr_count($line, '}');
-                $header      = $gm[1];
-                $groupCsrfOk = str_contains($header, "'csrf'")
-                    || str_contains($header, '"csrf"')
-                    || str_contains($header, "'tokens'")
-                    || str_contains($header, '"tokens"')
-                    || str_contains($header, 'api/v1');
+                $inGroup       = true;
+                $braceDepth    = substr_count($line, '{') - substr_count($line, '}');
+                $header        = $gm[1];
+                $groupCsrfOk   = (bool) preg_match('/[\'"](?:csrf|tokens)[\'"]|api\/v1/', $header);
+                $groupHasAuth  = (bool) preg_match('/[\'"](?:session[\'"]|custom_permission)/', $header);
+                $groupAuthWarn = false;
                 continue;
             }
             if ($inGroup) {
                 $braceDepth += substr_count($line, '{') - substr_count($line, '}');
                 if ($braceDepth <= 0) {
-                    $inGroup     = false;
-                    $groupCsrfOk = false;
+                    $inGroup = $groupCsrfOk = $groupHasAuth = $groupAuthWarn = false;
                     continue;
+                }
+                if ($isCoreMod && $groupHasAuth && ! $groupAuthWarn && preg_match('/\$routes->(?:get|post|put|patch|delete)\s*\((.+)/i', $line, $rmAll) && str_contains($rmAll[1], 'custom_permission')) {
+                    $failures[]    = "{$mod}: Config/Routes.php grubunda 'session'/'custom_permission' varken iç rotada tekrar 'custom_permission' tanımlanmış (çift çalışma veya ters sıra)";
+                    $groupAuthWarn = true;
                 }
                 if (! $groupCsrfOk && preg_match('/\$routes->(?:post|put|patch|delete)\s*\((.+)/i', $line, $rm)) {
                     $args = $rm[1];
@@ -107,8 +119,14 @@ final class Ci4AuditSecurityAndParityLibrary
                 continue;
             }
             if (preg_match('/\$routes->(?:post|put|patch|delete)\s*\((.+)/i', $line, $rm)) {
-                $args = $rm[1];
-                if (! str_contains($args, "'csrf'") && ! str_contains($args, '"csrf"') && ! str_contains($args, "'tokens'") && ! str_contains($args, '"tokens"') && ! str_contains($args, 'api/v1')) {
+                $args              = $rm[1];
+                $coveredByRegCsrf  = false;
+                if (preg_match('/^\s*[\'"]([^\'"]+)[\'"]/', $args, $uriMatch)) {
+                    $routeUri      = ltrim($uriMatch[1], '/');
+                    $csrfBefore    = (array) (config('Filters')->filters['csrf']['before'] ?? []);
+                    $coveredByRegCsrf = in_array($routeUri, $csrfBefore, true);
+                }
+                if (! $coveredByRegCsrf && ! str_contains($args, "'csrf'") && ! str_contains($args, '"csrf"') && ! str_contains($args, "'tokens'") && ! str_contains($args, '"tokens"') && ! str_contains($args, 'api/v1')) {
                     $failures[] = "{$mod}: Config/Routes.php içindeki grup dışı mutasyon rotası CSRF filtresi olmadan tanımlanmış";
                 }
             }

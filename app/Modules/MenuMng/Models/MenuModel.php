@@ -52,9 +52,6 @@ final class MenuModel extends Model
     ];
 
     /** @var bool */
-    protected bool $allowEmptyInserts = false;
-
-    /** @var bool */
     protected $useTimestamps = true;
 
     /** @var string */
@@ -510,11 +507,11 @@ final class MenuModel extends Model
      */
     public function ensureMenuTranslationsPopulated(): void
     {
-        if (! $this->db->tableExists('shield_menu_items') || ! $this->db->fieldExists('title_lang', 'shield_menu_items')) {
+        if (! $this->db->tableExists($this->table) || ! $this->db->fieldExists('title_lang', $this->table)) {
             return;
         }
 
-        $rows          = $this->builder()->get()->getResultArray();
+        $rows          = $this->findAll();
         $itemsByParent = [];
         foreach ($rows as $rowItem) {
             $pid = (int) ($rowItem['parent_id'] ?? 0);
@@ -523,6 +520,7 @@ final class MenuModel extends Model
             }
         }
 
+        $updatedAny = false;
         foreach ($rows as $r) {
             $rawJson   = $r['title_lang'] ?? null;
             $title     = (string) ($r['title'] ?? '');
@@ -555,10 +553,13 @@ final class MenuModel extends Model
             }
 
             if ($updatePayload !== []) {
-                $this->builder()
-                    ->where('id', (int) $r['id'])
-                    ->update($updatePayload);
+                $this->update((int) $r['id'], $updatePayload);
+                $updatedAny = true;
             }
+        }
+
+        if ($updatedAny) {
+            self::clearCache();
         }
     }
 
@@ -577,7 +578,9 @@ final class MenuModel extends Model
             'menumng',
             $action,
             $recordId,
-            $details === [] ? null : $details
+            $details === [] ? null : $details,
+            null,
+            $this->db
         );
     }
 
@@ -590,7 +593,7 @@ final class MenuModel extends Model
      */
     public function getRecentAuditLogs(int $limit = 30): array
     {
-        $rows = SystemActivityLogModel::getModuleActivityHistory('menumng', $limit);
+        $rows = SystemActivityLogModel::getModuleActivityHistory('menumng', $limit, '', $this->db);
         foreach ($rows as &$row) {
             unset($row['raw_details']);
             if (is_array($row['details'] ?? null)) {
@@ -623,7 +626,16 @@ final class MenuModel extends Model
      */
     public function deleteByParentId(int $parentId): bool
     {
-        return (bool) $this->where('parent_id', $parentId)->delete();
+        if ($parentId <= 0) {
+            return false;
+        }
+
+        $deleted = (bool) $this->where('parent_id', $parentId)->delete();
+        if ($deleted) {
+            self::clearCache();
+        }
+
+        return $deleted;
     }
 
     /**

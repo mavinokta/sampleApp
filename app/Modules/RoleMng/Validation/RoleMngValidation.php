@@ -98,7 +98,7 @@ final class RoleMngValidation
 
         return [
             'name' => [
-                'label'  => lang('RoleMng.defined_role_groups'),
+                'label'  => 'RoleMng.defined_role_groups',
                 'rules'  => ['required', 'max_length[100]', 'alpha_dash', 'in_list[' . $groupWhitelist . ']'],
                 'errors' => [
                     'required'   => 'RoleMng.validation.group_required',
@@ -123,7 +123,7 @@ final class RoleMngValidation
 
         return [
             'user_id' => [
-                'label'  => lang('RoleMng.user_id_label'),
+                'label'  => 'RoleMng.user_id_label',
                 'rules'  => ['required', 'is_natural_no_zero'],
                 'errors' => [
                     'required'           => 'RoleMng.validation.user_id_invalid',
@@ -131,7 +131,7 @@ final class RoleMngValidation
                 ],
             ],
             'group' => [
-                'label'  => lang('RoleMng.defined_role_groups'),
+                'label'  => 'RoleMng.defined_role_groups',
                 'rules'  => ['required', 'max_length[100]', 'alpha_dash', 'in_list[' . $groupWhitelist . ']'],
                 'errors' => [
                     'required'   => 'RoleMng.validation.group_required',
@@ -152,7 +152,7 @@ final class RoleMngValidation
     {
         return [
             'user_id' => [
-                'label'  => lang('RoleMng.user_id_label'),
+                'label'  => 'RoleMng.user_id_label',
                 'rules'  => ['required', 'is_natural_no_zero'],
                 'errors' => [
                     'required'           => 'RoleMng.validation.user_id_invalid',
@@ -160,8 +160,8 @@ final class RoleMngValidation
                 ],
             ],
             'permission' => [
-                'label'  => lang('RoleMng.perm_key_label'),
-                'rules'  => ['required', 'max_length[100]', 'regex_match[/^[a-z0-9_.-]+$/i]'],
+                'label'  => 'RoleMng.perm_key_label',
+                'rules'  => ['required', 'max_length[120]', 'regex_match[/^[a-z0-9_.-]+$/i]'],
                 'errors' => [
                     'required'    => 'RoleMng.validation.perm_required',
                     'max_length'  => 'RoleMng.validation.perm_invalid',

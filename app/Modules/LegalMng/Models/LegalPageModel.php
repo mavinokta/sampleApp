@@ -267,9 +267,10 @@ final class LegalPageModel extends Model
     public function getResolvedPages(string $moduleKey = 'global', string $locale = 'tr', string $siteTitle = ''): array
     {
         $scope          = strtolower(trim($moduleKey)) ?: 'global';
-        $loc            = strtolower(trim($locale)) === 'en' ? 'en' : 'tr';
+        $rawLoc         = strtolower(trim($locale));
+        $loc            = ($rawLoc !== '' && $rawLoc !== 'tr') ? 'en' : 'tr';
         $effectiveTitle = LegalPolicyAndTemplateLibrary::resolveSiteTitle($siteTitle);
-        $cacheKey       = $scope . ':' . $loc . ':' . $effectiveTitle;
+        $cacheKey       = spl_object_id($this->db) . ':' . $scope . ':' . $loc . ':' . $effectiveTitle;
 
         if (isset(self::$resolvedPagesCache[$cacheKey])) {
             return self::$resolvedPagesCache[$cacheKey];
@@ -341,9 +342,10 @@ final class LegalPageModel extends Model
      */
     public function getLightweightLinks(string $locale = 'tr', string $siteTitle = ''): array
     {
-        $loc            = strtolower(trim($locale)) === 'en' ? 'en' : 'tr';
+        $rawLoc         = strtolower(trim($locale));
+        $loc            = ($rawLoc !== '' && $rawLoc !== 'tr') ? 'en' : 'tr';
         $effectiveTitle = LegalPolicyAndTemplateLibrary::resolveSiteTitle($siteTitle);
-        $cacheKey       = $loc . ':' . $effectiveTitle;
+        $cacheKey       = spl_object_id($this->db) . ':' . $loc . ':' . $effectiveTitle;
 
         if (isset(self::$linkListCache[$cacheKey])) {
             return self::$linkListCache[$cacheKey];
@@ -428,6 +430,10 @@ final class LegalPageModel extends Model
      */
     public function swapSortOrder(int $id, string $direction): bool
     {
+        if (! $this->db->tableExists($this->table)) {
+            return false;
+        }
+
         $rows = $this->where('module_key', 'global')
             ->orderBy('sort_order', 'ASC')
             ->orderBy('id', 'ASC')
@@ -490,6 +496,10 @@ final class LegalPageModel extends Model
      */
     public function countGlobalPages(): int
     {
+        if (! $this->db->tableExists($this->table)) {
+            return 0;
+        }
+
         return (int) $this->where('module_key', 'global')->countAllResults();
     }
 
@@ -551,7 +561,8 @@ final class LegalPageModel extends Model
                 'ip'               => $ipAddr,
                 'timestamp'        => date('Y-m-d H:i:s'),
             ],
-            $userId > 0 ? $userId : null
+            $userId > 0 ? $userId : null,
+            $this->db
         );
     }
 }

@@ -11,18 +11,12 @@ use Modules\UserMng\Libraries\UserAccountLifecycleLibrary;
 /**
  * UserMng Module Official CodeIgniter 4 Event Listeners (`app/Modules/UserMng/Config/Events.php`).
  *
- * 1. `register` (Shield event): Creates a corresponding profile record for newly registered users.
+ * 1. `register` (Shield event): Creates a corresponding profile record for newly registered users
+ *    via the official callable listener `[UserCreatedHandler::class, 'handle']`.
  * 2. `login` (Shield event): Sanitizes `beforeLoginUrl` session tempdata before `loginRedirect()`
  *    executes, blocking external/malformed redirect URLs (CWE-601 defense-in-depth).
  */
-Events::on('register', static function (mixed $user): void {
-    if (class_exists(\Modules\ModuleMng\Libraries\ModuleManager::class)
-        && ! \Modules\ModuleMng\Libraries\ModuleManager::isInstalled('usermng')) {
-        return;
-    }
-
-    UserCreatedHandler::handle($user);
-});
+Events::on('register', [UserCreatedHandler::class, 'handle']);
 
 Events::on('login', static function (mixed $user): void {
     if (is_cli()) {

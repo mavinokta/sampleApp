@@ -359,12 +359,14 @@ return [
         'firstName' => [
             'required' => 'Vorname ist erforderlich',
             'minLength' => 'Der Vorname muss mindestens 2 Zeichen lang sein',
-            'maxLength' => 'Der Vorname darf maximal 50 Zeichen lang sein'
+            'maxLength' => 'Der Vorname darf maximal 50 Zeichen lang sein',
+            'regex_match' => 'Der Vorname darf nur Buchstaben, Leerzeichen, Punkte, Apostrophe oder Bindestriche enthalten',
         ],
         'lastName' => [
             'required' => 'Nachname ist erforderlich',
             'minLength' => 'Der Nachname muss mindestens 2 Zeichen lang sein',
-            'maxLength' => 'Der Nachname darf maximal 50 Zeichen lang sein'
+            'maxLength' => 'Der Nachname darf maximal 50 Zeichen lang sein',
+            'regex_match' => 'Der Nachname darf nur Buchstaben, Leerzeichen, Punkte, Apostrophe oder Bindestriche enthalten',
         ],
         'email' => [
             'required' => 'E-Mail-Adresse ist erforderlich',

@@ -92,7 +92,7 @@ final class UserMngProfileController extends WebBaseController
 
         $this->profileModel    = new ProfileModel();
         $this->userModel       = new UserModel();
-        $this->locationService = new LocationService();
+        $this->locationService = service('locationService');
     }
 
     /**

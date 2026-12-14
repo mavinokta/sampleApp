@@ -41,7 +41,6 @@ final class IpGuardFilter implements FilterInterface
         'login',
         'register',
         'forgot-password',
-        'sifremi-unuttum',
     ];
 
     /**
@@ -163,7 +162,7 @@ final class IpGuardFilter implements FilterInterface
             return true;
         }
 
-        return str_starts_with($path, 'login/') || str_starts_with($path, 'auth/a/');
+        return str_starts_with($path, 'login/') || str_starts_with($path, 'register/') || str_starts_with($path, 'auth/a/');
     }
 
     /**

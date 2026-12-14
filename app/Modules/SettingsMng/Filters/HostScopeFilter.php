@@ -29,9 +29,10 @@ final class HostScopeFilter implements FilterInterface
     /**
      * Enforces subdomain module route isolation on HTTP web requests.
      *
-     * @param RequestInterface $request   Current HTTP request instance
-     * @param array|null       $arguments Optional filter arguments
-     * @return mixed
+     * @param RequestInterface  $request   Current HTTP request instance
+     * @param list<string>|null $arguments Optional filter arguments
+     *
+     * @return ResponseInterface|void
      */
     public function before(RequestInterface $request, $arguments = null)
     {
@@ -156,11 +157,12 @@ final class HostScopeFilter implements FilterInterface
      *
      * @param RequestInterface  $request   Current HTTP request instance
      * @param ResponseInterface $response  Active HTTP response instance
-     * @param array|null        $arguments Optional filter arguments
-     * @return mixed
+     * @param list<string>|null $arguments Optional filter arguments
+     *
+     * @return void
      */
-    public function after(RequestInterface $request, ResponseInterface $response, $arguments = null)
+    public function after(RequestInterface $request, ResponseInterface $response, $arguments = null): void
     {
-        return;
+        // No post-response action needed
     }
 }

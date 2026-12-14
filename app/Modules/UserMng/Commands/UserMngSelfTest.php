@@ -20,6 +20,7 @@ use Modules\UserMng\Controllers\UserMngProfileController;
 use Modules\UserMng\Controllers\UserMngSecurityController;
 use Modules\UserMng\Controllers\UserMngStatusController;
 use Modules\UserMng\Filters\ActiveAccountAuthFilter;
+use Modules\UserMng\Handlers\UserCreatedHandler;
 use Modules\UserMng\Libraries\UserAccessPolicyLibrary;
 use Modules\UserMng\Libraries\UserAccountLifecycleLibrary;
 use Modules\UserMng\Libraries\UserAvatarUploadLibrary;
@@ -193,7 +194,7 @@ final class UserMngSelfTest extends BaseCommand
                 && in_array('register', $regGuardPaths, true)
                 && in_array('register/*', $regGuardPaths, true)
                 && in_array('forgot-password', (array) ($filtersConfig->filters['active_account_auth']['before'] ?? []), true)
-                && in_array('sifremi-unuttum', (array) ($filtersConfig->filters['active_account_auth']['before'] ?? []), true)
+                && ! in_array('sifremi-unuttum', (array) ($filtersConfig->filters['active_account_auth']['before'] ?? []), true)
                 && ! in_array('auth/*', (array) ($filtersConfig->filters['auth-rates']['before'] ?? []), true)
         );
 
@@ -625,6 +626,64 @@ final class UserMngSelfTest extends BaseCommand
             'Export RBAC gate, JSON FORBIDDEN error_code contract & Vue window.vueFlash bridge verified',
             $exportFilterOk && $forbiddenOk && $flashBridgeOk
         );
+
+        // 19) Behavioral User entity contract: zero N+1 magic accessors, official toArray($onlyChanged) & Shield createNewUser()
+        $plainEntity  = new UserMngEntity(['id' => 999994, 'username' => 'entity_probe']);
+        $joinedEntity = new UserMngEntity(['id' => 999995, 'username' => 'joined_probe', 'full_name' => 'Joined Probe']);
+        $plainEntity->syncOriginal();
+        $accessorOk   = ! method_exists(UserMngEntity::class, 'getFullName')
+            && ! isset($plainEntity->full_name)
+            && $joinedEntity->full_name === 'Joined Probe';
+        $onlyChanged  = $plainEntity->toArray(true);
+        $fullArray    = $plainEntity->toArray();
+        $toArrayOk    = $onlyChanged === [] && ! array_key_exists('email', $fullArray) && ($fullArray['username'] ?? null) === 'entity_probe';
+        $factoryUser  = model(UserModel::class)->createNewUser(['username' => 'factory_probe', 'active' => 1]);
+        $factoryOk    = $factoryUser instanceof UserMngEntity && $factoryUser->username === 'factory_probe' && $factoryUser->active === true;
+        $noDirectNew  = ! preg_match('/new\s+(?:\\\\?Modules\\\\UserMng\\\\Entities\\\\)?User\s*\(/', $addCtrlSrc . (string) file_get_contents(APPPATH . 'Modules/UserMng/Controllers/GoogleLoginController.php'));
+        $this->check(
+            'User entity: no N+1 getFullName() accessor, official toArray($onlyChanged) & Shield createNewUser() factory verified',
+            $accessorOk && $toArrayOk && $factoryOk && $noDirectNew
+        );
+
+        // 20) Behavioral UserCreatedHandler contract: official callable register listener, no-op guards & idempotency
+        \CodeIgniter\Events\Events::initialize();
+        $listenerOk   = in_array([UserCreatedHandler::class, 'handle'], \CodeIgniter\Events\Events::listeners('register'), true);
+        $profileTable = db_connect()->table('profiles');
+        $profileCount = static fn (int $uid): int => (int) db_connect()->table('profiles')->where('user_id', $uid)->countAllResults();
+        $totalBefore  = (int) $profileTable->countAllResults();
+        UserCreatedHandler::handle(null);
+        UserCreatedHandler::handle((object) ['id' => 0, 'username' => 'zero_probe']);
+        $guardOk      = (int) db_connect()->table('profiles')->countAllResults() === $totalBefore;
+        $idemOk       = true;
+        if ($sampleUserId > 0 && $profileCount($sampleUserId) === 1) {
+            UserCreatedHandler::handle((object) ['id' => $sampleUserId, 'username' => 'idem_probe']);
+            $idemOk = $profileCount($sampleUserId) === 1;
+        }
+        $this->check(
+            'UserCreatedHandler: callable register listener, null/zero-id no-op guards & idempotent single profile row verified',
+            $listenerOk && $guardOk && $idemOk
+        );
+
+        // 21) Behavioral UserMngValidation contract: empty-array scalar normalization, name regex_match parity & zero withRequest()
+        $normNotes  = UserMngValidation::normalizeInput(['notes' => [], 'first_name' => '  Ayse  ']);
+        $uValSvc    = service('validation');
+        $uValSvc->reset();
+        $badNameRej = ! $uValSvc->setRules(UserMngValidation::profileUpdateRules())->run(['first_name' => '12345', 'last_name' => 'Test']);
+        $uValSvc->reset();
+        $avatarSrc  = (string) file_get_contents(APPPATH . 'Modules/UserMng/Libraries/UserAvatarUploadLibrary.php');
+        $noWithReq  = ! str_contains($avatarSrc, '->withRequest(');
+        $this->check(
+            'UserMngValidation: empty-array normalization, first_name regex_match parity & zero deprecated withRequest() verified',
+            $normNotes['notes'] === '' && $badNameRej && $noWithReq
+        );
+
+        // 22) Behavioral UserModel contract: isUsernameAvailable empty/case-insensitive check & ::class returnType
+        $umSrc    = (string) file_get_contents(APPPATH . 'Modules/UserMng/Models/UserModel.php');
+        $umAvail  = ! $um->isUsernameAvailable('') && $um->isUsernameAvailable('nonexistent_probe_' . bin2hex(random_bytes(4)));
+        $umClean  = str_contains($umSrc, 'protected $returnType = User::class;')
+            && str_contains($umSrc, '->withDeleted()')
+            && str_contains($umSrc, 'revokeAllSessionsAndTokensForUser($this->db,');
+        $this->check('UserModel: ::class returnType, withDeleted() username check & $this->db device revocation verified', $umAvail && $umClean);
 
         CLI::newLine();
         CLI::write($this->fail === 0 ? 'ALL CHECKS PASSED' : "{$this->fail} CHECK(S) FAILED", $this->fail === 0 ? 'green' : 'red');

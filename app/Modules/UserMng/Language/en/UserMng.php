@@ -359,12 +359,14 @@ return [
         'firstName' => [
             'required' => 'First name is required',
             'minLength' => 'First name must be at least 2 characters long',
-            'maxLength' => 'First name cannot exceed 50 characters'
+            'maxLength' => 'First name cannot exceed 50 characters',
+            'regex_match' => 'First name may only contain letters, spaces, dots, apostrophes, or hyphens',
         ],
         'lastName' => [
             'required' => 'Last name is required',
             'minLength' => 'Last name must be at least 2 characters long',
-            'maxLength' => 'Last name cannot exceed 50 characters'
+            'maxLength' => 'Last name cannot exceed 50 characters',
+            'regex_match' => 'Last name may only contain letters, spaces, dots, apostrophes, or hyphens',
         ],
         'email' => [
             'required' => 'Email address is required',

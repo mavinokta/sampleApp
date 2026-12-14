@@ -105,6 +105,7 @@ final class CspPolicyLibrary
             'form-action'     => "'self' https://accounts.google.com",
             'script-src'      => "'self' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net",
             'style-src'       => "'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net",
+            'style-src-attr'  => "'unsafe-inline'",
             'font-src'        => "'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net",
             'img-src'         => "'self' data: blob: https://*.googleusercontent.com",
             'media-src'       => "'self' blob: data:",
@@ -118,7 +119,8 @@ final class CspPolicyLibrary
 
     /**
      * Synchronizes CodeIgniter's native `ContentSecurityPolicy` instance (`service('csp')`) with
-     * the persisted runtime mode (`enforce` vs `report_only`) and dynamic module `csp.connect_sources`.
+     * the persisted runtime mode (`enforce` vs `report_only`), the subfolder-aware `report-uri`
+     * (`site_url('csp-report')`), and dynamic module `csp.connect_sources`.
      *
      * @param ContentSecurityPolicy $csp Active CodeIgniter CSP service instance
      *
@@ -132,6 +134,7 @@ final class CspPolicyLibrary
 
         $isReportOnly = self::resolveMode() === self::MODE_REPORT_ONLY;
         $csp->reportOnly($isReportOnly);
+        $csp->setReportURI(site_url('csp-report'));
 
         $extraOrigins = self::resolveDynamicConnectOrigins();
         if ($extraOrigins !== []) {

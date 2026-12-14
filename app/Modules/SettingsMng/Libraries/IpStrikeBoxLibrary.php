@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\SettingsMng\Libraries;
 
 use CodeIgniter\Events\Events;
+use CodeIgniter\HTTP\IncomingRequest;
 
 /**
  * IpStrikeBoxLibrary — Cache-Backed IP Strike Counter & Temporary Auto-Ban Registry.
@@ -123,6 +124,14 @@ final class IpStrikeBoxLibrary
         }
 
         try {
+            if (session_status() !== PHP_SESSION_ACTIVE) {
+                $req        = service('request');
+                $cookieName = (string) (config('Session')->cookieName ?: 'ci_session');
+                if (! ($req instanceof IncomingRequest) || $cookieName === '' || $req->getCookie($cookieName) === null) {
+                    return false;
+                }
+            }
+
             if (! auth()->loggedIn()) {
                 return false;
             }

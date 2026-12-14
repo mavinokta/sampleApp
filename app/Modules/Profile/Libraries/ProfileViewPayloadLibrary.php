@@ -83,7 +83,6 @@ final class ProfileViewPayloadLibrary
      *
      * @param ProfileModel       $profileModel       Profile model instance
      * @param LocationService    $locationService    Location lookup service
-     * @param UserCreatedHandler $userCreatedHandler Lazy profile row initializer
      * @param object|null        $userAccount        Preloaded account profile object from BaseController
      * @param string             $viewFolder         Active view root folder name
      * @param string             $subViewFolder      Active sub-view folder name
@@ -94,7 +93,6 @@ final class ProfileViewPayloadLibrary
     public function buildPayload(
         ProfileModel $profileModel,
         LocationService $locationService,
-        UserCreatedHandler $userCreatedHandler,
         ?object $userAccount,
         string $viewFolder,
         string $subViewFolder,
@@ -110,7 +108,7 @@ final class ProfileViewPayloadLibrary
             ? $userAccount
             : $profileModel->findByUserId($user->id);
         if (! $accountData) {
-            $userCreatedHandler->handle($user);
+            UserCreatedHandler::handle($user);
             $accountData = $profileModel->findByUserId($user->id);
         }
         $accountData = $profileModel->formatForClient($accountData);

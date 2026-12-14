@@ -2,9 +2,10 @@
 /**
  * ThemeMng — Error View Template (`errors/html/error_404.php`)
  *
- * - Called By : `CodeIgniter\Debug\BaseExceptionHandler::render()`
+ * - Called By : `CodeIgniter\Debug\BaseExceptionHandler::render()` and `Modules\ThemeMng\Controllers\Home::show404()` (`Config\Routing::$override404`)
  *
  * @var \CodeIgniter\Debug\ExceptionHandler $this
+ * @var string|null                         $message Internal exception message (shown only outside production)
  */
     $pubCtx     = \Modules\ThemeMng\Libraries\LayoutViewData::resolvePublicContext();
     $activeLang = $pubCtx['activeLang'];

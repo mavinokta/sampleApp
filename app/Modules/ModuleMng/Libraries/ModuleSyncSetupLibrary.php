@@ -350,6 +350,19 @@ final class ModuleSyncSetupLibrary
                 'updated_at'          => $now,
             ];
 
+            $tablesReady = true;
+            foreach ((array) ($mod['tables'] ?? []) as $tblName) {
+                if (is_string($tblName) && $tblName !== '' && ! $db->tableExists($tblName)) {
+                    $tablesReady = false;
+                    break;
+                }
+            }
+
+            if (! $tablesReady) {
+                $states[$key] = $seedRow;
+                continue;
+            }
+
             $db->table('systemmodules')->ignore(true)->insert($seedRow);
             $states[$key] = $seedRow;
 

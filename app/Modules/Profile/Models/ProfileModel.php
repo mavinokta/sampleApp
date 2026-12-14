@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace Modules\Profile\Models;
 
 use CodeIgniter\Model;
-use Config\Database;
 use Modules\Profile\Libraries\ProfileAuditAndIdentityLibrary;
 use Modules\Profile\Libraries\ProfileImageStorage;
-use Modules\Profile\Libraries\UserDeviceTracker;
+use Modules\UserMng\Models\UserModel;
 
 /**
  * Core Account Profile Model Class (Clean Core & Biblio Gold Standard)
@@ -161,7 +160,7 @@ final class ProfileModel extends Model
     protected $afterDelete = ['logDelete'];
 
     /**
-     * Ensures that each user can only have a single profile row.
+     * Ensures that each user can only have a single profile row without mutating the shared query builder.
      *
      * @param array<string, mixed> $data CI4 model event data
      *
@@ -169,16 +168,26 @@ final class ProfileModel extends Model
      */
     protected function ensureUniqueUser(array $data): array
     {
-        if (isset($data['data']['user_id'])) {
-            $id = is_array($data['id'] ?? null) ? ($data['id'][0] ?? 0) : ($data['id'] ?? 0);
+        if (! isset($data['data']['user_id'])) {
+            return $data;
+        }
 
-            $exists = $this->where('user_id', $data['data']['user_id'])
-                ->where('id !=', $id)
-                ->first();
+        // Skip builder-level updates (`$data['id'] === null`) so we do not match the target row itself;
+        // the `UNIQUE KEY unique_user (user_id)` DB constraint still enforces uniqueness atomically.
+        if (array_key_exists('id', $data) && $data['id'] === null) {
+            return $data;
+        }
 
-            if ($exists) {
-                throw new \RuntimeException(lang('Profile.profile.exists'));
-            }
+        $reader = (new self($this->db))->allowCallbacks(false)
+            ->where('user_id', $data['data']['user_id']);
+
+        if (! empty($data['id'])) {
+            $ids = is_array($data['id']) ? array_values($data['id']) : [$data['id']];
+            $reader->whereNotIn($this->primaryKey, $ids);
+        }
+
+        if ($reader->first() !== null) {
+            throw new \RuntimeException(lang('Profile.profile.exists'));
         }
 
         return $data;
@@ -237,7 +246,8 @@ final class ProfileModel extends Model
 
     /**
      * Atomically deletes the profile row, Shield user account, pending verifications,
-     * active sessions/tokens, contextual settings, and profile avatar inside/after a transaction.
+     * active sessions/tokens, device records, contextual settings, and profile avatar
+     * by delegating to `UserModel::deleteUserAccount()` as the single source of truth.
      *
      * @param int|string $profileId Profile primary key
      *
@@ -253,70 +263,8 @@ final class ProfileModel extends Model
         }
 
         $targetUserId = (int) ($account->user_id ?? 0);
-        $oldImage     = (string) ($account->image ?? '');
-        $userModel    = model(\Modules\UserMng\Models\UserModel::class);
-        $user         = $targetUserId > 0 ? $userModel->findById($targetUserId) : null;
 
-        $this->db->transBegin();
-
-        try {
-            if (! $this->delete($profileId)) {
-                $this->db->transRollback();
-
-                return false;
-            }
-
-            if ($targetUserId > 0 && $this->db->tableExists('user_email_verifications')) {
-                $this->builder('user_email_verifications')->where('user_id', $targetUserId)->delete();
-            }
-
-            if ($user instanceof \CodeIgniter\Shield\Entities\User) {
-                if (class_exists(\Modules\UserMng\Libraries\UserAccountLifecycleLibrary::class)) {
-                    \Modules\UserMng\Libraries\UserAccountLifecycleLibrary::purgePendingAuthIdentities($user);
-                }
-                if (function_exists('auth')) {
-                    auth('session')->forget($user);
-                }
-                $user->revokeAllAccessTokens();
-
-                if (! $userModel->delete((int) $user->id, true)) {
-                    $this->db->transRollback();
-                    log_message('error', 'Error deleting user account: Failed to delete Shield user');
-
-                    return false;
-                }
-            }
-
-            if ($this->db->transStatus() === false) {
-                $this->db->transRollback();
-
-                return false;
-            }
-
-            $this->db->transCommit();
-        } catch (\Throwable $e) {
-            if ($this->db->transStatus() !== false) {
-                $this->db->transRollback();
-            }
-            log_message('error', 'Error deleting user account: ' . $e->getMessage());
-
-            return false;
-        }
-
-        if ($oldImage !== '') {
-            ProfileImageStorage::delete($oldImage);
-        }
-
-        if ($targetUserId > 0) {
-            UserDeviceTracker::revokeAllOtherDevices($targetUserId);
-            UserDeviceTracker::purgeUserSettings($targetUserId);
-            if (class_exists(\Modules\UserMng\Libraries\UserAccountLifecycleLibrary::class)) {
-                \Modules\UserMng\Libraries\UserAccountLifecycleLibrary::purgeDeletedUserArtifacts($this->db, $targetUserId);
-            }
-            \CodeIgniter\Events\Events::trigger('user.deleted', $targetUserId);
-        }
-
-        return true;
+        return (new UserModel())->deleteUserAccount($targetUserId, (int) $profileId);
     }
 
     /**
@@ -342,7 +290,8 @@ final class ProfileModel extends Model
     {
         if (! empty($data['id'])) {
             $ids        = is_array($data['id']) ? array_values($data['id']) : [$data['id']];
-            $oldRecords = ! empty($this->useSoftDeletes) ? $this->withDeleted()->find($ids) : $this->find($ids);
+            $reader     = (new self($this->db))->allowCallbacks(false);
+            $oldRecords = ! empty($this->useSoftDeletes) ? $reader->withDeleted()->find($ids) : $reader->find($ids);
 
             if (is_array($oldRecords)) {
                 $pk = $this->primaryKey ?? 'id';
@@ -373,7 +322,7 @@ final class ProfileModel extends Model
      */
     protected function logInsert(array $data): array
     {
-        $db = $this->db ?? Database::connect();
+        $db = $this->db;
         if (! empty($data['id']) && ProfileAuditAndIdentityLibrary::isAuditAvailable($db)) {
             $rawNew   = $data['data'] ?? [];
             $cleanNew = [];
@@ -403,7 +352,7 @@ final class ProfileModel extends Model
             return $data;
         }
 
-        $db            = $this->db ?? Database::connect();
+        $db            = $this->db;
         $ids           = is_array($data['id']) ? $data['id'] : [$data['id']];
         $new           = $data['data'] ?? [];
         $ignoredFields = array_merge(array_filter([$this->createdField ?? null, $this->updatedField ?? null]), ['created_at', 'updated_at', 'deleted_at']);
@@ -416,9 +365,13 @@ final class ProfileModel extends Model
                     if (in_array($key, $ignoredFields, true) || ! array_key_exists($key, $old)) {
                         continue;
                     }
-                    $normOld = $this->normalizeValue($old[$key]);
-                    $normNew = $this->normalizeValue($newValue);
-                    if ($normOld != $normNew) {
+                    $normOld          = $this->normalizeValue($old[$key]);
+                    $normNew          = $this->normalizeValue($newValue);
+                    $bothScalarOrNull = (is_scalar($normOld) || $normOld === null) && (is_scalar($normNew) || $normNew === null);
+                    $hasChanged       = $bothScalarOrNull
+                        ? ((string) ($normOld ?? '') !== (string) ($normNew ?? ''))
+                        : ($normOld !== $normNew);
+                    if ($hasChanged) {
                         $changes[$key] = ['old' => $normOld, 'new' => $normNew];
                     }
                 }
@@ -442,7 +395,7 @@ final class ProfileModel extends Model
     protected function logDelete(array $data): array
     {
         if (! empty($data['id'])) {
-            $db  = $this->db ?? Database::connect();
+            $db  = $this->db;
             $ids = is_array($data['id']) ? $data['id'] : [$data['id']];
             foreach ($ids as $id) {
                 $old     = self::$oldDataBuffer[$this->table . '_' . $id] ?? null;
@@ -466,7 +419,7 @@ final class ProfileModel extends Model
      */
     public function getActivityHistory(int $recordId, int $limit = 20, ?bool $maskNotes = null): array
     {
-        return ProfileAuditAndIdentityLibrary::getActivityHistory($this->db ?? Database::connect(), $this->table, $recordId, $limit, $maskNotes);
+        return ProfileAuditAndIdentityLibrary::getActivityHistory($this->db, $this->table, $recordId, $limit, $maskNotes);
     }
 
     /**
@@ -485,7 +438,7 @@ final class ProfileModel extends Model
         }
 
         ProfileAuditAndIdentityLibrary::writeProfileActivityLog(
-            $this->db ?? Database::connect(),
+            $this->db,
             'profiles',
             'update',
             $profileId,
@@ -502,7 +455,7 @@ final class ProfileModel extends Model
      */
     public function resolveUserEmail(object $user): string
     {
-        return ProfileAuditAndIdentityLibrary::resolveUserEmail($this->db ?? Database::connect(), $user);
+        return ProfileAuditAndIdentityLibrary::resolveUserEmail($this->db, $user);
     }
 
     /**
@@ -514,7 +467,7 @@ final class ProfileModel extends Model
      */
     public function getGoogleIdentityData(object $user): array
     {
-        return ProfileAuditAndIdentityLibrary::getGoogleIdentityData($this->db ?? Database::connect(), $user);
+        return ProfileAuditAndIdentityLibrary::getGoogleIdentityData($this->db, $user);
     }
 
     /**
@@ -528,7 +481,7 @@ final class ProfileModel extends Model
      */
     public function getUserLoginHistory(int $userId, string $userEmail, int $limit = 10): array
     {
-        return ProfileAuditAndIdentityLibrary::getUserLoginHistory($this->db ?? Database::connect(), $userId, $userEmail, $limit);
+        return ProfileAuditAndIdentityLibrary::getUserLoginHistory($this->db, $userId, $userEmail, $limit);
     }
 
     /**
@@ -541,6 +494,6 @@ final class ProfileModel extends Model
      */
     public function getUserLegalConsentLogs(int $userId, int $limit = 25): array
     {
-        return ProfileAuditAndIdentityLibrary::getUserLegalConsentLogs($this->db ?? Database::connect(), $userId, $limit);
+        return ProfileAuditAndIdentityLibrary::getUserLegalConsentLogs($this->db, $userId, $limit);
     }
 }

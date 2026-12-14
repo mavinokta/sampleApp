@@ -359,12 +359,14 @@ return [
         'firstName' => [
             'required' => 'Ad alanı zorunludur',
             'minLength' => 'Ad en az 2 karakter uzunluğunda olmalıdır',
-            'maxLength' => 'Ad 50 karakteri geçemez'
+            'maxLength' => 'Ad 50 karakteri geçemez',
+            'regex_match' => 'Ad yalnızca harf, boşluk, nokta, kesme işareti veya tire içerebilir',
         ],
         'lastName' => [
             'required' => 'Soyad alanı zorunludur',
             'minLength' => 'Soyad en az 2 karakter uzunluğunda olmalıdır',
-            'maxLength' => 'Soyad 50 karakteri geçemez'
+            'maxLength' => 'Soyad 50 karakteri geçemez',
+            'regex_match' => 'Soyad yalnızca harf, boşluk, nokta, kesme işareti veya tire içerebilir',
         ],
         'email' => [
             'required' => 'E-posta adresi zorunludur',

@@ -50,8 +50,8 @@ final class SettingsHealthService
                 'writable_uploads' => is_dir(FCPATH . 'uploads') ? is_writable(FCPATH . 'uploads') : is_writable(FCPATH),
                 'csrf'             => isset($filtersConfig->aliases['csrf']),
                 'throttle'         => isset($filtersConfig->aliases['throttle']) && in_array('throttle', $filtersConfig->methods['POST'] ?? [], true),
-                'invalidchars'     => in_array('invalidchars', $filtersConfig->globals['before'] ?? [], true),
-                'secureheaders'    => in_array('secureheaders', $filtersConfig->globals['after'] ?? [], true),
+                'invalidchars'     => in_array('invalidchars', array_merge($filtersConfig->required['before'] ?? [], $filtersConfig->globals['before'] ?? []), true),
+                'secureheaders'    => in_array('secureheaders', array_merge($filtersConfig->required['after'] ?? [], $filtersConfig->globals['after'] ?? []), true),
                 'opcache'          => $this->isOpcacheEnabled(),
             ],
         ];

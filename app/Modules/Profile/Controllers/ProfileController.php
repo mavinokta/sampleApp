@@ -16,7 +16,6 @@ use Modules\Profile\Services\LocationService;
 use Modules\Profile\Services\ProfileService;
 use Modules\Profile\Validation\ProfileValidation;
 use Modules\ThemeMng\Controllers\WebBaseController;
-use Modules\UserMng\Handlers\UserCreatedHandler;
 use Modules\UserMng\Models\UserModel;
 use Psr\Log\LoggerInterface;
 
@@ -46,9 +45,6 @@ final class ProfileController extends WebBaseController
     /** @var LocationService */
     protected LocationService $locationService;
 
-    /** @var UserCreatedHandler */
-    protected UserCreatedHandler $userCreatedHandler;
-
     /** @var ProfileViewPayloadLibrary */
     protected ProfileViewPayloadLibrary $payloadLibrary;
 
@@ -68,9 +64,8 @@ final class ProfileController extends WebBaseController
         $this->profileModel       = new ProfileModel();
         $this->userModel          = new UserModel();
         $this->verificationModel  = new UserEmailVerificationModel();
-        $this->profileService     = new ProfileService();
-        $this->locationService    = new LocationService();
-        $this->userCreatedHandler = new UserCreatedHandler();
+        $this->profileService     = service('profileService');
+        $this->locationService    = service('locationService');
         $this->payloadLibrary     = new ProfileViewPayloadLibrary();
     }
 
@@ -179,7 +174,6 @@ final class ProfileController extends WebBaseController
         return $this->payloadLibrary->buildPayload(
             $this->profileModel,
             $this->locationService,
-            $this->userCreatedHandler,
             $this->userAccount,
             $this->viewFolder,
             $this->subViewFolder,
@@ -344,7 +338,7 @@ final class ProfileController extends WebBaseController
         $db->transBegin();
 
         try {
-            $profileData = $this->profileService->prepareProfileData($this->request, $profile);
+            $profileData = $this->profileService->prepareProfileData($normalizedPost, $profile);
             $this->profileModel->update($profile->id, $profileData);
 
             if ($db->transStatus() === false) {

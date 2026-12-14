@@ -428,18 +428,19 @@ final class ModuleMngSelfTestHelperLibrary
                 && in_array('rolemng.*', $saMatrix, true)
                 && in_array('legalmng.*', $saMatrix, true);
 
-            $filtersCfg    = config(Filters::class);
-            $globalsBefore = (array) ($filtersCfg->globals['before'] ?? []);
-            $regPaths      = (array) ($filtersCfg->filters['legal_register_guard']['before'] ?? []);
-            $csrfPaths     = (array) ($filtersCfg->filters['csrf']['before'] ?? []);
-            $filtersOk     = ($filtersCfg->aliases['legal_register_guard'] ?? null) === [CSRF::class, LegalConsentFilter::class]
+            $filtersCfg     = config(Filters::class);
+            $requiredBefore = (array) ($filtersCfg->required['before'] ?? []);
+            $globalsBefore  = (array) ($filtersCfg->globals['before'] ?? []);
+            $regPaths       = (array) ($filtersCfg->filters['legal_register_guard']['before'] ?? []);
+            $csrfPaths      = (array) ($filtersCfg->filters['csrf']['before'] ?? []);
+            $filtersOk      = ($filtersCfg->aliases['legal_register_guard'] ?? null) === [CSRF::class, LegalConsentFilter::class]
                 && in_array('register', $regPaths, true)
                 && in_array('register/*', $regPaths, true)
                 && ! in_array('register', $csrfPaths, true)
                 && in_array('login', $csrfPaths, true)
-                && (($globalsBefore[0] ?? '') === 'core_runtime')
-                && in_array('ip_guard', $globalsBefore, true)
-                && in_array('csp_guard', $globalsBefore, true)
+                && in_array('core_runtime', $requiredBefore, true)
+                && in_array('ip_guard', $requiredBefore, true)
+                && in_array('csp_guard', $requiredBefore, true)
                 && in_array('host_scope', $globalsBefore, true);
 
             $excCfg      = config(Exceptions::class);
@@ -481,7 +482,9 @@ final class ModuleMngSelfTestHelperLibrary
                 && $routingCfg->defaultNamespace === 'Modules\\ThemeMng\\Controllers'
                 && in_array('en', (array) $appCfg->supportedLocales, true)
                 && in_array('tr', (array) $appCfg->supportedLocales, true)
-                && in_array('localhost', (array) $appCfg->allowedHostnames, true)
+                && ((defined('ENVIRONMENT') && ENVIRONMENT === 'production')
+                    ? ! in_array('localhost', (array) $appCfg->allowedHostnames, true)
+                    : in_array('localhost', (array) $appCfg->allowedHostnames, true))
                 && $securityCfg->csrfProtection === 'session'
                 && $securityCfg->regenerate === false
                 && $sessionCfgObj->regenerateDestroy === true
@@ -514,13 +517,39 @@ final class ModuleMngSelfTestHelperLibrary
                 }
             }
 
+            $db           = \Config\Database::connect();
+            $schemaHardOk = true;
+            if ($db->tableExists('systemmodules')) {
+                $sysFields = [];
+                foreach ($db->getFieldData('systemmodules') as $fd) {
+                    $sysFields[$fd->name] = (bool) $fd->nullable;
+                }
+                $schemaHardOk = ($sysFields['folder'] ?? true) === false
+                    && ($sysFields['module_key'] ?? true) === false
+                    && ($sysFields['title'] ?? true) === false
+                    && ($sysFields['is_active'] ?? true) === false;
+            }
+            if ($schemaHardOk && $db->tableExists('activity_logs')) {
+                $logFields = [];
+                foreach ($db->getFieldData('activity_logs') as $fd) {
+                    $logFields[$fd->name] = (bool) $fd->nullable;
+                }
+                $logIdx       = $db->getIndexData('activity_logs');
+                $schemaHardOk = ($logFields['module'] ?? true) === false
+                    && ($logFields['action'] ?? true) === false
+                    && ($logFields['record_id'] ?? true) === false
+                    && ($logFields['created_at'] ?? true) === false
+                    && (isset($logIdx['idx_logs_module_created']) || isset($logIdx[$db->DBPrefix . 'idx_logs_module_created']))
+                    && (isset($logIdx['idx_logs_user_created']) || isset($logIdx[$db->DBPrefix . 'idx_logs_user_created']));
+            }
+
             $tasksOk = Events::listeners('tasks.schedule') !== [];
-            $ok      = $locatorOk && $matrixOk && $filtersOk && $exceptionsOk && $registrarCoreOk && $stockVendorOk && $urlGuardOk && $apiV1Ok && $apiV1Count >= 9 && $tasksOk;
+            $ok      = $locatorOk && $matrixOk && $filtersOk && $exceptionsOk && $registrarCoreOk && $stockVendorOk && $urlGuardOk && $apiV1Ok && $apiV1Count >= 9 && $tasksOk && $schemaHardOk;
 
             return [
                 'ok'     => $ok,
                 'detail' => $ok
-                    ? "ModularFileLocator, 2D AuthGroups matrix, Registrar App/Routing/Security/Session/Auth/Exceptions bridges (41 stock Configs + stock BaseController), CoreRuntimeFilter, legal_register_guard, beforeLoginUrl CWE-601, {$apiV1Count} stateless API v1 Controllers & tasks.schedule verified"
+                    ? "ModularFileLocator, 2D AuthGroups matrix, Registrar App/Routing/Security/Session/Auth/Exceptions bridges (41 stock Configs + stock BaseController), CoreRuntimeFilter, legal_register_guard, beforeLoginUrl CWE-601, {$apiV1Count} stateless API v1 Controllers, core schema NOT NULL/indexes & tasks.schedule verified"
                     : 'Core bridge failure (' . json_encode([
                         'locator'       => $locatorOk,
                         'matrix'        => $matrixOk,
@@ -532,6 +561,7 @@ final class ModuleMngSelfTestHelperLibrary
                         'apiV1'         => $apiV1Ok,
                         'apiV1Count'    => $apiV1Count,
                         'tasks'         => $tasksOk,
+                        'schemaHard'    => $schemaHardOk,
                     ]) . ')',
             ];
         } catch (\Throwable $e) {

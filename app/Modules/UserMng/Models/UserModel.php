@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Modules\UserMng\Models;
 
 use CodeIgniter\Events\Events;
+use CodeIgniter\Shield\Authentication\Authenticators\Session;
 use CodeIgniter\Shield\Entities\User as ShieldUser;
 use CodeIgniter\Shield\Models\UserIdentityModel;
 use CodeIgniter\Shield\Models\UserModel as ShieldUserModel;
 use Modules\Profile\Libraries\ProfileImageStorage;
 use Modules\Profile\Models\ProfileModel;
+use Modules\UserMng\Entities\User;
+use Modules\UserMng\Handlers\UserCreatedHandler;
 use Modules\UserMng\Libraries\UserAccessPolicyLibrary;
 use Modules\UserMng\Libraries\UserAccountLifecycleLibrary;
 use Modules\UserMng\Libraries\UserAuditHistoryLibrary;
@@ -31,7 +34,7 @@ final class UserModel extends ShieldUserModel
      *
      * @var string
      */
-    protected $returnType = 'Modules\UserMng\Entities\User';
+    protected $returnType = User::class;
 
     /**
      * Enforces `$allowedFields` protection on model writes.
@@ -87,7 +90,7 @@ final class UserModel extends ShieldUserModel
             $user = $this->findById((int) $this->getInsertID());
 
             if ($user && ! empty($profileData) && isset($user->id)) {
-                $profileModel           = new ProfileModel();
+                $profileModel           = new ProfileModel($this->db);
                 $profileData['user_id'] = (int) $user->id;
 
                 if (! $profileModel->insert($profileData)) {
@@ -142,7 +145,7 @@ final class UserModel extends ShieldUserModel
             return false;
         }
 
-        $profileModel = new ProfileModel();
+        $profileModel = new ProfileModel($this->db);
         $user         = $userId > 0 ? $this->findById($userId) : null;
         $profile      = null;
 
@@ -200,7 +203,7 @@ final class UserModel extends ShieldUserModel
         }
 
         if ($targetUserId > 0) {
-            UserAccountLifecycleLibrary::revokeAllSessionsAndTokensForUser(null, $targetUserId);
+            UserAccountLifecycleLibrary::revokeAllSessionsAndTokensForUser($this->db, $targetUserId);
             UserAccountLifecycleLibrary::purgeDeletedUserArtifacts($this->db, $targetUserId);
             $this->logUserActivity('delete', $targetUserId, ['name' => $deletedName]);
             Events::trigger('user.deleted', $targetUserId);
@@ -244,16 +247,6 @@ final class UserModel extends ShieldUserModel
     }
 
     /**
-     * Returns whether the `activity_logs` table exists; logging is skipped silently when it does not.
-     *
-     * @return bool
-     */
-    protected function isAuditAvailable(): bool
-    {
-        return UserAuditHistoryLibrary::isAuditAvailable($this->db);
-    }
-
-    /**
      * Writes a user management action to `activity_logs`.
      *
      * @param string                    $action  Action type (`create`, `update`, `delete`, `status`, `password_reset`, ...)
@@ -265,19 +258,6 @@ final class UserModel extends ShieldUserModel
     public function logUserActivity(string $action, int $userId, ?array $details = null): void
     {
         UserAuditHistoryLibrary::logUserActivity($this->db, $action, $userId, $details);
-    }
-
-    /**
-     * Normalizes a value for comparison / log display.
-     * Only complete date / date-time values are shortened to `YYYY-MM-DD`.
-     *
-     * @param mixed $val
-     *
-     * @return mixed
-     */
-    protected function normalizeAuditValue(mixed $val): mixed
-    {
-        return UserAuditHistoryLibrary::normalizeAuditValue($val);
     }
 
     /**
@@ -320,11 +300,11 @@ final class UserModel extends ShieldUserModel
 
         $identityRow = $this->builder($identitiesTable)
             ->where('user_id', $userId)
-            ->where('type', 'email_password')
+            ->where('type', Session::ID_TYPE_EMAIL_PASSWORD)
             ->get()
             ->getRow();
 
-        return $identityRow ? (string) ($identityRow->secret ?? $identityRow->name ?? '') : '';
+        return $identityRow ? (string) ($identityRow->secret ?? '') : '';
     }
 
     /**
@@ -359,7 +339,7 @@ final class UserModel extends ShieldUserModel
      */
     public function enrichProfileImageUrls(object $profile): object
     {
-        $profileModel = new ProfileModel();
+        $profileModel = new ProfileModel($this->db);
         if (method_exists($profileModel, 'formatForClient')) {
             return $profileModel->formatForClient($profile);
         }
@@ -398,18 +378,16 @@ final class UserModel extends ShieldUserModel
             return [null, null];
         }
 
-        $profileModel = new ProfileModel();
+        $profileModel = new ProfileModel($this->db);
         $profile      = $profileModel->findByUserId((int) $user->id);
         $firstName    = ! empty($user->username) ? (string) $user->username : 'User';
 
         if (! $profile && $autoCreateProfile) {
-            $profileModel->insert([
-                'user_id'    => (int) $user->id,
-                'first_name' => $firstName,
-                'full_name'  => $firstName,
-            ]);
+            UserCreatedHandler::handle($user);
             $profile = $profileModel->findByUserId((int) $user->id);
-        } elseif (! $profile) {
+        }
+
+        if (! $profile) {
             $profile = (object) [
                 'id'         => 0,
                 'user_id'    => (int) $user->id,
@@ -478,7 +456,8 @@ final class UserModel extends ShieldUserModel
     }
 
     /**
-     * Checks whether a candidate username is currently unused in Shield's `users` table.
+     * Checks whether a candidate username is currently unused in Shield's `users` table,
+     * including soft-deleted rows and case-insensitive comparisons to match Shield's UNIQUE index.
      *
      * @param string $username Normalized candidate username
      *
@@ -486,6 +465,16 @@ final class UserModel extends ShieldUserModel
      */
     public function isUsernameAvailable(string $username): bool
     {
-        return $this->where('username', $username)->first() === null;
+        $clean = trim($username);
+        if ($clean === '') {
+            return false;
+        }
+
+        return $this->withDeleted()
+            ->where(
+                'LOWER(' . $this->db->protectIdentifiers($this->table . '.username') . ')',
+                strtolower($clean)
+            )
+            ->countAllResults() === 0;
     }
 }

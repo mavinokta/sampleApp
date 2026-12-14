@@ -65,7 +65,7 @@ const { t } = useI18n()
           <div v-for="pf in passwordFields" :key="pf.key" class="space-y-1">
             <label class="form-label text-xs">{{ pf.label }}</label>
             <div class="relative">
-              <input :type="passwordVisible[pf.key] ? 'text' : 'password'" v-model="passwordForm[pf.key]" :minlength="pf.key === 'currentPassword' ? 1 : 8" maxlength="255" :disabled="!canAction" class="form-control pr-10 disabled:opacity-60" required />
+              <input :type="passwordVisible[pf.key] ? 'text' : 'password'" v-model="passwordForm[pf.key]" :minlength="pf.key === 'currentPassword' ? 1 : 8" maxlength="72" :disabled="!canAction" class="form-control pr-10 disabled:opacity-60" required />
               <button type="button" @click="emit('toggle-password-visibility', pf.key)" class="input-icon-right cursor-pointer hover:text-primary" aria-label="Toggle password visibility"><i :class="passwordVisible[pf.key] ? 'pi pi-eye-slash' : 'pi pi-eye'"></i></button>
             </div>
             <p v-if="pf.key === 'newPassword'" class="form-help">{{ t('App.password_requirements') }}</p>

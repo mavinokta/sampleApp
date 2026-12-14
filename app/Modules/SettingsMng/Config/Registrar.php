@@ -23,16 +23,19 @@ final class Registrar
 {
     /**
      * Registers baseline URL/locale defaults (`indexPage`, `supportedLocales`), native CI4 CSP
-     * (`CSPEnabled = true`), and dynamic allowed hostnames (`localhost`, `127.0.0.1`, `.env`
-     * `app.allowedHostnames.*`, and saved Host Profiles cache) into `Config\App` without altering
-     * stock `app/Config/App.php`.
+     * (`CSPEnabled = true`), and dynamic allowed hostnames (local loopback in non-production,
+     * `.env` `app.allowedHostnames.*`, and saved Host Profiles cache) into `Config\App` without
+     * altering stock `app/Config/App.php`.
      *
      * @return array{allowedHostnames: list<string>, indexPage: string, supportedLocales: list<string>, CSPEnabled: bool}
      */
     public static function App(): array
     {
         $dynamicHosts = HostRegistrarCacheLibrary::collectRegistrarAllowedHostnames();
-        $allowedHosts = array_values(array_unique(array_merge(['localhost', '127.0.0.1'], $dynamicHosts)));
+        $localHosts   = (! defined('ENVIRONMENT') || ENVIRONMENT !== 'production')
+            ? ['localhost', '127.0.0.1']
+            : [];
+        $allowedHosts = array_values(array_unique(array_merge($localHosts, $dynamicHosts)));
 
         return [
             'allowedHostnames' => $allowedHosts,
@@ -52,7 +55,6 @@ final class Registrar
     public static function ContentSecurityPolicy(): array
     {
         return [
-            'reportOnly'     => false,
             'reportURI'      => '/csp-report',
             'autoNonce'      => false,
             'defaultSrc'     => 'none',
@@ -65,7 +67,7 @@ final class Registrar
             'scriptSrcAttr'  => [],
             'styleSrc'       => ['self', 'unsafe-inline', 'https://fonts.googleapis.com', 'https://cdn.jsdelivr.net'],
             'styleSrcElem'   => [],
-            'styleSrcAttr'   => [],
+            'styleSrcAttr'   => 'unsafe-inline',
             'fontSrc'        => ['self', 'data:', 'https://fonts.gstatic.com', 'https://cdn.jsdelivr.net'],
             'imageSrc'       => ['self', 'data:', 'blob:', 'https://*.googleusercontent.com'],
             'mediaSrc'       => ['self', 'blob:', 'data:'],
@@ -89,6 +91,7 @@ final class Registrar
             'regenerate'     => false,
         ];
     }
+
     /**
      * Registers SettingsMng permissions and default role matrix into `Config\AuthGroups`.
      *
@@ -110,14 +113,15 @@ final class Registrar
     }
 
     /**
-     * Registers SettingsMng filters (`maintenance`, `throttle`, `invalidchars`, `secureheaders`) into `Config\Filters`.
+     * Registers SettingsMng filters (`core_runtime`, `ip_guard`, `csp_guard`, `maintenance`, `throttle`, `host_scope`) into `Config\Filters`.
      *
-     * Automatically applies:
-     * - `invalidchars` (UTF-8 & control character validation) before every request,
-     * - `secureheaders` (OWASP HTTP security headers) after every request,
-     * - `throttle` (Token-bucket rate limiting) to all HTTP `POST` requests.
+     * Places `core_runtime`, `ip_guard`, and `csp_guard` in `$required['before']` and
+     * `secureheaders`, `csp_guard`, and `ip_guard` in `$required['after']`. Required before filters also run
+     * for unrouted URIs (locale sync, IP auto-ban/404 strikes, `POST /csp-report`), while required after filters
+     * (OWASP/CSP headers) apply to every Response including filter short-circuits (`401`/`403`/`429`/`503`) and
+     * 404 pages rendered through `ThemeMng`'s official `Config\Routing::$override404` handler.
      *
-     * @return array{aliases: array<string, class-string>, globals: array{before: list<string>, after: list<string>}, methods: array<string, list<string>>, filters: array<string, array{before: list<string>}>}
+     * @return array{aliases: array<string, class-string>, required: array{before: list<string>, after: list<string>}, globals: array{before: list<string>, after: list<string>}, methods: array<string, list<string>>}
      */
     public static function Filters(): array
     {
@@ -130,20 +134,30 @@ final class Registrar
                 'throttle'     => ThrottleFilter::class,
                 'host_scope'   => HostScopeFilter::class,
             ],
-            'globals' => [
+            'required' => [
                 'before' => [
+                    'forcehttps',
+                    'pagecache',
                     'core_runtime',
                     'ip_guard',
                     'csp_guard',
-                    'invalidchars',
-                    'host_scope',
-                    'maintenance',
                 ],
                 'after' => [
                     'secureheaders',
                     'csp_guard',
                     'ip_guard',
+                    'pagecache',
+                    'performance',
+                    'toolbar',
                 ],
+            ],
+            'globals' => [
+                'before' => [
+                    'invalidchars',
+                    'host_scope',
+                    'maintenance',
+                ],
+                'after' => [],
             ],
             'methods' => [
                 'POST' => ['throttle'],
@@ -154,12 +168,11 @@ final class Registrar
     /**
      * Customizes CodeIgniter's built-in Honeypot bot trap without inline `style` attributes.
      *
-     * @return array{hidden: bool, label: string, name: string, template: string, container: string}
+     * @return array{label: string, name: string, template: string, container: string}
      */
     public static function Honeypot(): array
     {
         return [
-            'hidden'    => true,
             'label'     => 'Website',
             'name'      => 'hp_website_url',
             'template'  => '<label for="hp_website_url">{label}</label><input type="text" id="hp_website_url" name="{name}" value="" tabindex="-1" autocomplete="off">',
@@ -168,15 +181,14 @@ final class Registrar
     }
 
     /**
-     * Narrows default Session lifetime from 72 hours to 2 hours and enables
-     * immediate old-session cleanup on ID regeneration without altering locked `app/Config/Session.php`.
+     * Enables immediate old-session cleanup on ID regeneration (`regenerateDestroy`) without altering
+     * locked `app/Config/Session.php` (stock `expiration` already defaults to 7200 seconds; `.env` values win).
      *
-     * @return array{expiration: int, regenerateDestroy: bool}
+     * @return array{regenerateDestroy: bool}
      */
     public static function Session(): array
     {
         return [
-            'expiration'        => 7200,
             'regenerateDestroy' => true,
         ];
     }

@@ -51,7 +51,7 @@ $oauthReady  = ! isset($googleOAuthConfigured) || (bool) $googleOAuthConfigured;
      <div class="space-y-1">
       <label class="form-label text-xs"><?= esc($pwLabel) ?></label>
       <div class="relative">
-       <input :type="<?= esc($pwToggleVar, 'attr') ?> ? 'text' : 'password'" name="<?= esc($pwKey, 'attr') ?>" <?= $pwMinLen > 1 ? 'minlength="' . $pwMinLen . '"' : '' ?> maxlength="255" <?= $pwModelVar !== '' ? 'x-model="' . esc($pwModelVar, 'attr') . '"' : '' ?> <?= $canAct ? '' : 'disabled' ?> class="form-control pr-10 disabled:opacity-60" required />
+       <input :type="<?= esc($pwToggleVar, 'attr') ?> ? 'text' : 'password'" name="<?= esc($pwKey, 'attr') ?>" <?= $pwMinLen > 1 ? 'minlength="' . $pwMinLen . '"' : '' ?> maxlength="72" <?= $pwModelVar !== '' ? 'x-model="' . esc($pwModelVar, 'attr') . '"' : '' ?> <?= $canAct ? '' : 'disabled' ?> class="form-control pr-10 disabled:opacity-60" required />
        <button type="button" @click="<?= esc($pwToggleVar, 'attr') ?> = !<?= esc($pwToggleVar, 'attr') ?>" class="input-icon-right cursor-pointer hover:text-primary" aria-label="Toggle password visibility">
         <i :class="<?= esc($pwToggleVar, 'attr') ?> ? 'pi pi-eye-slash' : 'pi pi-eye'"></i>
        </button>

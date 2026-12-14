@@ -24,7 +24,7 @@ final class ModuleMngValidation
         $normalized = [];
         foreach ($input as $key => $val) {
             if (is_array($val)) {
-                $normalized[(string) $key] = self::normalizeInput($val);
+                $normalized[(string) $key] = $val === [] ? '' : self::normalizeInput($val);
                 continue;
             }
             if (is_bool($val) || is_int($val) || is_float($val)) {
@@ -82,7 +82,7 @@ final class ModuleMngValidation
     {
         return [
             'permission' => [
-                'label'  => lang('ModuleMng.col_rbac'),
+                'label'  => 'ModuleMng.col_rbac',
                 'rules'  => ['required', 'string', 'max_length[120]', 'regex_match[/^[a-zA-Z0-9._\-]+$/]'],
                 'errors' => [
                     'required'    => 'ModuleMng.validation.permission_required',
@@ -91,7 +91,7 @@ final class ModuleMngValidation
                 ],
             ],
             'search' => [
-                'label'  => lang('ModuleMng.perm_users_title'),
+                'label'  => 'ModuleMng.perm_users_title',
                 'rules'  => ['permit_empty', 'string', 'max_length[120]'],
                 'errors' => [
                     'max_length' => 'ModuleMng.validation.search_max_length',
@@ -109,23 +109,23 @@ final class ModuleMngValidation
     {
         return [
             'moduleKey' => [
-                'label'  => lang('ModuleMng.val_module_key'),
-                'rules'  => ['required', 'alpha_dash', 'max_length[100]'],
+                'label'  => 'ModuleMng.val_module_key',
+                'rules'  => ['required', 'max_length[100]', 'alpha_dash'],
                 'errors' => [
                     'required'   => 'ModuleMng.validation.module_key_required',
-                    'alpha_dash' => 'ModuleMng.validation.module_key_alpha_dash',
                     'max_length' => 'ModuleMng.validation.module_key_max_length',
+                    'alpha_dash' => 'ModuleMng.validation.module_key_alpha_dash',
                 ],
             ],
             'enabled' => [
-                'label'  => lang('ModuleMng.val_module_status'),
+                'label'  => 'ModuleMng.val_module_status',
                 'rules'  => ['permit_empty', 'in_list[0,1,true,false]'],
                 'errors' => [
                     'in_list' => 'ModuleMng.validation.flag_in_list',
                 ],
             ],
             'purge' => [
-                'label'  => lang('ModuleMng.purge_tables_label'),
+                'label'  => 'ModuleMng.purge_tables_label',
                 'rules'  => ['permit_empty', 'in_list[0,1,true,false]'],
                 'errors' => [
                     'in_list' => 'ModuleMng.validation.flag_in_list',
@@ -143,7 +143,7 @@ final class ModuleMngValidation
     {
         return [
             'permission' => [
-                'label'  => lang('ModuleMng.col_rbac'),
+                'label'  => 'ModuleMng.col_rbac',
                 'rules'  => ['required', 'string', 'max_length[120]', 'regex_match[/^[a-zA-Z0-9._\-]+$/]'],
                 'errors' => [
                     'required'    => 'ModuleMng.validation.permission_required',
@@ -152,7 +152,7 @@ final class ModuleMngValidation
                 ],
             ],
             'userId' => [
-                'label'  => lang('ModuleMng.member_unit'),
+                'label'  => 'ModuleMng.member_unit',
                 'rules'  => ['required', 'is_natural_no_zero'],
                 'errors' => [
                     'required'           => 'ModuleMng.validation.user_id_required',
@@ -171,16 +171,16 @@ final class ModuleMngValidation
     {
         return [
             'moduleKey' => [
-                'label'  => lang('ModuleMng.val_module_key'),
-                'rules'  => ['required', 'alpha_dash', 'max_length[100]'],
+                'label'  => 'ModuleMng.val_module_key',
+                'rules'  => ['required', 'max_length[100]', 'alpha_dash'],
                 'errors' => [
                     'required'   => 'ModuleMng.validation.module_key_required',
-                    'alpha_dash' => 'ModuleMng.validation.module_key_alpha_dash',
                     'max_length' => 'ModuleMng.validation.module_key_max_length',
+                    'alpha_dash' => 'ModuleMng.validation.module_key_alpha_dash',
                 ],
             ],
             'moduleTitle' => [
-                'label'  => lang('ModuleMng.val_module_title'),
+                'label'  => 'ModuleMng.val_module_title',
                 'rules'  => ['required', 'string', 'min_length[2]', 'max_length[191]'],
                 'errors' => [
                     'required'   => 'ModuleMng.validation.module_title_required',
@@ -189,14 +189,14 @@ final class ModuleMngValidation
                 ],
             ],
             'moduleDescription' => [
-                'label'  => lang('ModuleMng.val_module_desc'),
+                'label'  => 'ModuleMng.val_module_desc',
                 'rules'  => ['permit_empty', 'string', 'max_length[1000]'],
                 'errors' => [
                     'max_length' => 'ModuleMng.validation.module_desc_max_length',
                 ],
             ],
             'moduleIcon' => [
-                'label'  => lang('ModuleMng.val_module_icon'),
+                'label'  => 'ModuleMng.val_module_icon',
                 'rules'  => ['permit_empty', 'string', 'max_length[64]', 'regex_match[/^(?:pi\s+pi-[a-z0-9-]+|pi-[a-z0-9-]+|[a-z0-9-]+)$/i]'],
                 'errors' => [
                     'max_length'  => 'ModuleMng.validation.module_icon_max_length',
@@ -204,28 +204,28 @@ final class ModuleMngValidation
                 ],
             ],
             'moduleColor' => [
-                'label'  => lang('ModuleMng.val_module_color'),
+                'label'  => 'ModuleMng.val_module_color',
                 'rules'  => ['permit_empty', 'in_list[brand,emerald,sky,cyan,indigo,amber,rose,purple,violet,teal]'],
                 'errors' => [
                     'in_list' => 'ModuleMng.validation.module_color_in_list',
                 ],
             ],
             'moduleSiteTitle' => [
-                'label'  => lang('ModuleMng.val_site_title'),
+                'label'  => 'ModuleMng.val_site_title',
                 'rules'  => ['permit_empty', 'string', 'max_length[191]'],
                 'errors' => [
                     'max_length' => 'ModuleMng.validation.site_title_max_length',
                 ],
             ],
             'moduleSiteSlogan' => [
-                'label'  => lang('ModuleMng.val_site_slogan'),
+                'label'  => 'ModuleMng.val_site_slogan',
                 'rules'  => ['permit_empty', 'string', 'max_length[255]'],
                 'errors' => [
                     'max_length' => 'ModuleMng.validation.site_slogan_max_length',
                 ],
             ],
             'expectedUpdatedAt' => [
-                'label'  => lang('ModuleMng.meta_db_version'),
+                'label'  => 'ModuleMng.meta_db_version',
                 'rules'  => ['permit_empty', 'string', 'max_length[40]'],
                 'errors' => [
                     'max_length' => 'ModuleMng.validation.snapshot_max_length',
@@ -243,16 +243,16 @@ final class ModuleMngValidation
     {
         return [
             'moduleKey' => [
-                'label'  => lang('ModuleMng.val_module_key'),
-                'rules'  => ['required', 'alpha_dash', 'max_length[100]'],
+                'label'  => 'ModuleMng.val_module_key',
+                'rules'  => ['required', 'max_length[100]', 'alpha_dash'],
                 'errors' => [
                     'required'   => 'ModuleMng.validation.module_key_required',
-                    'alpha_dash' => 'ModuleMng.validation.module_key_alpha_dash',
                     'max_length' => 'ModuleMng.validation.module_key_max_length',
+                    'alpha_dash' => 'ModuleMng.validation.module_key_alpha_dash',
                 ],
             ],
             'feature' => [
-                'label'  => lang('ModuleMng.val_feature'),
+                'label'  => 'ModuleMng.val_feature',
                 'rules'  => ['required', 'in_list[landing,dashboard,profile,usermng,usermenu,settings,menu]'],
                 'errors' => [
                     'required' => 'ModuleMng.validation.feature_required',
@@ -260,7 +260,7 @@ final class ModuleMngValidation
                 ],
             ],
             'active' => [
-                'label'  => lang('ModuleMng.val_feature_state'),
+                'label'  => 'ModuleMng.val_feature_state',
                 'rules'  => ['permit_empty', 'in_list[0,1,true,false]'],
                 'errors' => [
                     'in_list' => 'ModuleMng.validation.flag_in_list',
@@ -278,16 +278,16 @@ final class ModuleMngValidation
     {
         return [
             'moduleKey' => [
-                'label'  => lang('ModuleMng.val_module_key'),
-                'rules'  => ['required', 'alpha_dash', 'max_length[100]'],
+                'label'  => 'ModuleMng.val_module_key',
+                'rules'  => ['required', 'max_length[100]', 'alpha_dash'],
                 'errors' => [
                     'required'   => 'ModuleMng.validation.module_key_required',
-                    'alpha_dash' => 'ModuleMng.validation.module_key_alpha_dash',
                     'max_length' => 'ModuleMng.validation.module_key_max_length',
+                    'alpha_dash' => 'ModuleMng.validation.module_key_alpha_dash',
                 ],
             ],
             'scope' => [
-                'label'  => lang('ModuleMng.val_sync_scope'),
+                'label'  => 'ModuleMng.val_sync_scope',
                 'rules'  => ['required', 'in_list[all,sql,menu,rbac]'],
                 'errors' => [
                     'required' => 'ModuleMng.validation.sync_scope_required',
@@ -306,20 +306,20 @@ final class ModuleMngValidation
     {
         return [
             'tabKey' => [
-                'label'  => lang('ModuleMng.val_tab_key'),
-                'rules'  => ['required', 'alpha_dash', 'max_length[64]'],
+                'label'  => 'ModuleMng.val_tab_key',
+                'rules'  => ['required', 'max_length[64]', 'alpha_dash'],
                 'errors' => [
                     'required'   => 'ModuleMng.validation.tab_key_required',
-                    'alpha_dash' => 'ModuleMng.validation.tab_key_alpha_dash',
                     'max_length' => 'ModuleMng.validation.tab_key_max_length',
+                    'alpha_dash' => 'ModuleMng.validation.tab_key_alpha_dash',
                 ],
             ],
             'expectedTabHash' => [
-                'label'  => lang('ModuleMng.val_tab_key'),
-                'rules'  => ['permit_empty', 'alpha_numeric', 'max_length[64]'],
+                'label'  => 'ModuleMng.val_tab_key',
+                'rules'  => ['permit_empty', 'max_length[64]', 'alpha_numeric'],
                 'errors' => [
-                    'alpha_numeric' => 'ModuleMng.validation.snapshot_alnum',
                     'max_length'    => 'ModuleMng.validation.snapshot_max_length',
+                    'alpha_numeric' => 'ModuleMng.validation.snapshot_alnum',
                 ],
             ],
         ];
@@ -330,25 +330,33 @@ final class ModuleMngValidation
      *
      * @param array<string, mixed> $tabDef Tab definition array containing `fields`
      *
-     * @return array<string, array<string, string>>
+     * @return array<string, array<string, mixed>>
      */
     public static function buildSettingsTabRules(array $tabDef): array
     {
         $rules = [];
 
         foreach ((array) ($tabDef['fields'] ?? []) as $field) {
-            $fName  = (string) ($field['name'] ?? '');
-            $fType  = (string) ($field['type'] ?? 'text');
-            $fLabel = (string) ($field['label'] ?? $fName);
-            $fRules = trim((string) ($field['rules'] ?? ''));
+            $fName     = (string) ($field['name'] ?? '');
+            $fType     = (string) ($field['type'] ?? 'text');
+            $rawLabel  = trim((string) ($field['label'] ?? $fName));
+            $fLabel    = str_contains($rawLabel, ' ') ? str_replace('.', '', $rawLabel) : $rawLabel;
+            $rawRules  = $field['rules'] ?? '';
+            $ruleList  = [];
 
             if ($fName === '') {
                 continue;
             }
 
-            if ($fRules === '') {
+            if (is_array($rawRules) && $rawRules !== []) {
+                $ruleList = array_values(array_filter(array_map('strval', $rawRules), static fn (string $r): bool => trim($r) !== ''));
+            } elseif (is_string($rawRules) && trim($rawRules) !== '') {
+                $ruleList = array_values(array_filter(array_map('trim', explode('|', $rawRules)), static fn (string $r): bool => $r !== ''));
+            }
+
+            if ($ruleList === []) {
                 if ($fType === 'boolean' || $fType === 'switch') {
-                    $fRules = 'permit_empty|in_list[0,1,true,false,on]';
+                    $ruleList = ['permit_empty', 'in_list[0,1,true,false,on]'];
                 } elseif ($fType === 'select' && ! empty($field['options']) && is_array($field['options'])) {
                     $allowed = [];
                     foreach ($field['options'] as $opt) {
@@ -358,17 +366,17 @@ final class ModuleMngValidation
                     }
                     $allowed = array_values(array_filter(array_unique($allowed), static fn (string $v): bool => $v !== ''));
                     if ($allowed !== []) {
-                        $fRules = 'permit_empty|in_list[' . implode(',', $allowed) . ']';
+                        $ruleList = ['permit_empty', 'in_list[' . implode(',', $allowed) . ']'];
                     }
                 } else {
-                    $fRules = 'permit_empty|string|max_length[500]';
+                    $ruleList = ['permit_empty', 'string', 'max_length[500]'];
                 }
             }
 
-            if ($fRules !== '') {
+            if ($ruleList !== []) {
                 $rules[$fName] = [
                     'label' => $fLabel,
-                    'rules' => $fRules,
+                    'rules' => $ruleList,
                 ];
             }
         }

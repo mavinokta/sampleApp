@@ -8,11 +8,14 @@ use CodeIgniter\Filters\FilterInterface;
 use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
+use CodeIgniter\Shield\Entities\User as ShieldUser;
 use Modules\RoleMng\Libraries\RoleAccessPolicyLibrary;
 use Modules\SettingsMng\Libraries\IpStrikeBoxLibrary;
+use Modules\SettingsMng\Libraries\SettingsStateLibrary;
+use Modules\UserMng\Libraries\UserAccountLifecycleLibrary;
 
 /**
- * Custom Permission Filter (CodeIgniter Shield 1.4+ & Dual-Engine API/HTML Compatible).
+ * Custom Permission Filter (CodeIgniter Shield 1.5+ & Dual-Engine API/HTML Compatible).
  *
  * Redirects unauthorized web requests back to the previous page with a flash error message,
  * or returns a standard HTTP 401/403 JSON payload for Vue 3 SPA and AJAX (`/api/*`) requests.
@@ -50,7 +53,7 @@ final class CustomPermissionFilter implements FilterInterface
                     : site_url('auth/a/show');
 
                 if ($isApiOrAjax) {
-                    $this->syncActiveLocale($request);
+                    SettingsStateLibrary::syncRuntimeLocale($request);
 
                     return service('response')
                         ->noCache()
@@ -71,7 +74,7 @@ final class CustomPermissionFilter implements FilterInterface
         // Redirect unauthenticated users to the login page (or return HTTP 401 JSON for API/AJAX requests)
         if (! $auth->loggedIn()) {
             if ($isApiOrAjax) {
-                $this->syncActiveLocale($request);
+                SettingsStateLibrary::syncRuntimeLocale($request);
 
                 return service('response')
                     ->noCache()
@@ -106,20 +109,16 @@ final class CustomPermissionFilter implements FilterInterface
             return redirect()->to(site_url('login'));
         }
 
-        $user           = $auth->user();
-        $actions        = function_exists('setting') ? (array) (setting('Auth.actions') ?? []) : [];
-        $registerAction = (string) ($actions['register'] ?? '');
-        $hasActivator   = $registerAction !== '' && str_contains($registerAction, 'Activator');
-        $isBlockedUser  = $user === null
-            || $user->isBanned()
-            || (! $user->active && ! $hasActivator);
+        $user          = $auth->user();
+        $isBlockedUser = ! ($user instanceof ShieldUser)
+            || UserAccountLifecycleLibrary::isUserBlockedFromAuth($user);
         if ($isBlockedUser) {
             if ($user !== null) {
                 $auth->logout();
             }
 
             if ($isApiOrAjax) {
-                $this->syncActiveLocale($request);
+                SettingsStateLibrary::syncRuntimeLocale($request);
 
                 return service('response')
                     ->noCache()
@@ -156,7 +155,7 @@ final class CustomPermissionFilter implements FilterInterface
 
         // Return HTTP 403 JSON for API/AJAX or redirect back with flash error for web requests
         if (! $hasPermission) {
-            $this->syncActiveLocale($request);
+            SettingsStateLibrary::syncRuntimeLocale($request);
             IpStrikeBoxLibrary::recordStrike(
                 (string) $request->getIPAddress(),
                 'http_403',
@@ -192,41 +191,5 @@ final class CustomPermissionFilter implements FilterInterface
     public function after(RequestInterface $request, ResponseInterface $response, $arguments = null): void
     {
         // No post-response action needed
-    }
-
-    /**
-     * Synchronizes the Language service with the user's session/cookie or site default locale
-     * before rendering filter-level localized error responses prior to `BaseController::initController()`.
-     *
-     * @param RequestInterface $request Current HTTP request instance
-     *
-     * @return void
-     */
-    private function syncActiveLocale(RequestInterface $request): void
-    {
-        try {
-            $defaultLang   = function_exists('setting') ? (string) (setting('Site.defaultLanguage') ?? 'tr') : 'tr';
-            $allowLangSw   = function_exists('setting') ? (bool) (setting('Site.allowLanguageSwitch') ?? true) : true;
-            $supportedLang = function_exists('setting') ? (array) (setting('Site.supportedLanguages') ?? ['tr', 'en']) : ['tr', 'en'];
-            $cookieLang    = $request instanceof IncomingRequest ? $request->getCookie('language') : null;
-            $sessionCookie = (string) (config('Session')->cookieName ?: 'ci_session');
-            $hasSession    = session_status() === PHP_SESSION_ACTIVE
-                || ($request instanceof IncomingRequest && $sessionCookie !== '' && $request->getCookie($sessionCookie) !== null);
-            $sessionLang   = $hasSession ? (session()->get('lang') ?? session()->get('language')) : null;
-
-            $lang = ! $allowLangSw
-                ? $defaultLang
-                : (string) ($sessionLang ?? ($cookieLang ?? $defaultLang));
-
-            if (! in_array($lang, $supportedLang, true)) {
-                $lang = $defaultLang;
-            }
-
-            if ($lang !== '' && function_exists('service')) {
-                service('language')->setLocale($lang);
-            }
-        } catch (\Throwable $e) {
-            // Keep default locale on early bootstrap errors
-        }
     }
 }

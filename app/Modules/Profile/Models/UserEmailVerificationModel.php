@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Profile\Models;
 
 use CodeIgniter\Model;
+use CodeIgniter\Shield\Authentication\Authenticators\Session;
 
 /**
  * UserEmailVerificationModel (Email Change 6-Digit Code & Token Verification Model)
@@ -15,6 +16,8 @@ final class UserEmailVerificationModel extends Model
 {
     /**
      * Maximum failed verification attempts allowed per pending email change code.
+     *
+     * @var int
      */
     private const MAX_CODE_ATTEMPTS = 5;
 
@@ -102,20 +105,6 @@ final class UserEmailVerificationModel extends Model
         'expires_at',
         'verified_at',
     ];
-
-    /**
-     * Whether empty inserts are permitted.
-     *
-     * @var bool
-     */
-    protected bool $allowEmptyInserts = false;
-
-    /**
-     * Whether updates only persist modified fields.
-     *
-     * @var bool
-     */
-    protected bool $updateOnlyChanged = true;
 
     /**
      * Clears pending unverified email change rows and attempt counters for the target user.
@@ -233,51 +222,8 @@ final class UserEmailVerificationModel extends Model
     }
 
     /**
-     * Verify an email verification request by 6-digit code or token for a given user.
-     *
-     * @param int    $userId      Target user ID
-     * @param string $codeOrToken 6-digit verification code or token string
-     *
-     * @return object|null
-     */
-    public function verify(int $userId, string $codeOrToken): ?object
-    {
-        $record = $this->validateAttemptOutsideTransaction($userId, $codeOrToken, false);
-        if (! $record) {
-            return null;
-        }
-
-        $this->update($record->id, [
-            'verified_at' => date('Y-m-d H:i:s'),
-        ]);
-
-        return $record;
-    }
-
-    /**
-     * Verify by token bound strictly to the authenticated user ID (for direct email link clicks).
-     *
-     * @param string $token  Verification token string
-     * @param int    $userId Authenticated user ID
-     *
-     * @return object|null
-     */
-    public function verifyByToken(string $token, int $userId): ?object
-    {
-        $record = $this->validateAttemptOutsideTransaction($userId, $token, true);
-        if (! $record) {
-            return null;
-        }
-
-        $this->update($record->id, [
-            'verified_at' => date('Y-m-d H:i:s'),
-        ]);
-
-        return $record;
-    }
-
-    /**
-     * Checks whether the given email address is already used by another user in `shield_auth_identities`.
+     * Checks whether the given email address is already used by another user in `shield_auth_identities`
+     * using case-insensitive comparison aligned with Shield's `UserModel::findByCredentials()`.
      *
      * @param string $email         Target email address
      * @param int    $excludeUserId Current user ID to exclude
@@ -286,14 +232,18 @@ final class UserEmailVerificationModel extends Model
      */
     public function isEmailInUseByAnotherUser(string $email, int $excludeUserId): bool
     {
+        $normalized      = strtolower(trim($email));
         $identitiesTable = config('Auth')->tables['identities'] ?? 'shield_auth_identities';
-        if (! $this->db->tableExists($identitiesTable)) {
+        if ($normalized === '' || ! $this->db->tableExists($identitiesTable)) {
             return false;
         }
 
         return $this->builder($identitiesTable)
-            ->where('type', 'email_password')
-            ->where('secret', $email)
+            ->where('type', Session::ID_TYPE_EMAIL_PASSWORD)
+            ->where(
+                'LOWER(' . $this->db->protectIdentifiers($identitiesTable . '.secret') . ')',
+                $normalized
+            )
             ->where('user_id !=', $excludeUserId)
             ->countAllResults() > 0;
     }
@@ -509,14 +459,15 @@ final class UserEmailVerificationModel extends Model
 
         $identity = $this->builder($identitiesTable)
             ->where('user_id', $userId)
-            ->where('type', 'email_password')
+            ->where('type', Session::ID_TYPE_EMAIL_PASSWORD)
             ->get()
             ->getRow();
 
-        if (! $identity) {
+        $storedHash = $identity ? trim((string) ($identity->secret2 ?? '')) : '';
+        if ($storedHash === '') {
             return false;
         }
 
-        return service('passwords')->verify($plainPassword, (string) ($identity->secret2 ?? ''));
+        return service('passwords')->verify($plainPassword, $storedHash);
     }
 }

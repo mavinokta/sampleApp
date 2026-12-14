@@ -22,16 +22,22 @@ final class SettingsValidation
      */
     public static function normalizeInput(array $input): array
     {
-        $cleaned = [];
+        $cleaned   = [];
+        $arrayKeys = ['supportedLanguages', 'supportedEngines'];
+
         foreach ($input as $key => $value) {
             if (is_string($value)) {
-                $trimmed = trim(strip_tags($value));
+                $trimmed       = trim(strip_tags($value));
                 $cleaned[$key] = in_array(strtolower($trimmed), ['null', 'undefined'], true) ? '' : $trimmed;
             } elseif (is_array($value)) {
-                $cleaned[$key] = array_values(array_filter(array_map(
-                    static fn ($item) => is_scalar($item) ? trim(strip_tags((string) $item)) : '',
-                    $value
-                ), static fn ($v) => $v !== ''));
+                if (in_array((string) $key, $arrayKeys, true)) {
+                    $cleaned[$key] = array_values(array_filter(array_map(
+                        static fn ($item) => is_scalar($item) ? trim(strip_tags((string) $item)) : '',
+                        $value
+                    ), static fn ($v) => $v !== ''));
+                } else {
+                    $cleaned[$key] = $value === [] ? '' : $value;
+                }
             } else {
                 $cleaned[$key] = $value;
             }
@@ -58,7 +64,7 @@ final class SettingsValidation
 
         return [
             'siteTitle' => [
-                'label'  => lang('Settings.lbl_site_title'),
+                'label'  => 'Settings.lbl_site_title',
                 'rules'  => ['required', 'min_length[2]', 'max_length[120]'],
                 'errors' => [
                     'required'   => 'Settings.validation.site_title_required',
@@ -67,22 +73,22 @@ final class SettingsValidation
                 ],
             ],
             'siteSlogan' => [
-                'label'  => lang('Settings.lbl_site_slogan'),
+                'label'  => 'Settings.lbl_site_slogan',
                 'rules'  => ['permit_empty', 'max_length[255]'],
                 'errors' => [
                     'max_length' => 'Settings.validation.max_length_255',
                 ],
             ],
             'siteEmail' => [
-                'label'  => lang('Settings.lbl_site_email'),
-                'rules'  => ['permit_empty', 'valid_email', 'max_length[150]'],
+                'label'  => 'Settings.lbl_site_email',
+                'rules'  => ['permit_empty', 'max_length[150]', 'valid_email'],
                 'errors' => [
-                    'valid_email' => 'Settings.validation.site_email_valid',
                     'max_length'  => 'Settings.validation.site_email_max',
+                    'valid_email' => 'Settings.validation.site_email_valid',
                 ],
             ],
             'sitePhone' => [
-                'label'  => lang('Settings.lbl_site_phone'),
+                'label'  => 'Settings.lbl_site_phone',
                 'rules'  => ['permit_empty', 'max_length[40]', 'regex_match[/^[0-9+\-\s().]{0,40}$/]'],
                 'errors' => [
                     'max_length'  => 'Settings.validation.site_phone_max',
@@ -90,112 +96,140 @@ final class SettingsValidation
                 ],
             ],
             'siteAddress' => [
-                'label'  => lang('Settings.lbl_site_address'),
+                'label'  => 'Settings.lbl_site_address',
                 'rules'  => ['permit_empty', 'max_length[255]'],
                 'errors' => [
                     'max_length' => 'Settings.validation.max_length_255',
                 ],
             ],
             'siteFooter' => [
-                'label'  => lang('Settings.lbl_site_footer'),
+                'label'  => 'Settings.lbl_site_footer',
                 'rules'  => ['permit_empty', 'max_length[255]'],
                 'errors' => [
                     'max_length' => 'Settings.validation.max_length_255',
                 ],
             ],
             'defaultEngine' => [
-                'label'  => lang('Settings.engine_title'),
+                'label'  => 'Settings.engine_title',
                 'rules'  => ['permit_empty', 'in_list[html,vue]'],
                 'errors' => [
                     'in_list' => 'Settings.validation.invalid_choice',
                 ],
             ],
+            'supportedEngines' => [
+                'label'  => 'Settings.engine_title',
+                'rules'  => [
+                    'permit_empty',
+                    static function (mixed $value, array $data, ?string &$error = null): bool {
+                        if (is_array($value)) {
+                            return true;
+                        }
+                        $error = lang('Settings.validation.invalid_choice');
+
+                        return false;
+                    },
+                ],
+            ],
             'supportedEngines.*' => [
-                'label'  => lang('Settings.engine_title'),
+                'label'  => 'Settings.engine_title',
                 'rules'  => ['permit_empty', 'in_list[html,vue]'],
                 'errors' => [
                     'in_list' => 'Settings.validation.invalid_choice',
                 ],
             ],
             'defaultLanguage' => [
-                'label'  => lang('Settings.lang_title'),
+                'label'  => 'Settings.lang_title',
                 'rules'  => ['permit_empty', "in_list[{$langList}]"],
                 'errors' => [
                     'in_list' => 'Settings.validation.invalid_choice',
                 ],
             ],
+            'supportedLanguages' => [
+                'label'  => 'Settings.lang_title',
+                'rules'  => [
+                    'permit_empty',
+                    static function (mixed $value, array $data, ?string &$error = null): bool {
+                        if (is_array($value)) {
+                            return true;
+                        }
+                        $error = lang('Settings.validation.invalid_choice');
+
+                        return false;
+                    },
+                ],
+            ],
             'supportedLanguages.*' => [
-                'label'  => lang('Settings.lang_title'),
+                'label'  => 'Settings.lang_title',
                 'rules'  => ['permit_empty', "in_list[{$langList}]"],
                 'errors' => [
                     'in_list' => 'Settings.validation.invalid_choice',
                 ],
             ],
             'defaultTheme' => [
-                'label'  => lang('Settings.theme_title'),
+                'label'  => 'Settings.theme_title',
                 'rules'  => ['permit_empty', 'in_list[light,dark,system]'],
                 'errors' => [
                     'in_list' => 'Settings.validation.invalid_choice',
                 ],
             ],
             'defaultColorTheme' => [
-                'label'  => lang('Settings.color_theme_title'),
+                'label'  => 'Settings.color_theme_title',
                 'rules'  => ['permit_empty', 'in_list[Blue_Theme,Aqua_Theme,Purple_Theme,Green_Theme,Cyan_Theme,Orange_Theme]'],
                 'errors' => [
                     'in_list' => 'Settings.validation.invalid_choice',
                 ],
             ],
             'defaultLandingTheme' => [
-                'label'  => lang('Settings.landing_title'),
+                'label'  => 'Settings.landing_title',
                 'rules'  => ['permit_empty', "in_list[{$landingList}]"],
                 'errors' => [
                     'in_list' => 'Settings.validation.invalid_choice',
                 ],
             ],
             'allowEngineSwitch' => [
-                'label'  => lang('Settings.engine_title'),
+                'label'  => 'Settings.engine_title',
                 'rules'  => ['permit_empty', 'in_list[0,1,true,false,on]'],
                 'errors' => [
                     'in_list' => 'Settings.validation.invalid_choice',
                 ],
             ],
             'allowLanguageSwitch' => [
-                'label'  => lang('Settings.lang_title'),
+                'label'  => 'Settings.lang_title',
                 'rules'  => ['permit_empty', 'in_list[0,1,true,false,on]'],
                 'errors' => [
                     'in_list' => 'Settings.validation.invalid_choice',
                 ],
             ],
             'allowThemeSwitch' => [
-                'label'  => lang('Settings.theme_title'),
+                'label'  => 'Settings.theme_title',
                 'rules'  => ['permit_empty', 'in_list[0,1,true,false,on]'],
                 'errors' => [
                     'in_list' => 'Settings.validation.invalid_choice',
                 ],
             ],
             'allowRegistration' => [
-                'label'  => lang('Settings.reg_title'),
+                'label'  => 'Settings.reg_title',
                 'rules'  => ['permit_empty', 'in_list[0,1,true,false,on]'],
                 'errors' => [
                     'in_list' => 'Settings.validation.invalid_choice',
                 ],
             ],
             'allowGoogleLogin' => [
-                'label'  => lang('Settings.google_login_title'),
+                'label'  => 'Settings.google_login_title',
                 'rules'  => ['permit_empty', 'in_list[0,1,true,false,on]'],
                 'errors' => [
                     'in_list' => 'Settings.validation.invalid_choice',
                 ],
             ],
             'force2FA' => [
-                'label'  => lang('Settings.twofa_title'),
+                'label'  => 'Settings.twofa_title',
                 'rules'  => ['permit_empty', 'in_list[0,1,true,false,on]'],
                 'errors' => [
                     'in_list' => 'Settings.validation.invalid_choice',
                 ],
             ],
             'maintenanceMode' => [
-                'label'  => lang('Settings.maint_title'),
+                'label'  => 'Settings.maint_title',
                 'rules'  => ['permit_empty', 'in_list[0,1,true,false,on]'],
                 'errors' => [
                     'in_list' => 'Settings.validation.invalid_choice',
@@ -217,7 +251,7 @@ final class SettingsValidation
 
         return [
             'theme' => [
-                'label'  => lang('Settings.landing_title'),
+                'label'  => 'Settings.landing_title',
                 'rules'  => ['required', "in_list[{$landingList}]"],
                 'errors' => [
                     'required' => 'Settings.invalid_landing',
@@ -243,47 +277,47 @@ final class SettingsValidation
 
         return [
             'autoBanMinutes' => [
-                'label'  => lang('Settings.sec_policy.auto_ban_minutes'),
+                'label'  => 'Settings.sec_policy.auto_ban_minutes',
                 'rules'  => ['required', 'is_natural_no_zero', 'greater_than_equal_to[1]', 'less_than_equal_to[1440]'],
                 'errors' => $numErrors,
             ],
             'globalGetLimitPerMinute' => [
-                'label'  => lang('Settings.sec_policy.global_get_limit'),
+                'label'  => 'Settings.sec_policy.global_get_limit',
                 'rules'  => ['required', 'is_natural_no_zero', 'greater_than_equal_to[60]', 'less_than_equal_to[1000]'],
                 'errors' => $numErrors,
             ],
             'strikeHoneypot' => [
-                'label'  => lang('Settings.sec_policy.strike_honeypot'),
+                'label'  => 'Settings.sec_policy.strike_honeypot',
                 'rules'  => ['required', 'is_natural_no_zero', 'greater_than_equal_to[1]', 'less_than_equal_to[10]'],
                 'errors' => $numErrors,
             ],
             'strikeHostScope' => [
-                'label'  => lang('Settings.sec_policy.strike_host_scope'),
+                'label'  => 'Settings.sec_policy.strike_host_scope',
                 'rules'  => ['required', 'is_natural_no_zero', 'greater_than_equal_to[3]', 'less_than_equal_to[50]'],
                 'errors' => $numErrors,
             ],
             'strikeHttp403' => [
-                'label'  => lang('Settings.sec_policy.strike_403'),
+                'label'  => 'Settings.sec_policy.strike_403',
                 'rules'  => ['required', 'is_natural_no_zero', 'greater_than_equal_to[5]', 'less_than_equal_to[50]'],
                 'errors' => $numErrors,
             ],
             'strikeHttp404' => [
-                'label'  => lang('Settings.sec_policy.strike_404'),
+                'label'  => 'Settings.sec_policy.strike_404',
                 'rules'  => ['required', 'is_natural_no_zero', 'greater_than_equal_to[10]', 'less_than_equal_to[100]'],
                 'errors' => $numErrors,
             ],
             'sudoTtlMinutes' => [
-                'label'  => lang('Settings.sec_policy.sudo_ttl_minutes'),
+                'label'  => 'Settings.sec_policy.sudo_ttl_minutes',
                 'rules'  => ['required', 'is_natural_no_zero', 'greater_than_equal_to[5]', 'less_than_equal_to[60]'],
                 'errors' => $numErrors,
             ],
             'auditRetentionDays' => [
-                'label'  => lang('Settings.sec_policy.audit_retention_days'),
+                'label'  => 'Settings.sec_policy.audit_retention_days',
                 'rules'  => ['required', 'is_natural_no_zero', 'greater_than_equal_to[30]', 'less_than_equal_to[3650]'],
                 'errors' => $numErrors,
             ],
             'cspMode' => [
-                'label'  => lang('Settings.sec_policy.csp_mode'),
+                'label'  => 'Settings.sec_policy.csp_mode',
                 'rules'  => ['required', 'in_list[enforce,report_only]'],
                 'errors' => [
                     'required' => 'Settings.validation.sec_required',
@@ -302,14 +336,14 @@ final class SettingsValidation
     {
         return [
             'chat_id' => [
-                'label'  => lang('Settings.telegram.field_chat_id'),
+                'label'  => 'Settings.telegram.field_chat_id',
                 'rules'  => ['permit_empty', 'max_length[64]', 'regex_match[/^-?\d{5,20}$/]'],
                 'errors' => [
                     'regex_match' => 'Settings.telegram.val_chat_id_invalid',
                 ],
             ],
             'cooldown_minutes' => [
-                'label'  => lang('Settings.telegram.field_cooldown'),
+                'label'  => 'Settings.telegram.field_cooldown',
                 'rules'  => ['required', 'is_natural_no_zero', 'greater_than_equal_to[1]', 'less_than_equal_to[1440]'],
                 'errors' => [
                     'required'              => 'Settings.telegram.val_cooldown_invalid',
@@ -319,7 +353,7 @@ final class SettingsValidation
                 ],
             ],
             'failed_login_threshold' => [
-                'label'  => lang('Settings.telegram.field_fail_threshold'),
+                'label'  => 'Settings.telegram.field_fail_threshold',
                 'rules'  => ['required', 'is_natural_no_zero', 'greater_than_equal_to[1]', 'less_than_equal_to[50]'],
                 'errors' => [
                     'required'              => 'Settings.telegram.val_threshold_invalid',
@@ -329,7 +363,7 @@ final class SettingsValidation
                 ],
             ],
             'login_mode' => [
-                'label'  => lang('Settings.telegram.field_login_mode'),
+                'label'  => 'Settings.telegram.field_login_mode',
                 'rules'  => ['required', 'in_list[off,admin_only,all]'],
                 'errors' => [
                     'required' => 'Settings.telegram.val_login_mode_invalid',
@@ -337,7 +371,7 @@ final class SettingsValidation
                 ],
             ],
             'imap_interval_minutes' => [
-                'label'  => lang('Settings.telegram.field_imap_interval'),
+                'label'  => 'Settings.telegram.field_imap_interval',
                 'rules'  => ['required', 'in_list[15,30,60,120]'],
                 'errors' => [
                     'required' => 'Settings.telegram.val_imap_interval_invalid',
@@ -356,7 +390,7 @@ final class SettingsValidation
     {
         return [
             'chat_id' => [
-                'label'  => lang('Settings.telegram.field_chat_id'),
+                'label'  => 'Settings.telegram.field_chat_id',
                 'rules'  => ['permit_empty', 'max_length[64]', 'regex_match[/^-?\d{5,20}$/]'],
                 'errors' => [
                     'regex_match' => 'Settings.telegram.val_chat_id_invalid',

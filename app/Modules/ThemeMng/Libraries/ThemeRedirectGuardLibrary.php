@@ -161,7 +161,7 @@ final class ThemeRedirectGuardLibrary
             }
 
             $isLoggedIn = function_exists('auth') && auth()->loggedIn();
-            if ($isLoggedIn && preg_match('#^(?:login|register|forgot-password|sifremi-unuttum|magic-link)(?:/|$)#i', $cleanRel)) {
+            if ($isLoggedIn && preg_match('#^(?:login|register|forgot-password|magic-link)(?:/|$)#i', $cleanRel)) {
                 return $fallback;
             }
 

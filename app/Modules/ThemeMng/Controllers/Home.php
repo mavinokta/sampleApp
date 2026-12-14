@@ -22,6 +22,7 @@ use Modules\UserMng\Models\UserModel;
  * -----------------------------------------------------------------------------
  * ARCHITECTURAL CONNECTIONS:
  * - Routes: `app/Modules/ThemeMng/Config/Routes.php` (`/`, `/dashboard`, `/landing`, `/preview-page/*`, `/switch-engine/*`, `/switch-language/*`)
+ *   and `Config\Routing::$override404` (`show404`) via `ThemeMng\Config\Registrar::Routing()`
  * - Libraries: `Modules\ModuleMng\Libraries\ModuleManager` (Active landing page & installed module discovery)
  *
  * CORE RESPONSIBILITIES:
@@ -226,6 +227,38 @@ final class Home extends WebBaseController
 
                 return view('Modules\ThemeMng\Views\errors\html\error_404', $previewData);
         }
+    }
+
+    /**
+     * Official CI4 404 Override handler (`Config\Routing::$override404` — `incoming/routing.html#404-override`).
+     *
+     * Invoked by `CodeIgniter::display404errors()` for unrouted URIs and thrown `PageNotFoundException`s so the
+     * response returns through the normal pipeline and `$required['after']` filters (`secureheaders`, `csp_guard`,
+     * `ip_guard`) still emit security headers and 404 strikes. Returns JSON for AJAX, JSON `Accept`, and `api/` paths.
+     *
+     * @param string $message Internal exception message (rendered only outside production by the view)
+     * @return ResponseInterface|string
+     */
+    public function show404(string $message = ''): ResponseInterface|string
+    {
+        $this->response->setStatusCode(404);
+
+        $normPath  = HostProfileLibrary::normalizeRoutePath((string) $this->request->getUri()->getPath());
+        $wantsJson = $this->request->isAJAX()
+            || str_contains(strtolower($this->request->getHeaderLine('Accept')), 'application/json')
+            || str_starts_with($normPath, 'api/')
+            || str_contains('/' . $normPath . '/', '/api/');
+
+        if ($wantsJson) {
+            return $this->response->setJSON([
+                'status'     => 'error',
+                'success'    => false,
+                'error_code' => 'NOT_FOUND',
+                'message'    => lang('App.error_pages.404_title'),
+            ]);
+        }
+
+        return view('Modules\ThemeMng\Views\errors\html\error_404', ['message' => $message]);
     }
 
     /**

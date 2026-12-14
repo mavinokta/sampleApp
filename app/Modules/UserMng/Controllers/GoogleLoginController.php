@@ -13,7 +13,6 @@ use Modules\Profile\Libraries\GoogleOAuthLibrary;
 use Modules\Profile\Models\ProfileModel;
 use Modules\Profile\Models\UserEmailVerificationModel;
 use Modules\ThemeMng\Controllers\WebBaseController;
-use Modules\UserMng\Entities\User;
 use Modules\UserMng\Libraries\UserAccountLifecycleLibrary;
 use Modules\UserMng\Models\UserModel;
 use Modules\UserMng\Validation\GoogleCompleteValidation;
@@ -337,7 +336,7 @@ final class GoogleLoginController extends WebBaseController
         $db->transBegin();
 
         try {
-            $newUser = new User([
+            $newUser = $this->userModel->createNewUser([
                 'username' => $username,
                 'active'   => 1,
             ]);

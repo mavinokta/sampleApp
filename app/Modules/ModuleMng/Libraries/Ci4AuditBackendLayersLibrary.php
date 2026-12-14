@@ -552,6 +552,34 @@ final class Ci4AuditBackendLayersLibrary
                             }
                         }
 
+                        if (in_array($mod, ModuleManager::REQUIRED_CORE_MODULES, true)) {
+                            foreach ($ref->getReflectionConstants() as $rc) {
+                                if ($rc->getDeclaringClass()->getName() !== $fqcn) {
+                                    continue;
+                                }
+                                $cDoc = (string) $rc->getDocComment();
+                                if ($cDoc === '' || ! str_contains($cDoc, '@var')) {
+                                    $failures[] = "{$relPath}::{$rc->getName()}: Sabit PHPDoc içinde @var etiketi eksik";
+                                }
+                            }
+                        }
+
+                        $modelLifecycleHooks = [
+                            'initialize',
+                            'shouldUpdate',
+                            'validateID',
+                            'doFind',
+                            'doFindAll',
+                            'doFirst',
+                            'doInsert',
+                            'doUpdate',
+                            'doDelete',
+                            'doPurgeDeleted',
+                            'doOnlyDeleted',
+                            'doReplace',
+                            'doErrors',
+                        ];
+
                         $normFile        = strtolower(str_replace('\\', '/', (string) realpath($absPath)));
                         $declaredMethods = 0;
                         foreach ($ref->getMethods() as $rm) {
@@ -560,6 +588,12 @@ final class Ci4AuditBackendLayersLibrary
                                 continue;
                             }
                             $declaredMethods++;
+                            if (($rm->isPrivate() || $rm->isProtected())
+                                && ! in_array($rm->getName(), $modelLifecycleHooks, true)
+                                && ! preg_match('/(\$this->|(?:self|static)::|[\'"])' . preg_quote($rm->getName(), '/') . '\b/', $codeOnly)
+                            ) {
+                                $failures[] = "{$relPath}::{$rm->getName()}(): Final Model içinde hiç çağrılmayan ölü private/protected metot (DOC-04)";
+                            }
                             if ($rm->getName() !== '__construct' && $rm->getReturnType() === null) {
                                 $failures[] = "{$relPath}::{$rm->getName()}(): Metot dönüş tipi (return type) eksik";
                             }

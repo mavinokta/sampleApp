@@ -27,7 +27,17 @@ final class LegalMngValidation
 
         foreach ($input as $key => $value) {
             if (is_bool($value)) {
-                $out[$key] = in_array($key, $flagKeys, true) ? ($value ? '1' : '0') : ($value ? '1' : '');
+                if (in_array($key, $flagKeys, true)) {
+                    $out[$key] = $value ? '1' : '0';
+                } else {
+                    $out[$key] = $value ? '1' : '';
+                }
+
+                continue;
+            }
+
+            if (is_array($value)) {
+                $out[$key] = $value === [] ? '' : $value;
 
                 continue;
             }
@@ -69,7 +79,7 @@ final class LegalMngValidation
     {
         return [
             'module_key' => [
-                'label'  => lang('LegalMng.field_scope'),
+                'label'  => 'LegalMng.field_scope',
                 'rules'  => ['permit_empty', 'max_length[64]', 'alpha_dash'],
                 'errors' => [
                     'max_length' => 'LegalMng.val_imprint_max',
@@ -77,7 +87,7 @@ final class LegalMngValidation
                 ],
             ],
             'slug' => [
-                'label'  => lang('LegalMng.field_slug'),
+                'label'  => 'LegalMng.field_slug',
                 'rules'  => ['required', 'max_length[64]', 'regex_match[/^(?!api$)[a-z0-9]+(?:-[a-z0-9]+)*$/]'],
                 'errors' => [
                     'required'    => 'LegalMng.val_slug_required',
@@ -86,7 +96,7 @@ final class LegalMngValidation
                 ],
             ],
             'title_tr' => [
-                'label'  => lang('LegalMng.field_title_tr'),
+                'label'  => 'LegalMng.field_title_tr',
                 'rules'  => ['required', 'min_length[2]', 'max_length[255]'],
                 'errors' => [
                     'required'   => 'LegalMng.val_title_required',
@@ -95,7 +105,7 @@ final class LegalMngValidation
                 ],
             ],
             'content_tr' => [
-                'label'  => lang('LegalMng.field_content_tr'),
+                'label'  => 'LegalMng.field_content_tr',
                 'rules'  => ['required', 'min_length[10]', 'max_length[200000]'],
                 'errors' => [
                     'required'   => 'LegalMng.val_content_required',
@@ -104,7 +114,7 @@ final class LegalMngValidation
                 ],
             ],
             'title_en' => [
-                'label'  => lang('LegalMng.field_title_en'),
+                'label'  => 'LegalMng.field_title_en',
                 'rules'  => ['permit_empty', 'min_length[2]', 'max_length[255]'],
                 'errors' => [
                     'min_length' => 'LegalMng.val_title_en_min',
@@ -112,7 +122,7 @@ final class LegalMngValidation
                 ],
             ],
             'content_en' => [
-                'label'  => lang('LegalMng.field_content_en'),
+                'label'  => 'LegalMng.field_content_en',
                 'rules'  => ['permit_empty', 'min_length[10]', 'max_length[200000]'],
                 'errors' => [
                     'min_length' => 'LegalMng.val_content_en_min',
@@ -120,21 +130,21 @@ final class LegalMngValidation
                 ],
             ],
             'show_in_footer' => [
-                'label'  => lang('LegalMng.field_show_footer'),
+                'label'  => 'LegalMng.field_show_footer',
                 'rules'  => ['permit_empty', 'in_list[0,1]'],
                 'errors' => [
                     'in_list' => 'LegalMng.val_flag_invalid',
                 ],
             ],
             'show_in_register' => [
-                'label'  => lang('LegalMng.field_show_register'),
+                'label'  => 'LegalMng.field_show_register',
                 'rules'  => ['permit_empty', 'in_list[0,1]'],
                 'errors' => [
                     'in_list' => 'LegalMng.val_flag_invalid',
                 ],
             ],
             'sort_order' => [
-                'label'  => lang('LegalMng.field_sort_order'),
+                'label'  => 'LegalMng.field_sort_order',
                 'rules'  => ['permit_empty', 'integer', 'greater_than_equal_to[1]', 'less_than_equal_to[999]'],
                 'errors' => [
                     'integer'               => 'LegalMng.val_sort_invalid',
@@ -143,7 +153,7 @@ final class LegalMngValidation
                 ],
             ],
             'is_active' => [
-                'label'  => lang('LegalMng.field_active'),
+                'label'  => 'LegalMng.field_active',
                 'rules'  => ['permit_empty', 'in_list[0,1]'],
                 'errors' => [
                     'in_list' => 'LegalMng.val_flag_invalid',
@@ -161,21 +171,21 @@ final class LegalMngValidation
     {
         return [
             'companyName' => [
-                'label'  => lang('LegalMng.field_company_name'),
+                'label'  => 'LegalMng.field_company_name',
                 'rules'  => ['permit_empty', 'max_length[255]'],
                 'errors' => [
                     'max_length' => 'LegalMng.val_imprint_max',
                 ],
             ],
             'companyAddress' => [
-                'label'  => lang('LegalMng.field_company_address'),
+                'label'  => 'LegalMng.field_company_address',
                 'rules'  => ['permit_empty', 'max_length[255]'],
                 'errors' => [
                     'max_length' => 'LegalMng.val_imprint_max',
                 ],
             ],
             'companyEmail' => [
-                'label'  => lang('LegalMng.field_company_email'),
+                'label'  => 'LegalMng.field_company_email',
                 'rules'  => ['permit_empty', 'max_length[190]', 'valid_email'],
                 'errors' => [
                     'max_length'  => 'LegalMng.val_imprint_max',
@@ -183,21 +193,21 @@ final class LegalMngValidation
                 ],
             ],
             'companyPhone' => [
-                'label'  => lang('LegalMng.field_company_phone'),
+                'label'  => 'LegalMng.field_company_phone',
                 'rules'  => ['permit_empty', 'max_length[64]'],
                 'errors' => [
                     'max_length' => 'LegalMng.val_imprint_max',
                 ],
             ],
             'companyTaxNo' => [
-                'label'  => lang('LegalMng.field_company_tax_no'),
+                'label'  => 'LegalMng.field_company_tax_no',
                 'rules'  => ['permit_empty', 'max_length[120]'],
                 'errors' => [
                     'max_length' => 'LegalMng.val_imprint_max',
                 ],
             ],
             'companyKep' => [
-                'label'  => lang('LegalMng.field_company_kep'),
+                'label'  => 'LegalMng.field_company_kep',
                 'rules'  => ['permit_empty', 'max_length[190]', 'valid_email'],
                 'errors' => [
                     'max_length'  => 'LegalMng.val_imprint_max',
@@ -216,7 +226,7 @@ final class LegalMngValidation
     {
         return [
             'direction' => [
-                'label'  => lang('LegalMng.field_direction'),
+                'label'  => 'LegalMng.field_direction',
                 'rules'  => ['required', 'in_list[up,down]'],
                 'errors' => [
                     'required' => 'LegalMng.val_direction_invalid',
@@ -235,7 +245,7 @@ final class LegalMngValidation
     {
         return [
             'settingKey' => [
-                'label'  => lang('LegalMng.field_setting_key'),
+                'label'  => 'LegalMng.field_setting_key',
                 'rules'  => ['required', 'in_list[requireRegisterConsent,showCookieBanner,showPanelFooter,showMarketingConsent]'],
                 'errors' => [
                     'required' => 'LegalMng.val_setting_invalid',

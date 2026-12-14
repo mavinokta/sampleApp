@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Profile\Config;
 
 use CodeIgniter\Config\BaseService;
+use CodeIgniter\Database\ConnectionInterface;
 use Modules\Profile\Services\LocationService;
 use Modules\Profile\Services\ProfileService;
 
@@ -35,16 +36,17 @@ final class Services extends BaseService
     /**
      * Returns the shared or new instance of `LocationService`.
      *
-     * @param bool $getShared Whether to return a shared singleton instance.
+     * @param ConnectionInterface|null $db        Optional database connection override for DI/testing.
+     * @param bool                     $getShared Whether to return a shared singleton instance.
      *
      * @return LocationService
      */
-    public static function locationService(bool $getShared = true): LocationService
+    public static function locationService(?ConnectionInterface $db = null, bool $getShared = true): LocationService
     {
         if ($getShared) {
-            return static::getSharedInstance('locationService');
+            return static::getSharedInstance('locationService', $db);
         }
 
-        return new LocationService();
+        return new LocationService($db);
     }
 }

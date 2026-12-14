@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\UserMng\Config;
 
-use CodeIgniter\Shield\Authentication\Actions\Email2FA;
 use Modules\UserMng\Filters\ActiveAccountAuthFilter;
 use Modules\UserMng\Libraries\ComplexityValidator;
 use Modules\UserMng\Models\UserModel;
@@ -13,7 +12,7 @@ use Modules\UserMng\Models\UserModel;
  * CodeIgniter 4 Official Config Registrar for the UserMng Module.
  *
  * Automatically registers `usermng.*` permissions into `Config\AuthGroups`,
- * Shield authentication views/validators/userProvider/`shield_*` table names/runtime site flags into `Config\Auth`,
+ * Shield authentication views/validators/userProvider/`shield_*` table names into `Config\Auth`,
  * and CSRF/active-account/rate-limit filters for authentication routes into `Config\Filters`.
  */
 final class Registrar
@@ -39,14 +38,15 @@ final class Registrar
     }
 
     /**
-     * Registers UserMng theme views, custom password validators, UserModel, `shield_*` table names,
-     * and database-backed registration/2FA flags into `Config\Auth` without modifying stock Shield `Auth.php`.
+     * Registers UserMng theme views, custom password validators, UserModel, and `shield_*` table names into
+     * `Config\Auth` without modifying stock Shield `Auth.php`. Runtime registration/2FA toggles are persisted by
+     * `SettingsStateLibrary` as official Shield settings (`setting('Auth.allowRegistration')`, `setting('Auth.actions')`).
      *
-     * @return array{views: array<string, string>, passwordValidators: list<class-string>, userProvider: class-string, tables: array<string, string>, allowRegistration?: bool, actions?: array<string, class-string|null>}
+     * @return array{views: array<string, string>, passwordValidators: list<class-string>, userProvider: class-string, tables: array<string, string>}
      */
     public static function Auth(): array
     {
-        $overrides = [
+        return [
             'views' => [
                 'login'                      => '\Modules\UserMng\Views\auth\login',
                 'register'                   => '\Modules\UserMng\Views\auth\register',
@@ -71,26 +71,6 @@ final class Registrar
                 'permissions_users' => 'shield_auth_permissions_users',
             ],
         ];
-
-        try {
-            if (function_exists('setting')) {
-                $allowReg = setting('Site.allowRegistration');
-                if ($allowReg !== null) {
-                    $overrides['allowRegistration'] = (bool) $allowReg;
-                }
-
-                $force2FA = setting('Site.force2FA');
-                if ($force2FA !== null && (bool) $force2FA === true) {
-                    $overrides['actions'] = [
-                        'login' => Email2FA::class,
-                    ];
-                }
-            }
-        } catch (\Throwable $e) {
-            // Ignore when database or settings table is not yet initialized
-        }
-
-        return $overrides;
     }
 
     /**
@@ -102,12 +82,13 @@ final class Registrar
     {
         // Registration endpoints use LegalMng's `legal_register_guard` multi-class alias
         // so CSRF executes strictly once prior to LegalConsentFilter without key collisions.
+        // Keeping `forgot-password` here guarantees CSRF runs before `active_account_auth`,
+        // `auth-rates`, and `honeypot` in CI4's filter execution order.
         $csrfAuthRoutes = [
             'login',
             'login/*',
             'auth/a/*',
             'forgot-password',
-            'sifremi-unuttum',
         ];
 
         $honeypotAuthRoutes = [
@@ -117,14 +98,12 @@ final class Registrar
             'register/*',
             'auth/a/*',
             'forgot-password',
-            'sifremi-unuttum',
         ];
 
         $authAccountRoutes = [
             'login',
             'login/*',
             'forgot-password',
-            'sifremi-unuttum',
         ];
 
         return [
@@ -145,7 +124,6 @@ final class Registrar
                         'register/*',
                         'auth/a/*',
                         'forgot-password',
-                        'sifremi-unuttum',
                     ],
                 ],
                 'honeypot' => [

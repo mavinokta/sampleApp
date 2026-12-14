@@ -69,7 +69,7 @@ final class SettingsStateLibrary
     {
         $defaultLang = 'tr';
         $allowLangSw = true;
-        $supported   = ['tr', 'en'];
+        $supported   = ['tr', 'en', 'de'];
 
         try {
             if (function_exists('setting')) {
@@ -78,7 +78,7 @@ final class SettingsStateLibrary
                     $defaultLang = $rawDefault;
                 }
                 $allowLangSw = (bool) (setting('Site.allowLanguageSwitch') ?? true);
-                $rawSup      = (array) (setting('Site.supportedLanguages') ?? ['tr', 'en']);
+                $rawSup      = (array) (setting('Site.supportedLanguages') ?? ['tr', 'en', 'de']);
                 $cleanSup    = array_values(array_unique(array_filter(array_map(
                     static fn (mixed $v): string => strtolower(trim((string) $v)),
                     $rawSup
