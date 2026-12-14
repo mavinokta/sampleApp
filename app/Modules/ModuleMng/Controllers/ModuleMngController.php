@@ -45,12 +45,7 @@ final class ModuleMngController extends WebBaseController
      */
     protected function extractInputPayload(): array
     {
-        $contentType = strtolower($this->request->getHeaderLine('Content-Type'));
-        $raw         = ($this->request->is('json') || str_contains($contentType, 'application/json'))
-            ? (array) ($this->request->getJSON(true) ?? [])
-            : (array) ($this->request->getPost() ?? []);
-
-        return ModuleMngValidation::normalizeInput($raw);
+        return ModuleMngValidation::normalizeInput($this->readJsonOrPostPayload());
     }
 
     /**
@@ -61,9 +56,10 @@ final class ModuleMngController extends WebBaseController
      */
     protected function jsonResponse(array $payload, int $statusCode = 200): ResponseInterface
     {
-        $hash                = csrf_hash();
-        $payload['csrfName'] = csrf_token();
-        $payload['csrfHash'] = $hash;
+        $hash                 = csrf_hash();
+        $payload['csrfName']  = csrf_token();
+        $payload['csrfHash']  = $hash;
+        $payload['csrfToken'] = $hash;
         $this->response->noCache();
         $this->response->setHeader(csrf_header(), $hash);
 
@@ -136,7 +132,7 @@ final class ModuleMngController extends WebBaseController
      */
     protected function verifySudoOrRespond(array $input): ?ResponseInterface
     {
-        $rawPassword = $input['sudoPassword'] ?? null;
+        $rawPassword = $input['sudoPassword'] ?? $input['sudo_password'] ?? null;
         $inlinePwd   = is_scalar($rawPassword) ? (string) $rawPassword : null;
         if (! SudoModeLibrary::ensureConfirmedOrVerify($inlinePwd)) {
             return $this->jsonResponse([
@@ -624,7 +620,15 @@ final class ModuleMngController extends WebBaseController
         }
 
         $isConflict = ! empty($res['conflict']);
-        $statusCode = $isSuccess ? 200 : ($isForbidden ? 403 : ($isConflict ? 409 : 422));
+        if ($isSuccess) {
+            $statusCode = 200;
+        } elseif ($isForbidden) {
+            $statusCode = 403;
+        } elseif ($isConflict) {
+            $statusCode = 409;
+        } else {
+            $statusCode = 422;
+        }
 
         $payload = array_merge(
             ModuleViewPayloadLibrary::buildStatePayload(auth()->user(), false),
@@ -634,6 +638,7 @@ final class ModuleMngController extends WebBaseController
         if ($isForbidden) {
             $payload['error_code'] = 'FORBIDDEN';
         } elseif ($isConflict) {
+            $payload['conflict']   = true;
             $payload['error_code'] = 'STALE_DATA';
         }
 

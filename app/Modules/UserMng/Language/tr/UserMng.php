@@ -87,18 +87,6 @@ return [
     'ok' => 'Tamam',
     'ajax_error' => 'Kullanıcı güncellenirken bir hata oluştu',
 
-    // IziToast Messages
-    'izitoast' => [
-        'success' => 'İşlem Başarılı',
-        'addsuccess' => 'Kayıt Başarılı',
-        'editsuccess' => 'Güncelleme Başarılı',
-        'deletesuccess' => 'Silme İşlemi Başarılı',
-        'error' => 'Hata Oluştu',
-        'norecord' => 'Kayıt Bulunamadı',
-        'validation' => 'Doğrulama Hatası',
-        'no_access' => 'Erişim Reddedildi'
-    ],
-
     // Add module messages
     'addmodul' => [
         'create_success' => 'Kullanıcı başarıyla oluşturuldu',
@@ -288,47 +276,6 @@ return [
         'add_language' => 'Dil Ekle',
         'save' => 'Bilgileri Güncelle',
     ],
-
-    // Career Tab
-    'career_tab' => [
-        'education_info' => 'Eğitim Bilgileri',
-        'education_level' => 'Eğitim Düzeyi',
-        'education_field' => 'Eğitim Alanı',
-        'select' => 'Seçiniz',
-        'other' => 'Diğer',
-        'other_field' => 'Diğer Meslek/Alan',
-        'professional_skills' => 'Mesleki Yeterlilikler',
-        'professional_skills_hint' => 'Mesleki yeterliliklerinizi ve sertifikalarınızı yazınız',
-
-        'language_driving' => 'Dil ve Sürücü Belgesi',
-        'driving_license' => 'Sürücü Ehliyeti',
-        'no_license' => 'Yok',
-        'native_language' => 'Ana Dili',
-        'foreign_languages' => 'Yabancı Diller',
-        'language' => 'Dil',
-        'level' => 'Seviye',
-        'add_language' => 'Dil Ekle',
-
-        'passport_info' => 'Pasaport Bilgileri',
-        'has_passport' => 'Pasaportum var',
-        'passport_type' => 'Pasaport Türü',
-
-        'visa_info' => 'Vize Başvuru Bilgileri',
-        'application_status' => 'Başvuru Durumu',
-        'appointment_date' => 'Randevu Tarihi',
-
-        'residence_info' => 'İkametgah Bilgileri',
-        'residence_city' => 'İkamet Ettiğiniz İl',
-        'other_foreign' => 'Diğer (Yurtdışı)',
-
-        'update_info' => 'Bilgileri Güncelle',
-
-        'validation' => [
-            'education_level_required' => 'Eğitim düzeyi seçimi gerekli',
-            'residence_city_required' => 'İkamet ili seçimi gerekli',
-            'native_language_required' => 'Ana dil seçimi gerekli'
-        ]
-    ],
     // Access Control
     'access_denied' => 'Bu alana erişim izniniz yok',
     'edit_denied' => 'Kullanıcı düzenleme izniniz yok',
@@ -345,13 +292,6 @@ return [
         'error_title_request' => 'İstek Hatası',
         'error_text_request' => 'Sunucuyla iletişim sırasında bir hata oluştu',
         'button_ok' => 'Tamam',
-    ],
-
-    // Select2 fields
-    'select2' => [
-        'select_country' => 'Ülke seçiniz',
-        'select_country_first' => 'Önce ülke seçiniz',
-        'select_city' => 'Şehir seçiniz',
     ],
 
     // Validation Messages
@@ -407,7 +347,6 @@ return [
         'status' => ['invalid' => 'Geçersiz hesap durumu değeri'],
         'image' => ['invalid' => 'Geçersiz profil görseli. Yalnızca JPG, PNG veya WEBP (en fazla 2 MB) yükleyebilirsiniz.'],
     ],
-
     'language' => [
         'level' => [
             'A1' => 'Başlangıç',
@@ -600,7 +539,6 @@ return [
     'username_readonly'           => 'Kullanıcı Adı (Değiştirilemez)',
     'registered_email_readonly'   => 'Kayıtlı E-Posta (Değiştirilemez)',
     'no_email_address'            => 'E-Posta Adresi Yok',
-    'min_6_chars_placeholder'     => 'En az 8 karakter',
     'repeat_password_placeholder' => 'Şifreyi tekrar giriniz',
     'audit_trail_title'           => 'Kullanıcı & Profil İşlem Geçmişi (Audit Trail)',
     'audit_trail_subtitle'        => 'Bu kullanıcı hesabı ve profili üzerinde gerçekleşen son değişiklikler',

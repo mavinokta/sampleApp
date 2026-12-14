@@ -228,17 +228,7 @@ final class LegalMngController extends WebBaseController
      */
     private function readPayload(): array
     {
-        $contentType = strtolower($this->request->getHeaderLine('Content-Type'));
-        if ($this->request->is('json') || str_contains($contentType, 'application/json')) {
-            $json = $this->request->getJSON(true);
-            if (is_array($json)) {
-                return $json;
-            }
-        }
-
-        $post = $this->request->getPost();
-
-        return is_array($post) ? $post : [];
+        return $this->readJsonOrPostPayload();
     }
 
     /**
@@ -538,7 +528,7 @@ final class LegalMngController extends WebBaseController
             return $this->forbiddenJson();
         }
 
-        $payload = $this->readPayload();
+        $payload = LegalMngValidation::normalizeInput($this->readPayload());
         $sudoErr = $this->verifySudoOrRespond($payload);
         if ($sudoErr !== null) {
             return $sudoErr;

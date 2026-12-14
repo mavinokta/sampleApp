@@ -60,13 +60,16 @@ final class ModuleSelfTestAll extends BaseCommand
         CLI::write('  CI4SHIELD — TÜM MODÜLLER & ÇEKİRDEK ÖZ-DENETİM PAKETİ (module:selftest-all)', 'cyan');
         CLI::write('================================================================================', 'cyan');
 
-        $summaryRows = [];
-        $passedCount = 0;
-        $failedCount = 0;
-        $totalStart  = microtime(true);
+        $summaryRows   = [];
+        $passedCount   = 0;
+        $failedCount   = 0;
+        $totalStart    = microtime(true);
+        $origRequest   = service('request');
+        $origAppLocale = (string) service('language')->getLocale();
+        $origPhpLocale = class_exists(\Locale::class) ? \Locale::getDefault() : 'en';
 
         foreach ($commandsToRun as $cmd => $label) {
-            $t0 = microtime(true);
+            $t0       = microtime(true);
             $exitCode = EXIT_SUCCESS;
 
             try {
@@ -78,9 +81,21 @@ final class ModuleSelfTestAll extends BaseCommand
                 $exitCode = EXIT_ERROR;
                 CLI::error("  [HATA] {$cmd}: " . $e->getMessage());
             } finally {
+                \Config\Services::injectMock('request', $origRequest);
                 \Config\Services::resetSingle('validation');
                 \Config\Services::resetSingle('renderer');
                 \Config\Services::resetSingle('security');
+                \Config\Services::resetSingle('response');
+                \Config\Services::resetSingle('csp');
+                if ($origAppLocale !== '') {
+                    service('language')->setLocale($origAppLocale);
+                }
+                if (class_exists(\Locale::class)) {
+                    \Locale::setDefault($origPhpLocale);
+                }
+                if (class_exists(\Modules\ThemeMng\Libraries\PublicLayoutContextLibrary::class)) {
+                    \Modules\ThemeMng\Libraries\PublicLayoutContextLibrary::clearCache();
+                }
             }
 
             $elapsedMs = (microtime(true) - $t0) * 1000;
@@ -137,27 +152,23 @@ final class ModuleSelfTestAll extends BaseCommand
             'ci4:audit' => 'Resmi CI4 User Guide & Çekirdek Kilit Denetimi',
         ];
 
-        $installedModules = ModuleManager::getInstalledModules();
+        $registeredCommands = $this->commands->getCommands();
+        $installedModules   = ModuleManager::getInstalledModules();
         ksort($installedModules);
 
         foreach ($installedModules as $key => $mod) {
-            $folder    = (string) ($mod['folder'] ?? ucfirst((string) $key));
-            $title     = (string) ($mod['title'] ?? $folder);
-            $moduleDir = rtrim((string) ($mod['dir'] ?? (APPPATH . 'Modules/' . $folder)), '/\\');
-            $cmdFiles  = glob($moduleDir . '/Commands/*SelfTest.php') ?: [];
-            sort($cmdFiles);
+            $folder = (string) ($mod['folder'] ?? ucfirst((string) $key));
+            $title  = (string) ($mod['title'] ?? $folder);
+            $prefix = 'Modules\\' . $folder . '\\Commands\\';
 
-            foreach ($cmdFiles as $cmdFile) {
-                $src = (string) file_get_contents($cmdFile);
-                $cmdName = '';
-                if (preg_match('/protected\s+\$name\s*=\s*[\'"]([^\'"]+:selftest)[\'"]/', $src, $match)) {
-                    $cmdName = $match[1];
-                } elseif (basename($cmdFile) === $folder . 'SelfTest.php') {
-                    $cmdName = $key . ':selftest';
-                }
-
-                if ($cmdName !== '' && ! isset($commands[$cmdName])) {
-                    $commands[$cmdName] = sprintf('%s (%s)', $folder, $title);
+            foreach ($registeredCommands as $cmdName => $meta) {
+                $className = (string) ($meta['class'] ?? '');
+                if (
+                    str_starts_with($className, $prefix)
+                    && str_ends_with((string) $cmdName, ':selftest')
+                    && ! isset($commands[$cmdName])
+                ) {
+                    $commands[(string) $cmdName] = sprintf('%s (%s)', $folder, $title);
                 }
             }
         }

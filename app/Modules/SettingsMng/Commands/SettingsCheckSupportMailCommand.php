@@ -39,6 +39,13 @@ final class SettingsCheckSupportMailCommand extends BaseCommand
     protected $description = 'Polls the configured support IMAP mailbox (read-only) and forwards new emails to Telegram with KVKK masking.';
 
     /**
+     * Spark command usage syntax.
+     *
+     * @var string
+     */
+    protected $usage = 'settings:check-support-mail [--dry-run]';
+
+    /**
      * Supported command options.
      *
      * @var array<string, string>
@@ -56,7 +63,7 @@ final class SettingsCheckSupportMailCommand extends BaseCommand
      */
     public function run(array $params): int
     {
-        $dryRun = CLI::getOption('dry-run') !== null || in_array('--dry-run', $params, true);
+        $dryRun = array_key_exists('dry-run', $params) || CLI::getOption('dry-run') !== null;
         $res    = SupportImapReaderLibrary::pollAndNotify($dryRun);
 
         $mailbox = SupportImapReaderLibrary::resolveMailboxUser() ?: '-';

@@ -69,7 +69,15 @@ final class Home extends WebBaseController
     protected function renderActiveLanding(?string $overrideTheme = null): ResponseInterface|string
     {
         $host           = strtolower((string) $this->request->getServer('HTTP_HOST'));
-        $requestedTheme = $overrideTheme ?: $this->request->getGet('theme');
+        $uriPath        = strtolower(trim(uri_string(), '/'));
+        $isPreviewRoute = $overrideTheme !== null
+            || $uriPath === 'landing'
+            || str_starts_with($uriPath, 'landing/')
+            || str_starts_with($uriPath, 'preview-page');
+        $requestedTheme = $overrideTheme;
+        if ($requestedTheme === null && $isPreviewRoute) {
+            $requestedTheme = $this->request->getGet('theme');
+        }
         $requestedTheme = is_string($requestedTheme) && trim($requestedTheme) !== ''
             ? strtolower(trim($requestedTheme))
             : null;
@@ -114,9 +122,9 @@ final class Home extends WebBaseController
         }
 
         if ($resolvedView !== null) {
-            $html = view($resolvedView, [
-                'publicCtx' => LayoutViewData::resolvePublicContext(null, $overrideTheme),
-            ]);
+            $html = $this->render($resolvedView, [
+                'publicCtx' => LayoutViewData::resolvePublicContext(null, $requestedTheme),
+            ], ['saveData' => false]);
 
             /**
              * OFFICIAL CI4 EVENT HOOK (`landing.rendered` — `extending/events.html`):
@@ -193,39 +201,39 @@ final class Home extends WebBaseController
                 return $this->renderActiveLanding();
 
             case 'login':
-                return view('Modules\UserMng\Views\auth\login', $previewData);
+                return $this->render('Modules\UserMng\Views\auth\login', $previewData, ['saveData' => false]);
 
             case 'register':
-                return view('Modules\UserMng\Views\auth\register', $previewData);
+                return $this->render('Modules\UserMng\Views\auth\register', $previewData, ['saveData' => false]);
 
             case 'forgot':
             case 'forgot-password':
             case 'magic-link':
-                return view('Modules\UserMng\Views\auth\magic_link_form', $previewData);
+                return $this->render('Modules\UserMng\Views\auth\magic_link_form', $previewData, ['saveData' => false]);
 
             case '404':
-                return view('Modules\ThemeMng\Views\errors\html\error_404', array_merge($previewData, [
+                return $this->render('Modules\ThemeMng\Views\errors\html\error_404', array_merge($previewData, [
                     'message' => lang('App.preview_404_msg'),
-                ]));
+                ]), ['saveData' => false]);
 
             case '400':
-                return view('Modules\ThemeMng\Views\errors\html\error_400', array_merge($previewData, [
+                return $this->render('Modules\ThemeMng\Views\errors\html\error_400', array_merge($previewData, [
                     'message' => lang('App.preview_400_msg'),
-                ]));
+                ]), ['saveData' => false]);
 
             case '500':
-                return view('Modules\ThemeMng\Views\errors\html\production', $previewData);
+                return $this->render('Modules\ThemeMng\Views\errors\html\production', $previewData, ['saveData' => false]);
 
             case 'maintenance':
             case 'bakim':
-                return view('Modules\SettingsMng\Views\maintenance', array_merge($previewData, [
+                return $this->render('Modules\SettingsMng\Views\maintenance', array_merge($previewData, [
                     'authLayout' => config('Auth')->views['layout'] ?? '\CodeIgniter\Shield\Views\layout',
-                ]));
+                ]), ['saveData' => false]);
 
             default:
                 $this->response->setStatusCode(404);
 
-                return view('Modules\ThemeMng\Views\errors\html\error_404', $previewData);
+                return $this->render('Modules\ThemeMng\Views\errors\html\error_404', $previewData, ['saveData' => false]);
         }
     }
 
@@ -258,7 +266,7 @@ final class Home extends WebBaseController
             ]);
         }
 
-        return view('Modules\ThemeMng\Views\errors\html\error_404', ['message' => $message]);
+        return $this->render('Modules\ThemeMng\Views\errors\html\error_404', ['message' => $message], ['saveData' => false]);
     }
 
     /**
@@ -546,7 +554,7 @@ final class Home extends WebBaseController
             'path'     => config('Cookie')->path ?: '/',
             'httponly' => true,
             'samesite' => 'Lax',
-            'secure'   => $this->request->isSecure(),
+            'secure'   => $this->request->isSecure() || (bool) config('Cookie')->secure,
         ]);
 
         return redirect()

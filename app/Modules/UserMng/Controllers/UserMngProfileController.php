@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\UserMng\Controllers;
 
 use CodeIgniter\Events\Events;
+use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\ModuleMng\Libraries\ModuleManager;
@@ -146,30 +147,27 @@ final class UserMngProfileController extends WebBaseController
      */
     public function apiDetail(int|string $userId): ResponseInterface
     {
-        $this->response->noCache();
-
         $actor = auth()->user();
         if (! UserAccessPolicyLibrary::canActorViewUser($actor)) {
-            return $this->response->setStatusCode(403)->setJSON([
+            return $this->csrfJsonResponse([
                 'success'    => false,
                 'error_code' => 'FORBIDDEN',
                 'message'    => lang('UserMng.access_denied'),
-            ]);
+            ], 403);
         }
 
         $payload = $this->buildDetailPayload((int) $userId);
         if (! $payload) {
-            return $this->response->setStatusCode(404)->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('UserMng.user_not_found'),
-            ]);
+            ], 404);
         }
 
         unset($payload['viewFolder'], $payload['subViewFolder']);
         $payload['success'] = true;
-        $this->response->noCache();
 
-        return $this->response->setJSON($payload);
+        return $this->csrfJsonResponse($payload);
     }
 
     /**
@@ -179,8 +177,23 @@ final class UserMngProfileController extends WebBaseController
      */
     protected function isAjaxRequest(): bool
     {
-        return $this->request->isAJAX()
-            || str_contains($this->request->getHeaderLine('Accept'), 'application/json');
+        return $this->wantsJsonResponse();
+    }
+
+    /**
+     * Redirects deterministically to the user edit page or user list without trusting `HTTP_REFERER`.
+     *
+     * @param int         $userId Target Shield user ID (`0` falls back to `/usermng`)
+     * @param string|null $tab    Optional tab flash key
+     *
+     * @return RedirectResponse
+     */
+    private function editRedirect(int $userId, ?string $tab = null): RedirectResponse
+    {
+        $target   = $userId > 0 ? site_url('usermng/edit/' . $userId) : site_url('usermng');
+        $redirect = redirect()->to($target);
+
+        return $tab !== null ? $redirect->with('active_tab', $tab) : $redirect;
     }
 
     /**
@@ -217,39 +230,37 @@ final class UserMngProfileController extends WebBaseController
     /**
      * Emits a JSON or redirect error response honoring `$ajaxOnly`.
      *
-     * @param int    $status   HTTP status code
-     * @param string $message  Localized error message
-     * @param bool   $ajaxOnly Forces JSON output when true
+     * @param int    $status         HTTP status code
+     * @param string $message        Localized error message
+     * @param bool   $ajaxOnly       Forces JSON output when true
+     * @param int    $redirectUserId Target Shield user ID for deterministic redirect (`0` falls back to `/usermng`)
      *
      * @return ResponseInterface
      */
-    private function failGuardResponse(int $status, string $message, bool $ajaxOnly = false): ResponseInterface
+    private function failGuardResponse(int $status, string $message, bool $ajaxOnly = false, int $redirectUserId = 0): ResponseInterface
     {
         if (! $ajaxOnly && ! $this->isAjaxRequest()) {
-            return redirect()->back()->with('error', $message);
+            return $this->editRedirect($redirectUserId)->with('error', $message);
         }
 
-        $payload = ['success' => false, 'message' => $message];
-        if ($status === 403) {
-            $payload['error_code'] = 'FORBIDDEN';
-        }
-
-        return $this->response->setStatusCode($status)->setJSON($payload);
+        return $this->csrfJsonResponse(['success' => false, 'message' => $message], $status);
     }
 
     /**
      * Checks optimistic concurrency timestamp (`expectedUpdatedAt`) and returns a 409/redirect response on mismatch.
      *
-     * @param array<string, mixed> $input           Normalized request input
-     * @param object               $profile         Current profile entity
+     * @param array<string, mixed> $input            Normalized request input
+     * @param object               $profile          Current profile entity
+     * @param int                  $userId           Target Shield user ID for deterministic redirect
      * @param bool                 $includeUpdatedAt Includes top-level `updatedAt` key when true
-     * @param string|null          $redirectTab     Optional tab flashdata key for HTML redirects
+     * @param string|null          $redirectTab      Optional tab flashdata key for HTML redirects
      *
      * @return ResponseInterface|null
      */
     private function checkOptimisticConflict(
         array $input,
         object $profile,
+        int $userId,
         bool $includeUpdatedAt = false,
         ?string $redirectTab = null
     ): ?ResponseInterface {
@@ -271,15 +282,10 @@ final class UserMngProfileController extends WebBaseController
                 $body['updatedAt'] = $currentUpdatedAt;
             }
 
-            return $this->response->setStatusCode(409)->setJSON($body);
+            return $this->csrfJsonResponse($body, 409);
         }
 
-        $redirect = redirect()->back();
-        if ($redirectTab !== null) {
-            $redirect = $redirect->with('active_tab', $redirectTab);
-        }
-
-        return $redirect->with('error', $conflictMsg);
+        return $this->editRedirect($userId, $redirectTab)->with('error', $conflictMsg);
     }
 
     /**
@@ -295,9 +301,9 @@ final class UserMngProfileController extends WebBaseController
             return $guardErr ?? $this->failGuardResponse(403, lang('UserMng.edit_denied'));
         }
 
-        $input = UserMngValidation::normalizeInput($this->request->getPost() ?: []);
+        $input = UserMngValidation::normalizeInput($this->readJsonOrPostPayload());
 
-        $conflictResp = $this->checkOptimisticConflict($input, $profile);
+        $conflictResp = $this->checkOptimisticConflict($input, $profile, (int) $user->id);
         if ($conflictResp !== null) {
             return $conflictResp;
         }
@@ -310,14 +316,14 @@ final class UserMngProfileController extends WebBaseController
             $errors = $this->validator->getErrors();
             $errStr = is_array($errors) ? implode(' ', $errors) : (string) $errors;
             if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(422)->setJSON([
+                return $this->csrfJsonResponse([
                     'success' => false,
                     'message' => $errStr ?: lang('UserMng.form_validation_error'),
                     'errors'  => $errors,
-                ]);
+                ], 422);
             }
 
-            return redirect()->back()->withInput()->with('error', $errStr)->with('errors', $errors);
+            return $this->editRedirect((int) $user->id)->withInput()->with('error', $errStr)->with('errors', $errors);
         }
 
         // Process optional avatar upload via shared validation & storage helper
@@ -330,10 +336,10 @@ final class UserMngProfileController extends WebBaseController
                     $errPayload['errors'] = $uploadRes['errors'];
                 }
 
-                return $this->response->setStatusCode($uploadRes['status'])->setJSON($errPayload);
+                return $this->csrfJsonResponse($errPayload, (int) $uploadRes['status']);
             }
 
-            return redirect()->back()->withInput()->with('error', $uploadRes['message']);
+            return $this->editRedirect((int) $user->id)->withInput()->with('error', $uploadRes['message']);
         }
         $newImageName = $uploadRes['fileName'];
 
@@ -370,13 +376,13 @@ final class UserMngProfileController extends WebBaseController
                     ProfileImageStorage::deleteImageWithThumb($newImageName);
                 }
                 if ($this->isAjaxRequest()) {
-                    return $this->response->setStatusCode(500)->setJSON([
+                    return $this->csrfJsonResponse([
                         'success' => false,
                         'message' => lang('UserMng.ajax_error'),
-                    ]);
+                    ], 500);
                 }
 
-                return redirect()->back()->with('error', lang('UserMng.ajax_error'));
+                return $this->editRedirect((int) $user->id)->with('error', lang('UserMng.ajax_error'));
             }
 
             $db->transCommit();
@@ -407,7 +413,7 @@ final class UserMngProfileController extends WebBaseController
                 );
                 $userObj->active = (bool) $newActive;
 
-                return $this->response->setJSON([
+                return $this->csrfJsonResponse([
                     'success'      => true,
                     'message'      => lang('UserMng.profile_update_success'),
                     'profile'      => $updatedProfile,
@@ -416,7 +422,7 @@ final class UserMngProfileController extends WebBaseController
                 ]);
             }
 
-            return redirect()->back()->with('success', lang('UserMng.profile_update_success'));
+            return $this->editRedirect((int) $user->id)->with('success', lang('UserMng.profile_update_success'));
         } catch (\Throwable $e) {
             $db->transRollback();
             if ($newImageName !== null) {
@@ -425,13 +431,13 @@ final class UserMngProfileController extends WebBaseController
             log_message('error', 'UserMngProfileController::updateProfile error: ' . $e->getMessage());
 
             if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(500)->setJSON([
+                return $this->csrfJsonResponse([
                     'success' => false,
                     'message' => lang('UserMng.ajax_error'),
-                ]);
+                ], 500);
             }
 
-            return redirect()->back()->with('error', lang('UserMng.ajax_error'));
+            return $this->editRedirect((int) $user->id)->with('error', lang('UserMng.ajax_error'));
         }
     }
 
@@ -453,9 +459,9 @@ final class UserMngProfileController extends WebBaseController
         $newImageName = null;
 
         // 1) Base64 camera capture (JSON or POST)
-        $contentType = $this->request->getHeaderLine('Content-Type');
-        $jsonBody    = str_contains($contentType, 'application/json') ? ($this->request->getJSON(true) ?? []) : [];
-        $base64Data  = (string) ($jsonBody['image_base64'] ?? $this->request->getPost('image_base64') ?? '');
+        $payload    = $this->readJsonOrPostPayload();
+        $rawBase64  = $payload['image_base64'] ?? '';
+        $base64Data = is_scalar($rawBase64) ? (string) $rawBase64 : '';
 
         if ($base64Data !== '') {
             try {
@@ -463,19 +469,19 @@ final class UserMngProfileController extends WebBaseController
             } catch (\Throwable $e) {
                 log_message('error', 'UserMngProfileController::updateProfileImage base64 error: ' . $e->getMessage());
 
-                return $this->response->setStatusCode(422)->setJSON([
+                return $this->csrfJsonResponse([
                     'success' => false,
                     'message' => lang('UserMng.ajax_error'),
-                ]);
+                ], 422);
             }
         } else {
             // 2) Multipart file upload (`image` or `photo`)
             $uploadRes = UserAvatarUploadLibrary::processUploadedAvatar($this->request, true);
             if (! $uploadRes['attempted']) {
-                return $this->response->setStatusCode(422)->setJSON([
+                return $this->csrfJsonResponse([
                     'success' => false,
                     'message' => lang('UserMng.no_file_uploaded'),
-                ]);
+                ], 422);
             }
             if (! $uploadRes['ok']) {
                 $errPayload = ['success' => false, 'message' => $uploadRes['message']];
@@ -483,7 +489,7 @@ final class UserMngProfileController extends WebBaseController
                     $errPayload['errors'] = $uploadRes['errors'];
                 }
 
-                return $this->response->setStatusCode($uploadRes['status'])->setJSON($errPayload);
+                return $this->csrfJsonResponse($errPayload, (int) $uploadRes['status']);
             }
             $newImageName = $uploadRes['fileName'];
         }
@@ -498,10 +504,10 @@ final class UserMngProfileController extends WebBaseController
                 $db->transRollback();
                 ProfileImageStorage::deleteImageWithThumb($newImageName);
 
-                return $this->response->setStatusCode(500)->setJSON([
+                return $this->csrfJsonResponse([
                     'success' => false,
                     'message' => lang('UserMng.ajax_error'),
-                ]);
+                ], 500);
             }
 
             $db->transCommit();
@@ -510,10 +516,10 @@ final class UserMngProfileController extends WebBaseController
             ProfileImageStorage::deleteImageWithThumb($newImageName);
             log_message('error', 'UserMngProfileController::updateProfileImage DB error: ' . $e->getMessage());
 
-            return $this->response->setStatusCode(500)->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('UserMng.ajax_error'),
-            ]);
+            ], 500);
         }
 
         if ($oldImageName !== null && $oldImageName !== $newImageName) {
@@ -526,7 +532,7 @@ final class UserMngProfileController extends WebBaseController
         }
         $auditHistory = $this->userModel->getUserActivityHistory((int) $user->id, (int) $profile->id, 20);
 
-        return $this->response->setJSON([
+        return $this->csrfJsonResponse([
             'success'      => true,
             'message'      => lang('UserMng.image_updated_success'),
             'image'        => $newImageName,
@@ -545,14 +551,12 @@ final class UserMngProfileController extends WebBaseController
      */
     public function getStatesByCountry(string $countryCode = ''): ResponseInterface
     {
-        $this->response->noCache();
-
         $countryCode = strtoupper(trim($countryCode));
         if (! preg_match('/^[A-Z]{2}$/', $countryCode)) {
-            return $this->response->setStatusCode(422)->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('UserMng.country_code_required'),
-            ]);
+            ], 422);
         }
 
         $states = $countryCode === 'TR'
@@ -568,7 +572,7 @@ final class UserMngProfileController extends WebBaseController
             ];
         }
 
-        return $this->response->setJSON(['success' => true, 'states' => $result]);
+        return $this->csrfJsonResponse(['success' => true, 'states' => $result]);
     }
 
     /**
@@ -585,15 +589,15 @@ final class UserMngProfileController extends WebBaseController
             return $guardErr ?? $this->failGuardResponse(403, lang('UserMng.access_denied'));
         }
 
-        $input        = UserMngValidation::normalizeInput($this->request->getPost() ?: []);
-        $conflictResp = $this->checkOptimisticConflict($input, $profile, true, 'notes');
+        $input        = UserMngValidation::normalizeInput($this->readJsonOrPostPayload());
+        $conflictResp = $this->checkOptimisticConflict($input, $profile, (int) $user->id, true, 'notes');
         if ($conflictResp !== null) {
             return $conflictResp;
         }
         if (! $this->validateData($input, UserMngValidation::notesRules())) {
             $errStr = implode(' ', $this->validator->getErrors());
 
-            return $this->failGuardResponse(422, $errStr ?: lang('UserMng.form_validation_error'));
+            return $this->failGuardResponse(422, $errStr ?: lang('UserMng.form_validation_error'), false, (int) $user->id);
         }
 
         $notes = (string) ($input['notes'] ?? '');
@@ -608,7 +612,7 @@ final class UserMngProfileController extends WebBaseController
         $auditHistory = $this->userModel->getUserActivityHistory((int) $user->id, (int) $profile->id, 20);
 
         if ($this->isAjaxRequest()) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success'      => true,
                 'message'      => lang('UserMng.notes_saved_success'),
                 'profile'      => $updatedProfile,
@@ -616,7 +620,7 @@ final class UserMngProfileController extends WebBaseController
             ]);
         }
 
-        return redirect()->back()->with('active_tab', 'notes')->with('success', lang('UserMng.notes_saved_success'));
+        return $this->editRedirect((int) $user->id, 'notes')->with('success', lang('UserMng.notes_saved_success'));
     }
 
     /**
@@ -642,12 +646,7 @@ final class UserMngProfileController extends WebBaseController
             return $this->failGuardResponse(403, lang('UserMng.edit_denied'));
         }
 
-        $contentType = $this->request->getHeaderLine('Content-Type');
-        $rawInput    = str_contains($contentType, 'application/json')
-            ? ($this->request->getJSON(true) ?? [])
-            : ($this->request->getPost() ?: []);
-        $input       = UserMngValidation::normalizeInput($rawInput);
-
+        $input  = UserMngValidation::normalizeInput($this->readJsonOrPostPayload());
         $result = ModuleManager::saveProfileTabForUser($tabKey, (int) $userId, $input, 'usermng');
         if (! empty($result['success'])) {
             $this->userModel->logUserActivity('update', (int) $userId, [
@@ -667,26 +666,20 @@ final class UserMngProfileController extends WebBaseController
         }
 
         if ($this->isAjaxRequest()) {
-            $this->response->noCache();
             if (! empty($result['success'])) {
-                return $this->response->setJSON($result);
+                return $this->csrfJsonResponse($result);
             }
 
             $statusCode = (int) ($result['status'] ?? 422);
             if ($statusCode < 400 || $statusCode > 599) {
                 $statusCode = 422;
             }
-            if ($statusCode === 403 && ! isset($result['error_code'])) {
-                $result['error_code'] = 'FORBIDDEN';
-            }
 
-            return $this->response->setStatusCode($statusCode)->setJSON($result);
+            return $this->csrfJsonResponse($result, $statusCode);
         }
 
-        if (! empty($result['success'])) {
-            return redirect()->back()->with('active_tab', $tabKey)->with('success', $result['message']);
-        }
+        $flashKey = ! empty($result['success']) ? 'success' : 'error';
 
-        return redirect()->back()->with('active_tab', $tabKey)->with('error', $result['message']);
+        return $this->editRedirect((int) $userId, $tabKey)->with($flashKey, $result['message']);
     }
 }

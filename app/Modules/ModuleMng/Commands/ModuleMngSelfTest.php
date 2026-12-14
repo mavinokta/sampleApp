@@ -44,6 +44,13 @@ final class ModuleMngSelfTest extends BaseCommand
     protected $description = 'Runs automated CI4 User Guide, RBAC, Sudo Mode, behavioral, and Dual-Engine compliance checks for ModuleMng.';
 
     /**
+     * Spark command usage syntax.
+     *
+     * @var string
+     */
+    protected $usage = 'modulemng:selftest';
+
+    /**
      * Number of passed checks.
      *
      * @var int
@@ -95,11 +102,14 @@ final class ModuleMngSelfTest extends BaseCommand
             'Frontend/views/ModuleMngEditPanel.vue', 'Frontend/views/ModuleMngEditSystemPanel.vue',
             'Frontend/views/ModuleMngSettingsAndModals.vue', 'Frontend/views/ModuleMngAuditPanel.vue',
             'Frontend/utils/modulemngApi.js', 'Frontend/utils/modulemngActions.js', 'Frontend/utils/modulemngHttp.js',
-            'Language/tr/ModuleMng.php', 'Language/en/ModuleMng.php',
+            'Language/tr/ModuleMng.php', 'Language/en/ModuleMng.php', 'Language/de/ModuleMng.php',
             'Commands/AppCheck.php', 'Commands/AppInstall.php', 'Commands/Ci4GuideAudit.php',
             'Commands/ModuleMake.php', 'Commands/ModuleMngSelfTest.php', 'Commands/ModuleSelfTestAll.php',
-            'Commands/ModuleStatus.php', 'README.md',
+            'Commands/ModuleStatus.php',
         ];
+        if (ENVIRONMENT !== 'production') {
+            $requiredFiles[] = 'README.md';
+        }
         $missingFiles = [];
         foreach ($requiredFiles as $rel) {
             if (! is_file($baseDir . $rel)) {
@@ -318,6 +328,24 @@ final class ModuleMngSelfTest extends BaseCommand
         // 18. Core Architectural Bridges, Filter Non-Collision & Core-Free Hardening Regressions
         $bridgeRes = ModuleMngSelfTestHelperLibrary::verifyCoreBridgesAndHardening();
         $this->assertCheck('18. Core bridges (locator, AuthGroups 2D matrix, legal_register_guard, traceMask, beforeLoginUrl & API v1)', $bridgeRes['ok'], $bridgeRes['detail']);
+
+        // 19. CLI BaseCommand Contract Regression (ModuleStatus EXIT_ERROR on invalid action/missing key & --purge key parsing)
+        $statusCmd      = new ModuleStatus(Services::logger(), $this->commands);
+        $io             = new \CodeIgniter\Test\Mock\MockInputOutput();
+        CLI::setInputOutput($io);
+        try {
+            $badActionCode  = $statusCmd->run(['invalid_action_probe']);
+            $missingKeyCode = $statusCmd->run(['enable']);
+        } finally {
+            CLI::resetInputOutput();
+        }
+        $statusSrc = (string) file_get_contents($baseDir . 'Commands/ModuleStatus.php');
+        $cliOk     = $badActionCode === EXIT_ERROR
+            && $missingKeyCode === EXIT_ERROR
+            && str_contains($statusSrc, "array_key_exists('purge', \$params)")
+            && str_contains($statusSrc, 'protected $arguments')
+            && str_contains($statusSrc, 'protected $options');
+        $this->assertCheck('19. ModuleStatus returns EXIT_ERROR on bad action/missing key and parses --purge via $params key', $cliOk, $cliOk ? 'EXIT_ERROR & BaseCommand help metadata verified' : 'CLI contract mismatch');
 
         CLI::write('------------------------------------------------------------------', 'cyan');
         if ($this->failed === 0) {

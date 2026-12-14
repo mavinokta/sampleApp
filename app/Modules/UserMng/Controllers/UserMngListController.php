@@ -76,8 +76,7 @@ final class UserMngListController extends WebBaseController
      */
     protected function isAjaxRequest(): bool
     {
-        return $this->request->isAJAX()
-            || str_contains($this->request->getHeaderLine('Accept'), 'application/json');
+        return $this->wantsJsonResponse();
     }
 
     /**
@@ -242,7 +241,7 @@ final class UserMngListController extends WebBaseController
             'canRoles'       => $canRoles,
             'canManageRoles' => $canManageRoles,
             'localeCode'     => $this->request->getLocale(),
-            'csrfHeaderName' => (string) (config('Security')->headerName ?? 'X-CSRF-TOKEN'),
+            'csrfHeaderName' => csrf_header(),
         ]);
     }
 
@@ -274,9 +273,7 @@ final class UserMngListController extends WebBaseController
             ];
         }
 
-        $this->response->noCache();
-
-        return $this->response->setJSON([
+        return $this->csrfJsonResponse([
             'success'        => true,
             'users'          => $users,
             'groups'         => $groupsList,
@@ -296,13 +293,10 @@ final class UserMngListController extends WebBaseController
      */
     public function csrf(): ResponseInterface
     {
-        $secConfig = config('Security');
-        $this->response->noCache();
-
-        return $this->response->setJSON([
+        return $this->csrfJsonResponse([
             'success'    => true,
             'tokenName'  => csrf_token(),
-            'headerName' => $secConfig->headerName ?? 'X-CSRF-TOKEN',
+            'headerName' => csrf_header(),
             'hash'       => csrf_hash(),
         ]);
     }
@@ -458,11 +452,11 @@ final class UserMngListController extends WebBaseController
     {
         if (! auth()->user()?->can('usermng.action')) {
             if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(403)->setJSON([
+                return $this->csrfJsonResponse([
                     'success'    => false,
                     'error_code' => 'FORBIDDEN',
                     'message'    => lang('UserMng.delete_denied'),
-                ]);
+                ], 403);
             }
 
             return redirect()->to('usermng')->with('error', lang('UserMng.delete_denied'));
@@ -471,10 +465,10 @@ final class UserMngListController extends WebBaseController
         [$user, $profile] = $this->userModel->resolveUserAndProfile($id);
         if (! $user && ! $profile) {
             if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(404)->setJSON([
+                return $this->csrfJsonResponse([
                     'success' => false,
                     'message' => lang('UserMng.user_not_found'),
-                ]);
+                ], 404);
             }
 
             return redirect()->to('usermng')->with('error', lang('UserMng.user_not_found'));
@@ -485,11 +479,11 @@ final class UserMngListController extends WebBaseController
         if ($user !== null && ($actor === null || ! $this->userModel->canActorManageUser($actor, $user))) {
             $msg = lang('UserMng.delete_denied');
             if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(403)->setJSON([
+                return $this->csrfJsonResponse([
                     'success'    => false,
                     'error_code' => 'FORBIDDEN',
                     'message'    => $msg,
-                ]);
+                ], 403);
             }
 
             return redirect()->to('usermng')->with('error', $msg);
@@ -498,10 +492,10 @@ final class UserMngListController extends WebBaseController
         if ($targetUserId > 0 && $targetUserId === (int) auth()->id()) {
             $msg = lang('UserMng.delete_denied');
             if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(422)->setJSON([
+                return $this->csrfJsonResponse([
                     'success' => false,
                     'message' => $msg,
-                ]);
+                ], 422);
             }
 
             return redirect()->to('usermng')->with('error', $msg);
@@ -513,7 +507,7 @@ final class UserMngListController extends WebBaseController
         );
         if ($deleted) {
             if ($this->isAjaxRequest()) {
-                return $this->response->setJSON([
+                return $this->csrfJsonResponse([
                     'success'   => true,
                     'deletedId' => $targetUserId ?: (int) $id,
                     'message'   => lang('UserMng.delete_success'),
@@ -524,10 +518,10 @@ final class UserMngListController extends WebBaseController
         }
 
         if ($this->isAjaxRequest()) {
-            return $this->response->setStatusCode(500)->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('UserMng.delete_error'),
-            ]);
+            ], 500);
         }
 
         return redirect()->to('usermng')->with('error', lang('UserMng.delete_error'));
@@ -541,35 +535,34 @@ final class UserMngListController extends WebBaseController
      */
     public function active(int $id): ResponseInterface
     {
-        $this->response->noCache();
-
         if (! auth()->user()?->can('usermng.action')) {
-            return $this->response->setStatusCode(403)->setJSON([
+            return $this->csrfJsonResponse([
                 'success'    => false,
                 'error_code' => 'FORBIDDEN',
                 'message'    => lang('UserMng.edit_denied'),
-            ]);
+            ], 403);
         }
 
         $user = $this->userModel->findById($id);
         if (! $user) {
-            return $this->response->setStatusCode(404)->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('UserMng.user_not_found'),
-            ]);
+            ], 404);
         }
 
         $actor = auth()->user();
         if ($actor === null || ! $this->userModel->canActorManageUser($actor, $user)) {
-            return $this->response->setStatusCode(403)->setJSON([
+            return $this->csrfJsonResponse([
                 'success'    => false,
                 'error_code' => 'FORBIDDEN',
                 'message'    => lang('UserMng.edit_denied'),
-            ]);
+            ], 403);
         }
 
         $oldActive = (int) ($user->active ?? 0);
-        $postData  = $this->request->getPost('data');
+        $payload   = $this->readJsonOrPostPayload();
+        $postData  = $payload['data'] ?? null;
         if ($postData === null) {
             $active = $oldActive ? 0 : 1;
         } else {
@@ -578,11 +571,11 @@ final class UserMngListController extends WebBaseController
 
         // Prevent deactivating your own session
         if ($id === (int) auth()->id() && $active === 0) {
-            return $this->response->setStatusCode(422)->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'active'  => $oldActive,
                 'message' => lang('UserMng.edit_denied'),
-            ]);
+            ], 422);
         }
 
         if (UserAccountLifecycleLibrary::syncUserActiveAndBanState($this->userModel, $user, $active === 1)) {
@@ -601,16 +594,16 @@ final class UserMngListController extends WebBaseController
                 }
             }
 
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => true,
                 'active'  => $active,
                 'message' => lang('UserMng.status_update_success'),
             ]);
         }
 
-        return $this->response->setStatusCode(500)->setJSON([
+        return $this->csrfJsonResponse([
             'success' => false,
             'message' => lang('UserMng.status_update_error'),
-        ]);
+        ], 500);
     }
 }

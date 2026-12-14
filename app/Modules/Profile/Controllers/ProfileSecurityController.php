@@ -28,16 +28,32 @@ use Psr\Log\LoggerInterface;
  */
 final class ProfileSecurityController extends WebBaseController
 {
-    /** @var ProfileModel */
+    /**
+     * Profile database model instance.
+     *
+     * @var ProfileModel
+     */
     protected ProfileModel $profileModel;
 
-    /** @var UserEmailVerificationModel */
+    /**
+     * Email verification and Google link model instance.
+     *
+     * @var UserEmailVerificationModel
+     */
     protected UserEmailVerificationModel $verificationModel;
 
-    /** @var GoogleOAuthLibrary */
+    /**
+     * Google OAuth 2.0 helper library instance.
+     *
+     * @var GoogleOAuthLibrary
+     */
     protected GoogleOAuthLibrary $googleOAuth;
 
-    /** @var ProfileViewPayloadLibrary */
+    /**
+     * Shared view payload builder library instance.
+     *
+     * @var ProfileViewPayloadLibrary
+     */
     protected ProfileViewPayloadLibrary $payloadLibrary;
 
     /**
@@ -66,9 +82,7 @@ final class ProfileSecurityController extends WebBaseController
      */
     protected function wantsJson(): bool
     {
-        return $this->request->isAJAX()
-            || ($this->request->hasHeader('X-Requested-With') && $this->request->header('X-Requested-With')->getValue() === 'XMLHttpRequest')
-            || str_contains(strtolower($this->request->getHeaderLine('Accept')), 'application/json');
+        return $this->wantsJsonResponse();
     }
 
     /**
@@ -78,12 +92,7 @@ final class ProfileSecurityController extends WebBaseController
      */
     protected function extractInputPayload(): array
     {
-        $contentType = strtolower($this->request->getHeaderLine('Content-Type'));
-        if ($this->request->is('json') || str_contains($contentType, 'application/json')) {
-            return (array) ($this->request->getJSON(true) ?? []);
-        }
-
-        return (array) ($this->request->getPost() ?? []);
+        return $this->readJsonOrPostPayload();
     }
 
     /**
@@ -260,7 +269,7 @@ final class ProfileSecurityController extends WebBaseController
         $isMagicLogin = (bool) session()->getTempdata('magicLogin');
         $hasLocalPwd  = ProfileAuditAndIdentityLibrary::hasLocalPassword($this->profileModel->db, $uid);
         if (! $isMagicLogin && $hasLocalPwd) {
-            $rawPwd    = $input['sudoPassword'] ?? $input['currentPassword'] ?? null;
+            $rawPwd    = $input['sudoPassword'] ?? $input['sudo_password'] ?? $input['currentPassword'] ?? null;
             $inlinePwd = is_scalar($rawPwd) ? (string) $rawPwd : null;
             if (! SudoModeLibrary::ensureConfirmedOrVerify($inlinePwd)) {
                 return $this->jsonResponse([
@@ -521,6 +530,7 @@ final class ProfileSecurityController extends WebBaseController
         return $this->response
             ->setHeader('Content-Type', 'application/json; charset=UTF-8')
             ->setHeader('Content-Disposition', 'attachment; filename="' . $filename . '"')
+            ->setHeader('X-Content-Type-Options', 'nosniff')
             ->setBody($jsonBody);
     }
 

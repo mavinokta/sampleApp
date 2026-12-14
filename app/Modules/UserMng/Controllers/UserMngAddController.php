@@ -75,8 +75,7 @@ final class UserMngAddController extends WebBaseController
      */
     protected function isAjaxRequest(): bool
     {
-        return $this->request->isAJAX()
-            || str_contains($this->request->getHeaderLine('Accept'), 'application/json');
+        return $this->wantsJsonResponse();
     }
 
     /**
@@ -108,7 +107,7 @@ final class UserMngAddController extends WebBaseController
             'viewFolder'     => $this->viewFolder,
             'subViewFolder'  => $this->subViewFolder,
             'groups'         => $groups,
-            'csrfHeaderName' => (string) (config('Security')->headerName ?? 'X-CSRF-TOKEN'),
+            'csrfHeaderName' => csrf_header(),
         ]);
     }
 
@@ -122,15 +121,15 @@ final class UserMngAddController extends WebBaseController
         if (! auth()->user()?->can('usermng.action')) {
             $msg = lang('UserMng.addmodul.create_denied');
             if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(403)->setJSON(['success' => false, 'error_code' => 'FORBIDDEN', 'message' => $msg]);
+                return $this->csrfJsonResponse(['success' => false, 'error_code' => 'FORBIDDEN', 'message' => $msg], 403);
             }
 
-            return redirect()->back()
+            return redirect()->to(site_url('usermng'))
                 ->with('message', 'error')
                 ->with('error', $msg);
         }
 
-        $rawPost = $this->request->getPost() ?: [];
+        $rawPost = $this->readJsonOrPostPayload();
         if (empty($rawPost['password_confirm']) && ! empty($rawPost['confirmPassword'])) {
             $rawPost['password_confirm'] = $rawPost['confirmPassword'];
         }
@@ -147,10 +146,10 @@ final class UserMngAddController extends WebBaseController
         if ($allowedGroupKeys === []) {
             $msg = lang('UserMng.addmodul.create_denied');
             if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(403)->setJSON(['success' => false, 'error_code' => 'FORBIDDEN', 'message' => $msg]);
+                return $this->csrfJsonResponse(['success' => false, 'error_code' => 'FORBIDDEN', 'message' => $msg], 403);
             }
 
-            return redirect()->back()
+            return redirect()->to(site_url('usermng/add'))
                 ->withInput()
                 ->with('message', 'error')
                 ->with('error', $msg);
@@ -161,14 +160,14 @@ final class UserMngAddController extends WebBaseController
             $errs   = $this->validator->getErrors();
             $errStr = is_array($errs) ? implode(' ', $errs) : (string) $errs;
             if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(422)->setJSON([
+                return $this->csrfJsonResponse([
                     'success' => false,
                     'message' => $errStr,
                     'errors'  => $errs,
-                ]);
+                ], 422);
             }
 
-            return redirect()->back()
+            return redirect()->to(site_url('usermng/add'))
                 ->withInput()
                 ->with('message', 'error')
                 ->with('error', $errStr)
@@ -184,13 +183,13 @@ final class UserMngAddController extends WebBaseController
         $passwordCheck = service('passwords')->check((string) $input['password'], $user);
         if (! $passwordCheck->isOK()) {
             if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(422)->setJSON([
+                return $this->csrfJsonResponse([
                     'success' => false,
                     'message' => $passwordCheck->reason(),
-                ]);
+                ], 422);
             }
 
-            return redirect()->back()
+            return redirect()->to(site_url('usermng/add'))
                 ->withInput()
                 ->with('message', 'validation')
                 ->with('error', $passwordCheck->reason());
@@ -201,19 +200,18 @@ final class UserMngAddController extends WebBaseController
         $db->transBegin();
 
         try {
-
             if (! $users->save($user)) {
                 $db->transRollback();
                 $modelErrs = $users->errors();
                 $errStr    = is_array($modelErrs) ? implode(' ', $modelErrs) : (string) $modelErrs;
                 if ($this->isAjaxRequest()) {
-                    return $this->response->setStatusCode(422)->setJSON([
+                    return $this->csrfJsonResponse([
                         'success' => false,
                         'message' => $errStr ?: lang('UserMng.addmodul.create_error'),
-                    ]);
+                    ], 422);
                 }
 
-                return redirect()->back()
+                return redirect()->to(site_url('usermng/add'))
                     ->withInput()
                     ->with('message', 'validation')
                     ->with('error', $errStr ?: lang('UserMng.addmodul.create_error'));
@@ -262,13 +260,13 @@ final class UserMngAddController extends WebBaseController
             if ($db->transStatus() === false) {
                 $db->transRollback();
                 if ($this->isAjaxRequest()) {
-                    return $this->response->setStatusCode(500)->setJSON([
+                    return $this->csrfJsonResponse([
                         'success' => false,
                         'message' => lang('UserMng.addmodul.create_error'),
-                    ]);
+                    ], 500);
                 }
 
-                return redirect()->back()->withInput()->with('error', lang('UserMng.addmodul.create_error'));
+                return redirect()->to(site_url('usermng/add'))->withInput()->with('error', lang('UserMng.addmodul.create_error'));
             }
 
             $db->transCommit();
@@ -285,7 +283,7 @@ final class UserMngAddController extends WebBaseController
             }
 
             if ($this->isAjaxRequest()) {
-                return $this->response->setJSON([
+                return $this->csrfJsonResponse([
                     'success' => true,
                     'userId'  => $insertedId,
                     'message' => lang('UserMng.form.success_text'),
@@ -300,13 +298,13 @@ final class UserMngAddController extends WebBaseController
             log_message('error', 'UserMngAddController::save error: ' . $e->getMessage());
 
             if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(500)->setJSON([
+                return $this->csrfJsonResponse([
                     'success' => false,
                     'message' => lang('UserMng.addmodul.create_error'),
-                ]);
+                ], 500);
             }
 
-            return redirect()->back()
+            return redirect()->to(site_url('usermng/add'))
                 ->withInput()
                 ->with('error', lang('UserMng.addmodul.create_error'));
         }

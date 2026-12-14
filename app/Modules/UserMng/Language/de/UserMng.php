@@ -87,18 +87,6 @@ return [
     'ok' => 'OK',
     'ajax_error' => 'Beim Aktualisieren des Benutzers ist ein Fehler aufgetreten',
 
-    // IziToast Messages
-    'izitoast' => [
-        'success' => 'Erfolg',
-        'addsuccess' => 'Datensatz erfolgreich erstellt',
-        'editsuccess' => 'Datensatz erfolgreich aktualisiert',
-        'deletesuccess' => 'Datensatz erfolgreich gelöscht',
-        'error' => 'Fehler aufgetreten',
-        'norecord' => 'Datensatz nicht gefunden',
-        'validation' => 'Validierungsfehler',
-        'no_access' => 'Zugriff verweigert'
-    ],
-
     // Add module messages
     'addmodul' => [
         'create_success' => 'Benutzer wurde erfolgreich erstellt',
@@ -288,47 +276,6 @@ return [
         'add_language' => 'Sprache hinzufügen',
         'save' => 'Informationen aktualisieren',
     ],
-
-    // Career Tab
-    'career_tab' => [
-        'education_info' => 'Bildungsinformationen',
-        'education_level' => 'Bildungsabschluss',
-        'education_field' => 'Ausbildungsbereich',
-        'select' => 'Auswählen',
-        'other' => 'Sonstige',
-        'other_field' => 'Anderer Beruf / Fachbereich',
-        'professional_skills' => 'Berufliche Fähigkeiten',
-        'professional_skills_hint' => 'Geben Sie Ihre beruflichen Fähigkeiten und Zertifizierungen ein',
-
-        'language_driving' => 'Sprachen und Führerschein',
-        'driving_license' => 'Führerschein',
-        'no_license' => 'Keiner',
-        'native_language' => 'Muttersprache',
-        'foreign_languages' => 'Fremdsprachen',
-        'language' => 'Sprache',
-        'level' => 'Niveau',
-        'add_language' => 'Sprache hinzufügen',
-
-        'passport_info' => 'Reisepassinformationen',
-        'has_passport' => 'Ich besitze einen Reisepass',
-        'passport_type' => 'Reisepasstyp',
-
-        'visa_info' => 'Visumsantragsinformationen',
-        'application_status' => 'Antragsstatus',
-        'appointment_date' => 'Termindatum',
-
-        'residence_info' => 'Wohnsitzinformationen',
-        'residence_city' => 'Wohnort',
-        'other_foreign' => 'Sonstige (Ausland)',
-
-        'update_info' => 'Informationen aktualisieren',
-
-        'validation' => [
-            'education_level_required' => 'Die Auswahl eines Bildungsabschlusses ist erforderlich',
-            'residence_city_required' => 'Die Auswahl des Wohnorts ist erforderlich',
-            'native_language_required' => 'Die Auswahl der Muttersprache ist erforderlich'
-        ]
-    ],
     // Access Control
     'access_denied' => 'Sie haben keine Berechtigung, auf diesen Bereich zuzugreifen',
     'edit_denied' => 'Sie haben keine Berechtigung, Benutzer zu bearbeiten',
@@ -345,13 +292,6 @@ return [
         'error_title_request' => 'Anfragefehler',
         'error_text_request' => 'Bei der Kommunikation mit dem Server ist ein Fehler aufgetreten',
         'button_ok' => 'OK',
-    ],
-
-    // Select2 fields
-    'select2' => [
-        'select_country' => 'Land auswählen',
-        'select_country_first' => 'Zuerst Land auswählen',
-        'select_city' => 'Stadt auswählen',
     ],
 
     // Validation Messages
@@ -599,7 +539,6 @@ return [
     'username_readonly'           => 'Benutzername (Schreibgeschützt)',
     'registered_email_readonly'   => 'Registrierte E-Mail (Schreibgeschützt)',
     'no_email_address'            => 'Keine E-Mail-Adresse',
-    'min_6_chars_placeholder'     => 'Mindestens 8 Zeichen',
     'repeat_password_placeholder' => 'Passwort wiederholen',
     'audit_trail_title'           => 'Benutzer- & Profil-Aktivitätsverlauf (Audit-Trail)',
     'audit_trail_subtitle'        => 'Letzte Änderungen an diesem Benutzerkonto und Profil',

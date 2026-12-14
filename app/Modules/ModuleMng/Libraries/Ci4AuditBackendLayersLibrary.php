@@ -44,7 +44,7 @@ final class Ci4AuditBackendLayersLibrary
                 $code = Ci4AuditManifestValidationLibrary::stripComments($src);
 
                 if (str_contains($rel, '/Controllers/')) {
-                    if (! in_array($rel, ['ThemeMng/Controllers/Home.php', 'ThemeMng/Controllers/WebBaseController.php'], true) && preg_match('/\breturn\s+view\s*\(/i', $code)) {
+                    if ($rel !== 'ThemeMng/Controllers/WebBaseController.php' && preg_match('/\breturn\s+view\s*\(/i', $code)) {
                         $failures[] = "{$rel} (return view() yasak; \$this->render() kullanılmalı)";
                     }
                     if (preg_match('/->db->table\s*\(/i', $code)) {
@@ -166,7 +166,8 @@ final class Ci4AuditBackendLayersLibrary
                         $failures[] = "{$mod}/Language/{$loc}/{$f}: Biblio standart dosya PHPDoc başlığı eksik veya uyumsuz";
                     }
 
-                    foreach (token_get_all($src) as $t) {
+                    $tokens = token_get_all($src);
+                    foreach ($tokens as $t) {
                         if (is_array($t) && in_array($t[0], [T_COMMENT, T_DOC_COMMENT], true)) {
                             if (preg_match('/[çğıöşüÇĞİÖŞÜ]/u', $t[1])) {
                                 $failures[] = "{$mod}/Language/{$loc}/{$f}: Yorum satırında Türkçe karakter bulundu (satır {$t[2]})";
@@ -175,6 +176,10 @@ final class Ci4AuditBackendLayersLibrary
                                 $inlineComments[$loc][] = trim($t[1]);
                             }
                         }
+                    }
+
+                    foreach (self::findDuplicateArrayKeys($tokens) as $dup) {
+                        $failures[] = "{$mod}/Language/{$loc}/{$f}: Çift tanımlı dizi anahtarı '{$dup['key']}' (satır {$dup['line']}, önceki satır {$dup['prevLine']})";
                     }
                 }
 
@@ -261,6 +266,59 @@ final class Ci4AuditBackendLayersLibrary
         }
 
         return $out;
+    }
+
+    /**
+     * Detects duplicate string keys within the same PHP array literal depth so silent overwrites are caught.
+     *
+     * @param list<array{0: int, 1: string, 2: int}|string> $tokens Output of `token_get_all()`
+     *
+     * @return list<array{key: string, line: int, prevLine: int}>
+     */
+    private static function findDuplicateArrayKeys(array $tokens): array
+    {
+        $duplicates = [];
+        $stack      = [[]];
+        $depth      = 0;
+        $count      = count($tokens);
+
+        for ($i = 0; $i < $count; $i++) {
+            $token = $tokens[$i];
+            if ($token === '[') {
+                $depth++;
+                $stack[$depth] = [];
+                continue;
+            }
+            if ($token === ']') {
+                unset($stack[$depth]);
+                $depth = max(0, $depth - 1);
+                continue;
+            }
+            if (! is_array($token) || $token[0] !== T_CONSTANT_ENCAPSED_STRING) {
+                continue;
+            }
+
+            $next = $i + 1;
+            while ($next < $count && is_array($tokens[$next]) && $tokens[$next][0] === T_WHITESPACE) {
+                $next++;
+            }
+            if ($next >= $count || ! is_array($tokens[$next]) || $tokens[$next][0] !== T_DOUBLE_ARROW) {
+                continue;
+            }
+
+            $key = trim($token[1], "'\"");
+            if (isset($stack[$depth][$key])) {
+                $duplicates[] = [
+                    'key'      => $key,
+                    'line'     => $token[2],
+                    'prevLine' => $stack[$depth][$key],
+                ];
+            } else {
+                $stack[$depth][$key] = $token[2];
+            }
+        }
+
+        return $duplicates;
     }
 
     /**

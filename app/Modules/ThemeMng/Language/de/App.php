@@ -151,7 +151,7 @@ return [
         'overview_tab'           => 'Übersicht',
         'system_settings'        => 'Systemeinstellungen',
         'module_management'      => 'Modulverwaltung',
-        'dict_management'        => 'System & Administration',
+        'dict_management'        => 'System & Verwaltung',
         'dict_desc'              => 'Benutzer, Rollen, Module und Menühierarchie',
         'users'                  => 'Benutzer',
         'roles_permissions'      => 'Rollen & Berechtigungen',

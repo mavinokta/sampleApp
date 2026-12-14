@@ -87,18 +87,6 @@ return [
     'ok' => 'OK',
     'ajax_error' => 'An error occurred while updating the user',
 
-    // IziToast Messages
-    'izitoast' => [
-        'success' => 'Success',
-        'addsuccess' => 'Record Created Successfully',
-        'editsuccess' => 'Record Updated Successfully',
-        'deletesuccess' => 'Record Deleted Successfully',
-        'error' => 'Error Occurred',
-        'norecord' => 'Record Not Found',
-        'validation' => 'Validation Error',
-        'no_access' => 'Access Denied'
-    ],
-
     // Add module messages
     'addmodul' => [
         'create_success' => 'User was successfully created',
@@ -288,47 +276,6 @@ return [
         'add_language' => 'Add Language',
         'save' => 'Update Information',
     ],
-
-    // Career Tab
-    'career_tab' => [
-        'education_info' => 'Education Information',
-        'education_level' => 'Education Level',
-        'education_field' => 'Education Field',
-        'select' => 'Select',
-        'other' => 'Other',
-        'other_field' => 'Other Profession/Field',
-        'professional_skills' => 'Professional Skills',
-        'professional_skills_hint' => 'Enter your professional skills and certifications',
-
-        'language_driving' => 'Language and Driving License',
-        'driving_license' => 'Driving License',
-        'no_license' => 'None',
-        'native_language' => 'Native Language',
-        'foreign_languages' => 'Foreign Languages',
-        'language' => 'Language',
-        'level' => 'Level',
-        'add_language' => 'Add Language',
-
-        'passport_info' => 'Passport Information',
-        'has_passport' => 'I have a passport',
-        'passport_type' => 'Passport Type',
-
-        'visa_info' => 'Visa Application Information',
-        'application_status' => 'Application Status',
-        'appointment_date' => 'Appointment Date',
-
-        'residence_info' => 'Residence Information',
-        'residence_city' => 'City of Residence',
-        'other_foreign' => 'Other (Foreign)',
-
-        'update_info' => 'Update Information',
-
-        'validation' => [
-            'education_level_required' => 'Education level selection is required',
-            'residence_city_required' => 'City of residence selection is required',
-            'native_language_required' => 'Native language selection is required'
-        ]
-    ],
     // Access Control
     'access_denied' => 'You do not have permission to access this area',
     'edit_denied' => 'You do not have permission to edit users',
@@ -345,13 +292,6 @@ return [
         'error_title_request' => 'Request Error',
         'error_text_request' => 'An error occurred during communication with the server',
         'button_ok' => 'OK',
-    ],
-
-    // Select2 fields
-    'select2' => [
-        'select_country' => 'Select country',
-        'select_country_first' => 'Select country first',
-        'select_city' => 'Select city',
     ],
 
     // Validation Messages
@@ -599,7 +539,6 @@ return [
     'username_readonly'           => 'Username (Read-only)',
     'registered_email_readonly'   => 'Registered Email (Read-only)',
     'no_email_address'            => 'No Email Address',
-    'min_6_chars_placeholder'     => 'At least 8 characters',
     'repeat_password_placeholder' => 'Repeat password',
     'audit_trail_title'           => 'User & Profile Activity History (Audit Trail)',
     'audit_trail_subtitle'        => 'Recent changes made to this user account and profile',

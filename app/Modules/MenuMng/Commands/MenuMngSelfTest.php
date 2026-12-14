@@ -6,21 +6,18 @@ namespace Modules\MenuMng\Commands;
 
 use CodeIgniter\CLI\BaseCommand;
 use CodeIgniter\CLI\CLI;
-use CodeIgniter\Events\Events;
-use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\Test\TestResponse;
 use Config\AuthGroups;
 use Config\Database;
 use Config\Services;
 use Modules\MenuMng\Controllers\MenuLangMngController;
 use Modules\MenuMng\Controllers\MenuMngController;
-use Modules\MenuMng\Libraries\MenuHierarchyService;
 use Modules\MenuMng\Libraries\MenuLocalizer;
+use Modules\MenuMng\Libraries\MenuMngSelfTestHelperLibrary;
 use Modules\MenuMng\Libraries\MenuRouteInspector;
 use Modules\MenuMng\Models\MenuModel;
 use Modules\MenuMng\Validation\MenuMngValidation;
 use Modules\ModuleMng\Libraries\AuditLogIntegrityLibrary;
-use Modules\SettingsMng\Libraries\HostProfileLibrary;
 
 /**
  * MenuMngSelfTest Command (`php spark menumng:selftest`)
@@ -52,6 +49,13 @@ final class MenuMngSelfTest extends BaseCommand
     protected $description = 'Runs automated CI4 User Guide, security, and dual-engine parity checks for MenuMng.';
 
     /**
+     * Spark command usage syntax.
+     *
+     * @var string
+     */
+    protected $usage = 'menumng:selftest';
+
+    /**
      * Number of passed checks.
      *
      * @var int
@@ -74,6 +78,9 @@ final class MenuMngSelfTest extends BaseCommand
      */
     public function run(array $params): int
     {
+        $this->passed = 0;
+        $this->failed = 0;
+
         CLI::write('==================================================================', 'cyan');
         CLI::write(' MenuMng Module — Official CI4 & Zero-Assumption Self-Test', 'cyan');
         CLI::write('==================================================================', 'cyan');
@@ -107,6 +114,7 @@ final class MenuMngSelfTest extends BaseCommand
                 'Controllers/MenuLangMngController.php',
                 'Libraries/MenuHierarchyService.php',
                 'Libraries/MenuLocalizer.php',
+                'Libraries/MenuMngSelfTestHelperLibrary.php',
                 'Libraries/MenuRouteInspector.php',
                 'Models/MenuModel.php',
                 'Validation/MenuMngValidation.php',
@@ -128,8 +136,11 @@ final class MenuMngSelfTest extends BaseCommand
                 'Frontend/utils/menumngHttp.js',
                 'Language/tr/MenuMng.php',
                 'Language/en/MenuMng.php',
-                'README.md',
+                'Language/de/MenuMng.php',
             ];
+            if (ENVIRONMENT !== 'production') {
+                $requiredFiles[] = 'README.md';
+            }
             $missingFiles = [];
             foreach ($requiredFiles as $rel) {
                 if (! is_file($baseDir . $rel)) {
@@ -405,7 +416,7 @@ final class MenuMngSelfTest extends BaseCommand
             // 10. Recursive TR/EN Language Key & Order Parity + Localized DB Check
             $trLang = include $baseDir . 'Language/tr/MenuMng.php';
             $enLang = include $baseDir . 'Language/en/MenuMng.php';
-            $langOk = is_array($trLang) && is_array($enLang) && $this->arraysHaveSameOrderedKeys($trLang, $enLang);
+            $langOk = is_array($trLang) && is_array($enLang) && MenuMngSelfTestHelperLibrary::arraysHaveSameOrderedKeys($trLang, $enLang);
             $allMenuRows  = $menuModel->findAll();
             $populatedCnt = 0;
             foreach ($allMenuRows as $mRow) {
@@ -490,30 +501,7 @@ final class MenuMngSelfTest extends BaseCommand
             );
 
             // 12. File hygiene (< 700 lines, < 40,000 bytes, pure LF, zero custom CSS/select-none/service()/config())
-            $violations = [];
-            $it         = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(APPPATH . 'Modules/MenuMng', \FilesystemIterator::SKIP_DOTS));
-            foreach ($it as $file) {
-                if (! $file->isFile()) {
-                    continue;
-                }
-                $path  = str_replace('\\', '/', $file->getPathname());
-                $raw   = (string) file_get_contents($file->getPathname());
-                $lines = count(explode("\n", $raw));
-                $bytes = $file->getSize();
-                if ($lines >= 700 || $bytes >= 40000 || str_contains($raw, "\r\n")) {
-                    $violations[] = basename($path) . " ({$lines}L / {$bytes}B)";
-                }
-                if (str_contains($path, '/Views/') || str_contains($path, '/Frontend/')) {
-                    if (str_contains($raw, 'select-none') || preg_match('/\sstyle\s*=\s*["\']/i', $raw) === 1) {
-                        $violations[] = basename($path) . ' (forbidden select-none/inline-style)';
-                    }
-                }
-                if (str_contains($path, '/Views/') && str_ends_with($path, '.php')) {
-                    if (preg_match('/\b(service|config)\s*\(/', $raw) === 1) {
-                        $violations[] = basename($path) . ' (forbidden service/config in View)';
-                    }
-                }
-            }
+            $violations = MenuMngSelfTestHelperLibrary::auditFileHygiene(APPPATH . 'Modules/MenuMng');
             $this->assertCheck(
                 '12. All MenuMng files obey < 700 lines, < 40,000 bytes, pure LF & clean View boundaries',
                 $violations === [],
@@ -521,73 +509,13 @@ final class MenuMngSelfTest extends BaseCommand
             );
 
             // 13. Zero-Assumption Audit Regressions ([M-01]..[M-15])
-            $norm = MenuMngValidation::normalizeInput([
-                'title'     => '  Menu  ',
-                'icon'      => 'null',
-                'parent_id' => 'undefined',
-                'is_active' => true,
-            ]);
-            $langValRules  = MenuMngValidation::languageItemRules();
-            $maskedTree    = MenuHierarchyService::buildLangMngTree($menuModel, false);
-            $maskedClean   = true;
-            foreach ($maskedTree['menuTree'] as $grp) {
-                $badHdr  = ($grp['header']['permission_name'] ?? null) !== null;
-                $badItem = array_filter($grp['items'], static fn (array $r): bool => ($r['permission_name'] ?? null) !== null);
-                if ($badHdr || $badItem !== []) {
-                    $maskedClean = false;
-                    break;
-                }
-            }
-
-            $orphanId = (int) $menuModel->insert([
-                'parent_id'  => 9999999,
-                'title'      => '__SelfTest Orphan',
-                'title_lang' => json_encode(['tr' => '__SelfTest Orphan', 'en' => '__SelfTest Orphan']),
-                'route_path' => '/dashboard',
-                'icon'       => 'pi pi-circle',
-                'sort_order' => 999,
-                'is_header'  => 0,
-                'is_active'  => 0,
-            ]);
-            $tempMenuIds[] = $orphanId;
-            $rescuedTree   = MenuHierarchyService::buildAdminMenuTree($menuModel, false);
-            $orphanFound   = array_filter($rescuedTree['menuTree'], static fn (array $g): bool => (int) ($g['header']['id'] ?? 0) === $orphanId) !== [];
-
-            $emptyHashRejected = true;
-            if ($adminUser !== null) {
-                $reqEmpty = Services::incomingrequest(null, false);
-                $reqEmpty->setHeader('X-Requested-With', 'XMLHttpRequest');
-                $reqEmpty->setHeader('Content-Type', 'application/json');
-                $reqEmpty->setBody((string) json_encode(['group_key' => 'all', 'expected_snapshot_hash' => '', 'items' => []]));
-                Services::injectMock('request', $reqEmpty);
-                Services::resetSingle('security');
-                $langCtrl->initController($reqEmpty, Services::response(null, false), Services::logger());
-                $emptyHashRejected = $langCtrl->save()->getStatusCode() === 409;
-            }
-
-            MenuHierarchyService::deduplicateManifestHeaders($menuModel);
-            $homeSrc = is_file(APPPATH . 'Modules/ThemeMng/Controllers/Home.php')
-                ? (string) file_get_contents(APPPATH . 'Modules/ThemeMng/Controllers/Home.php')
-                : '';
-
-            $regFlags = [
-                'norm'      => ($norm['title'] ?? '') === 'Menu' && ($norm['icon'] ?? 'x') === '' && ($norm['parent_id'] ?? 'x') === '' && ($norm['is_active'] ?? '') === '1',
-                'badCode'   => ! $val->reset()->setRules($langValRules)->run(['code' => '123', 'order' => '1', 'status' => '1']),
-                'longCode'  => ! $val->reset()->setRules($langValRules)->run(['code' => 'toolong', 'order' => '1', 'status' => '1']),
-                'goodCode'  => $val->reset()->setRules($langValRules)->run(['code' => 'de', 'order' => '3', 'status' => '1']),
-                'badSort'   => ! $val->reset()->setRules($rulesSub)->run(['title' => 'Valid', 'route_path' => '/x', 'sort_order' => '99999', 'is_header' => '0', 'is_active' => '1']),
-                'mask'      => $maskedClean,
-                'orphan'    => $orphanFound,
-                'emptyHash' => $emptyHashRejected,
-                'dedup'     => MenuHierarchyService::deduplicateManifestHeaders($menuModel) === 0,
-                'filters'   => str_contains($routesContent, "'custom_permission:menu.access', 'session'") && str_contains($routesContent, "'custom_permission', 'session'"),
-                'cands'     => in_array('Ayarlar', MenuLocalizer::getHeaderTranslationCandidates('Settings'), true),
-                'hostApi'   => ! class_exists(HostProfileLibrary::class) || HostProfileLibrary::isRoutePathAllowedForHost('/menumng/api'),
-                'homePerm'  => $homeSrc === '' || (str_contains($homeSrc, "can('menu.access')") && ! str_contains($homeSrc, 'menumng.access')),
-            ];
-            $val->reset();
-            Events::trigger('system.cache_cleared');
-            $failedRegs = array_keys(array_filter($regFlags, static fn (bool $v): bool => ! $v));
+            $failedRegs = MenuMngSelfTestHelperLibrary::runAuditRegressions(
+                $menuModel,
+                $langCtrl,
+                $adminUser,
+                $routesContent,
+                $tempMenuIds
+            );
             $this->assertCheck(
                 '13. Zero-assumption audit regressions ([M-01]..[M-15]) verified',
                 $failedRegs === [],
@@ -638,30 +566,6 @@ final class MenuMngSelfTest extends BaseCommand
         CLI::write(" RESULT: {$this->passed} passed, {$this->failed} failed", 'red');
 
         return EXIT_ERROR;
-    }
-
-    /**
-     * Recursively compares two associative arrays so keys and key order match identically at every depth.
-     *
-     * @param array<string, mixed> $left  First array
-     * @param array<string, mixed> $right Second array
-     *
-     * @return bool
-     */
-    private function arraysHaveSameOrderedKeys(array $left, array $right): bool
-    {
-        if (array_keys($left) !== array_keys($right)) {
-            return false;
-        }
-        foreach ($left as $key => $val) {
-            if (is_array($val) && is_array($right[$key])) {
-                if (! $this->arraysHaveSameOrderedKeys($val, $right[$key])) {
-                    return false;
-                }
-            }
-        }
-
-        return true;
     }
 
     /**

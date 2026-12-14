@@ -41,6 +41,9 @@ final class ProfileSelfTest extends BaseCommand
     /** @var string */
     protected $description = 'Read-only security, integrity, and performance self-test suite for the Profile module.';
 
+    /** @var string */
+    protected $usage = 'profile:selftest';
+
     /** @var int */
     private int $fail = 0;
 
@@ -93,6 +96,8 @@ final class ProfileSelfTest extends BaseCommand
      */
     public function run(array $params): int
     {
+        $this->fail = 0;
+
         // 1) Zero-Trait final Model & Controller classes (AGENTS.md Gold Standard)
         $this->check(
             'ProfileModel & UserEmailVerificationModel are final classes with zero traits',
@@ -187,6 +192,7 @@ final class ProfileSelfTest extends BaseCommand
             'gender'             => 'invalid_gender',
         ]);
         $errs         = $v->getErrors();
+        $v->reset();
         $pwRules      = ProfileValidation::passwordRules(false);
         $imgRules     = ProfileValidation::imageRules();
         $devRules     = ProfileValidation::revokeDeviceRules();
@@ -433,8 +439,12 @@ final class ProfileSelfTest extends BaseCommand
             $emptySearch   = $lsFallback->getCountries('nonexistent_country_xyz');
             $langSvc->setLocale($origLoc);
 
-            $liveStateCity = $ls->getCityName('TR', '2212');
-            $livePlateCity = $ls->getCityName('TR', '05');
+            $hasYxlStates  = $db->tableExists('yxldatastates')
+                && $db->tableExists('yxldatacities')
+                && \Modules\ModuleMng\Libraries\ModuleManager::isInstalled('yxl')
+                && $db->table('yxldatastates')->select('1', false)->limit(1)->get()->getFirstRow() !== null;
+            $liveStateCity = $ls->getCityName('TR', $hasYxlStates ? '2212' : '06');
+            $livePlateCity = $ls->getCityName('TR', $hasYxlStates ? '05' : '34');
             $phoneBytes    = strlen((string) json_encode($ls->getCountriesWithPhoneCodes()));
             $cappedCities  = $ls->getCities('US', null, 500);
             $prepData      = $ps->prepareProfileData([
@@ -470,6 +480,8 @@ final class ProfileSelfTest extends BaseCommand
         }
 
         // 17) DeviceSessionFilter path normalization & UserDeviceTracker fail-closed revocation
+        $logoutUid = 999999992;
+        $prevDevId = session()->get('_ci4_device_id');
         try {
             $dsf      = new DeviceSessionFilter();
             $normRef  = new \ReflectionMethod(DeviceSessionFilter::class, 'normalizePath');
@@ -481,8 +493,6 @@ final class ProfileSelfTest extends BaseCommand
             $unknownRevoke = UserDeviceTracker::revokeSingleDevice(999999991, 'dev_0123456789abcdef');
 
             // Simulate Shield Session::logout() wiping `_ci4_device_id` before firing `Events::trigger('logout')`
-            $logoutUid = 999999992;
-            $prevDevId = session()->get('_ci4_device_id');
             UserDeviceTracker::saveRawDeviceMap($logoutUid, [
                 'dev_logout_probe' => ['deviceId' => 'dev_logout_probe', 'sessionId' => 'sid_probe'],
             ]);
@@ -491,8 +501,6 @@ final class ProfileSelfTest extends BaseCommand
             session()->remove('_ci4_device_id');
             \CodeIgniter\Events\Events::trigger('logout', (object) ['id' => $logoutUid]);
             $logoutCleaned = UserDeviceTracker::getRawDeviceMap($logoutUid) === [];
-            UserDeviceTracker::purgeUserSettings($logoutUid);
-            $prevDevId === null ? session()->remove('_ci4_device_id') : session()->set('_ci4_device_id', $prevDevId);
 
             $this->check(
                 'DeviceSessionFilter decodes/skips auth & contact paths, logout removes device after session wipe, and unknown revocation fails closed',
@@ -500,6 +508,9 @@ final class ProfileSelfTest extends BaseCommand
             );
         } catch (\Throwable $e) {
             $this->check('DeviceSessionFilter decodes/skips auth & contact paths', false, $e->getMessage());
+        } finally {
+            UserDeviceTracker::purgeUserSettings($logoutUid);
+            $prevDevId === null ? session()->remove('_ci4_device_id') : session()->set('_ci4_device_id', $prevDevId);
         }
 
         // 18) Zero optional-module leakage in Language files & zero service()/config() calls in Views
@@ -572,7 +583,7 @@ final class ProfileSelfTest extends BaseCommand
             Services::resetSingle('renderer');
         }
 
-        // 18) Behavioral ProfileValidation contract: bcrypt 72-byte password cap & empty-array scalar normalization
+        // 20) Behavioral ProfileValidation contract: bcrypt 72-byte password cap & empty-array scalar normalization
         $valSvc    = service('validation');
         $valSvc->reset();
         $longPwd   = str_repeat('ğ', 37); // 74 UTF-8 bytes > 72-byte bcrypt limit
@@ -585,7 +596,7 @@ final class ProfileSelfTest extends BaseCommand
         $valSvc->reset();
         $this->check('ProfileValidation: bcrypt 72-byte max_byte & empty-array scalar normalization verified', $pwdDenied && $normOk);
 
-        // 19) Live schema hardening: profiles NOT NULL, clean-core columns & user_email_verifications FK
+        // 21) Live schema hardening: profiles NOT NULL, clean-core columns & user_email_verifications FK
         $profileSchemaOk = true;
         if ($db->tableExists('profiles')) {
             $pFields = [];
@@ -609,7 +620,7 @@ final class ProfileSelfTest extends BaseCommand
         }
         $this->check('Live profiles NOT NULL, clean-core columns & user_email_verifications FK verified', $profileSchemaOk);
 
-        // 20) Behavioral ProfileModel & UserEmailVerificationModel contracts (ensureUniqueUser null-id guard & zero dead verify methods)
+        // 22) Behavioral ProfileModel & UserEmailVerificationModel contracts (ensureUniqueUser null-id guard & zero dead verify methods)
         $refEnsure   = new \ReflectionMethod(ProfileModel::class, 'ensureUniqueUser');
         $nullIdEvent = ['id' => null, 'data' => ['user_id' => 1]];
         $ensureNullOk = $refEnsure->invoke($pm, $nullIdEvent) === $nullIdEvent;

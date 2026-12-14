@@ -464,4 +464,128 @@ final class Ci4AuditCoreChecksLibrary
             'totalViewFiles' => $totalViewFiles,
         ];
     }
+
+    /**
+     * Audits a module `Commands/*.php` class against Official CI4 `BaseCommand` contracts (`cli_commands.md`),
+     * `DOC-01`/`DOC-04`/`DOC-06` hygiene, and core-module `$usage` / PHPDoc gates.
+     *
+     * @param string $mod      Module directory name
+     * @param string $relPath  Module-relative file path
+     * @param string $src      Raw PHP source
+     * @param string $codeOnly Comment-stripped PHP source
+     *
+     * @return list<string>
+     */
+    public static function auditCommandClassStandards(string $mod, string $relPath, string $src, string $codeOnly): array
+    {
+        $failures = [];
+        if (! preg_match('/^\s*namespace\s+([^;]+);/m', $src, $cNs) || ! preg_match('/^\s*final\s+class\s+([A-Za-z0-9_]+)/m', $src, $cCl)) {
+            return $failures;
+        }
+
+        $cFqcn = trim($cNs[1]) . '\\' . trim($cCl[1]);
+        if (! class_exists($cFqcn)) {
+            return $failures;
+        }
+
+        $cRef   = new \ReflectionClass($cFqcn);
+        $isCore = in_array($mod, ModuleManager::REQUIRED_CORE_MODULES, true);
+
+        if (! $cRef->isSubclassOf(\CodeIgniter\CLI\BaseCommand::class)) {
+            $failures[] = "{$relPath}: 'CodeIgniter\\CLI\\BaseCommand' sınıfını genişletmeli";
+        }
+        if ($cRef->getTraitNames() !== []) {
+            $failures[] = "{$relPath}: Command sınıflarında Trait kullanımı yasaktır";
+        }
+        if ($cRef->getDocComment() === false) {
+            $failures[] = "{$relPath}: Sınıf PHPDoc bloğu eksik";
+        }
+
+        $defaults = $cRef->getDefaultProperties();
+        if (trim((string) ($defaults['group'] ?? '')) === '' || trim((string) ($defaults['name'] ?? '')) === '' || trim((string) ($defaults['description'] ?? '')) === '') {
+            $failures[] = "{$relPath}: \$group, \$name ve \$description boş olamaz (cli_commands.md)";
+        }
+        if ($isCore && trim((string) ($defaults['usage'] ?? '')) === '') {
+            $failures[] = "{$relPath}: Çekirdek Command sınıfında \$usage tanımlı olmalı (cli_commands.md)";
+        }
+
+        foreach ($cRef->getProperties() as $cp) {
+            if ($cp->getDeclaringClass()->getName() !== $cFqcn) {
+                continue;
+            }
+            $pName = $cp->getName();
+            if (in_array($pName, ['arguments', 'options'], true) && ($defaults[$pName] ?? null) === []) {
+                $failures[] = "{$relPath}: Üst sınıfta zaten boş olan '\${$pName} = []' tekrar tanımlanmamalı (DOC-06)";
+            }
+            if ($isCore && ($cp->getDocComment() === false || ! str_contains((string) $cp->getDocComment(), '@var'))) {
+                $failures[] = "{$relPath}::\${$pName}: PHPDoc içinde @var etiketi eksik";
+            }
+        }
+
+        foreach ($cRef->getMethods() as $cm) {
+            if ($cm->getDeclaringClass()->getName() !== $cFqcn) {
+                continue;
+            }
+            $mName = $cm->getName();
+            if ($mName === '__construct') {
+                $failures[] = "{$relPath}: BaseCommand::__construct() geçersiz kılınmamalı";
+            }
+            if ($mName === 'run') {
+                $rt = $cm->getReturnType();
+                if (! ($rt instanceof \ReflectionNamedType) || $rt->getName() !== 'int') {
+                    $failures[] = "{$relPath}::run(): Dönüş tipi ': int' (EXIT_SUCCESS / EXIT_ERROR) olmalı";
+                }
+            }
+            if (($cm->isPrivate() || $cm->isProtected()) && ! preg_match('/\$this->' . preg_quote($mName, '/') . '\s*\(|self::' . preg_quote($mName, '/') . '\s*\(/', $codeOnly)) {
+                $failures[] = "{$relPath}::{$mName}(): Hiç çağrılmayan private/protected metot (ölü kod)";
+            }
+            if ($isCore) {
+                $mDoc = $cm->getDocComment();
+                if ($mDoc === false || ! str_contains($mDoc, '@return')) {
+                    $failures[] = "{$relPath}::{$mName}(): Metot PHPDoc / @return eksik";
+                }
+                foreach ($cm->getParameters() as $mp) {
+                    if ($mDoc !== false && ! preg_match('/@param\s+[^\n]*\$' . preg_quote($mp->getName(), '/') . '\b/', $mDoc)) {
+                        $failures[] = "{$relPath}::{$mName}(): '\${$mp->getName()}' için @param eksik";
+                    }
+                }
+            }
+        }
+
+        return $failures;
+    }
+
+    /**
+     * Audits core module `Controllers/*.php` against safe JSON parsing, CWE-601 redirect safety,
+     * `DOC-07` nested-ternary limits, and `DOC-01` constant/property `@var` docblocks.
+     *
+     * @param string $mod      Module directory name
+     * @param string $relPath  Module-relative file path
+     * @param string $src      Raw PHP source
+     * @param string $codeOnly Comment-stripped PHP source
+     *
+     * @return list<string>
+     */
+    public static function auditCoreControllerStandards(string $mod, string $relPath, string $src, string $codeOnly): array
+    {
+        if (! in_array($mod, ModuleManager::REQUIRED_CORE_MODULES, true)) {
+            return [];
+        }
+
+        $failures = [];
+        if ($relPath !== 'ThemeMng/Controllers/WebBaseController.php' && str_contains($codeOnly, '->getJSON(')) {
+            $failures[] = "{$relPath}: Ham \$this->request->getJSON() yasak; WebBaseController::readJsonOrPostPayload() kullanılmalı";
+        }
+        if (str_contains($codeOnly, 'redirect()->back(')) {
+            $failures[] = "{$relPath}: CWE-601 riski nedeniyle ham redirect()->back() yasak; deterministik site_url() veya safeRedirectBack() kullanılmalı";
+        }
+        foreach (preg_split('/\R/', $codeOnly) ?: [] as $lnIdx => $line) {
+            if (preg_match('/\?[^?:]+\:[^;]*\?[^?:]+\:/', $line)) {
+                $failures[] = "{$relPath} (satır " . ($lnIdx + 1) . '): İç içe ternary zinciri yasaktır (DOC-07)';
+                break;
+            }
+        }
+
+        return $failures;
+    }
 }

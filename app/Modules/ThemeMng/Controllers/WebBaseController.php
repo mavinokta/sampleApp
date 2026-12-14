@@ -8,6 +8,7 @@ use ArrayObject;
 use CodeIgniter\Controller;
 use CodeIgniter\Events\Events;
 use CodeIgniter\HTTP\CLIRequest;
+use CodeIgniter\HTTP\Exceptions\HTTPException;
 use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -95,10 +96,17 @@ abstract class WebBaseController extends Controller
 
         $canUseSession = $this->hasSessionOrAuthCookie();
 
-        // Resolve UI language ('tr', 'en', ...) honoring Central Site Settings
-        $defaultLang   = strtolower(trim((string) (setting('Site.defaultLanguage') ?? 'tr'))) ?: 'tr';
-        $allowLangSw   = (bool) (setting('Site.allowLanguageSwitch') ?? true);
-        $rawSupported  = (array) (setting('Site.supportedLanguages') ?? ['tr', 'en']);
+        // Resolve UI language ('tr', 'en', ...) honoring Central Site Settings (resilient to DB outages)
+        $defaultLang   = 'tr';
+        $allowLangSw   = true;
+        $rawSupported  = ['tr', 'en'];
+        try {
+            $defaultLang  = strtolower(trim((string) (setting('Site.defaultLanguage') ?? 'tr'))) ?: 'tr';
+            $allowLangSw  = (bool) (setting('Site.allowLanguageSwitch') ?? true);
+            $rawSupported = (array) (setting('Site.supportedLanguages') ?? ['tr', 'en']);
+        } catch (Throwable $e) {
+            // Keep safe defaults when Settings storage or DB is temporarily unavailable
+        }
         $supportedLang = array_values(array_unique(array_filter(
             array_map(static fn (mixed $code): string => strtolower(trim((string) $code)), $rawSupported)
         )));
@@ -116,8 +124,14 @@ abstract class WebBaseController extends Controller
             if ($canUseSession) {
                 $sessionLang = strtolower(trim((string) (session()->get('lang') ?? session()->get('language') ?? '')));
             }
-            $candidate = $sessionLang !== '' ? $sessionLang : ($cookieLang !== '' ? $cookieLang : $defaultLang);
-            $lang      = in_array($candidate, $supportedLang, true) ? $candidate : $defaultLang;
+            if ($sessionLang !== '') {
+                $candidate = $sessionLang;
+            } elseif ($cookieLang !== '') {
+                $candidate = $cookieLang;
+            } else {
+                $candidate = $defaultLang;
+            }
+            $lang = in_array($candidate, $supportedLang, true) ? $candidate : $defaultLang;
         }
 
         if ($canUseSession) {
@@ -136,11 +150,18 @@ abstract class WebBaseController extends Controller
             $this->loadUserData();
         }
 
-        // Resolve Dual-Engine mode ('html' or 'vue') honoring Central Site Settings
-        $rawDefEngine    = strtolower(trim((string) (setting('Site.defaultEngine') ?? 'html')));
+        // Resolve Dual-Engine mode ('html' or 'vue') honoring Central Site Settings (resilient to DB outages)
+        $rawDefEngine  = 'html';
+        $allowEngineSw = true;
+        $rawEngines    = ['html', 'vue'];
+        try {
+            $rawDefEngine  = strtolower(trim((string) (setting('Site.defaultEngine') ?? 'html')));
+            $allowEngineSw = (bool) (setting('Site.allowEngineSwitch') ?? true);
+            $rawEngines    = (array) (setting('Site.supportedEngines') ?? ['html', 'vue']);
+        } catch (Throwable $e) {
+            // Keep safe defaults when Settings storage or DB is temporarily unavailable
+        }
         $defaultEngine   = in_array($rawDefEngine, ['html', 'vue'], true) ? $rawDefEngine : 'html';
-        $allowEngineSw   = (bool) (setting('Site.allowEngineSwitch') ?? true);
-        $rawEngines      = (array) (setting('Site.supportedEngines') ?? ['html', 'vue']);
         $supportedEngine = array_values(array_unique(array_filter(
             array_map(static fn (mixed $eng): string => strtolower(trim((string) $eng)), $rawEngines),
             static fn (string $eng): bool => in_array($eng, ['html', 'vue'], true)
@@ -300,6 +321,74 @@ abstract class WebBaseController extends Controller
         $viewData = array_merge($this->data, $data);
 
         return view($name, $viewData, $options);
+    }
+
+    /**
+     * Checks whether the incoming HTTP request expects a JSON response (AJAX, JSON Content-Type, or JSON Accept header).
+     *
+     * @return bool
+     */
+    protected function wantsJsonResponse(): bool
+    {
+        if (! ($this->request instanceof IncomingRequest)) {
+            return false;
+        }
+
+        return $this->request->isAJAX()
+            || $this->request->is('json')
+            || str_contains(strtolower($this->request->getHeaderLine('Accept')), 'application/json');
+    }
+
+    /**
+     * Safely reads an incoming JSON object body or form POST array without crashing on malformed or scalar JSON.
+     *
+     * @return array<string, mixed>
+     */
+    protected function readJsonOrPostPayload(): array
+    {
+        if (! ($this->request instanceof IncomingRequest)) {
+            return [];
+        }
+
+        if ($this->request->is('json')) {
+            try {
+                $json = $this->request->getJSON(true);
+
+                return is_array($json) ? $json : [];
+            } catch (HTTPException $e) {
+                return [];
+            }
+        }
+
+        $post = $this->request->getPost();
+
+        return is_array($post) ? $post : [];
+    }
+
+    /**
+     * Emits a non-cacheable JSON response with synchronized CSRF header/body metadata and `403 FORBIDDEN` error code.
+     *
+     * @param array<string, mixed> $payload    JSON payload array
+     * @param int                  $statusCode HTTP status code
+     *
+     * @return ResponseInterface
+     */
+    protected function csrfJsonResponse(array $payload, int $statusCode = 200): ResponseInterface
+    {
+        $hash                  = csrf_hash();
+        $payload['csrfName'] ??= csrf_token();
+        $payload['csrfHash'] ??= $hash;
+        $payload['csrfToken'] ??= $hash;
+
+        if ($statusCode === 403 && ! isset($payload['error_code'])) {
+            $payload['error_code'] = 'FORBIDDEN';
+        }
+
+        return $this->response
+            ->noCache()
+            ->setStatusCode($statusCode)
+            ->setHeader(csrf_header(), $hash)
+            ->setJSON($payload);
     }
 
     /**

@@ -58,6 +58,13 @@ final class SettingsMngSelfTest extends BaseCommand
     protected $description = 'Read-only security, parity, and integrity self-test suite for SettingsMng.';
 
     /**
+     * Spark command usage syntax.
+     *
+     * @var string
+     */
+    protected $usage = 'settingsmng:selftest';
+
+    /**
      * Number of failed checks.
      *
      * @var int
@@ -90,6 +97,8 @@ final class SettingsMngSelfTest extends BaseCommand
      */
     public function run(array $params): int
     {
+        $this->fail = 0;
+
         $this->checkBackendArchitectureAndRegistrars();
         $this->checkSecurityLibraries();
         $this->checkMultiHostAndRouting();
@@ -183,16 +192,23 @@ final class SettingsMngSelfTest extends BaseCommand
 
         $sessionCfg   = config('Session');
         $authTokenCfg = config('AuthToken');
-        SudoModeLibrary::revoke();
-        $sudoSrc = (string) file_get_contents(APPPATH . 'Modules/SettingsMng/Libraries/SudoModeLibrary.php');
-        $sudoOk  = $sessionCfg !== null
-            && (int) $sessionCfg->expiration === 7200
-            && (bool) $sessionCfg->regenerateDestroy === true
-            && $authTokenCfg !== null
-            && (int) $authTokenCfg->unusedTokenLifetime === (30 * DAY)
-            && SudoModeLibrary::isConfirmed() === false
-            && SudoModeLibrary::verifyAndConfirm('') === false
-            && str_contains($sudoSrc, "'sudo_failed'");
+        $prevSudoTs   = session()->get('security_sudo_confirmed_at');
+        $prevSudoUid  = session()->get('security_sudo_user_id');
+        try {
+            SudoModeLibrary::revoke();
+            $sudoSrc = (string) file_get_contents(APPPATH . 'Modules/SettingsMng/Libraries/SudoModeLibrary.php');
+            $sudoOk  = $sessionCfg !== null
+                && (int) $sessionCfg->expiration === 7200
+                && (bool) $sessionCfg->regenerateDestroy === true
+                && $authTokenCfg !== null
+                && (int) $authTokenCfg->unusedTokenLifetime === (30 * DAY)
+                && SudoModeLibrary::isConfirmed() === false
+                && SudoModeLibrary::verifyAndConfirm('') === false
+                && str_contains($sudoSrc, "'sudo_failed'");
+        } finally {
+            $prevSudoTs === null ? session()->remove('security_sudo_confirmed_at') : session()->set('security_sudo_confirmed_at', $prevSudoTs);
+            $prevSudoUid === null ? session()->remove('security_sudo_user_id') : session()->set('security_sudo_user_id', $prevSudoUid);
+        }
         $this->check('Registrar::Session() (7200s), AuthToken (30d), and SudoModeLibrary audit contract verified', $sudoOk);
 
         $cspPolicy = CspPolicyLibrary::buildPolicyValue();
@@ -216,6 +232,7 @@ final class SettingsMngSelfTest extends BaseCommand
         $nonceAttr = csp_script_nonce();
         $afterResp = $cspFilter->after($mockReq, $mockResp);
         $afterResp->getCSP()->finalize($afterResp);
+        Services::resetSingle('csp');
         $emittedCsp   = $afterResp->getHeaderLine('Content-Security-Policy') . $afterResp->getHeaderLine('Content-Security-Policy-Report-Only');
         $cspHeadersOk = str_contains($afterResp->getHeaderLine('Permissions-Policy'), 'camera=(self)')
             && $afterResp->getHeaderLine('Cross-Origin-Opener-Policy') === 'same-origin-allow-popups'
@@ -338,6 +355,7 @@ final class SettingsMngSelfTest extends BaseCommand
         $v->reset();
         $v->setRules(SettingsValidation::rules(['default'], ['tr', 'en', 'de']));
         $deValid = $v->run(['siteTitle' => 'SelfTest', 'sitePhone' => '+90 212 555 00 00', 'defaultLanguage' => 'de']);
+        $v->reset();
         $this->check(
             'SettingsValidation::rules rejects invalid inputs (incl. sitePhone) with localized VAL-01 errors',
             ! $bad && $deValid && isset($errs['siteTitle'], $errs['siteEmail'], $errs['sitePhone'], $errs['defaultEngine'], $errs['defaultLanguage'])

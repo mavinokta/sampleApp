@@ -66,7 +66,7 @@ final class LegalPublicController extends WebBaseController
         $siteTitle      = LegalPolicyAndTemplateLibrary::resolveSiteTitle();
         $pages          = $this->legalModel->getResolvedPages('global', $locale, $siteTitle);
         $policySettings = $this->legalModel->getPolicySettings();
-        $isLoggedIn    = auth()->loggedIn();
+        $isLoggedIn    = $this->hasSessionOrAuthCookie() && auth()->loggedIn();
         $user          = $isLoggedIn ? auth()->user() : null;
         $isHostAllowed = ! class_exists(HostProfileLibrary::class)
             || HostProfileLibrary::isModuleAllowedForHost('legalmng');

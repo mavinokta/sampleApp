@@ -259,7 +259,7 @@ return [
         'help_toggle_show'     => 'Erklärungen anzeigen',
         'help_toggle_hide'     => 'Erklärungen ausblenden',
         'help_tooltip'         => 'Zur Erklärung unten springen',
-        'help_auto_ban'        => 'Steuert, wie lange eine auffällige IP-Adresse vorübergehend gesperrt bleibt (HTTP 429), sobald innerhalb von 60 Sekunden ein Verstoßschwellenwert überschritten wird. Sperren laufen automatisch ab oder können unter /auditmng manuell aufgehoben werden.',
+        'help_auto_ban'        => 'Steuert, wie lange eine auffällige IP-Adresse vorübergehend gesperrt bleibt (HTTP 429), sobald innerhalb von 60 Sekunden ein Verstoßschwellenwert überschritten wird. Sperren laufen automatisch ab oder können in der Audit- & Sicherheitskonsole manuell aufgehoben werden.',
         'help_global_get'      => 'Maximale Anzahl dynamischer PHP-GET-Anfragen pro IP innerhalb einer Minute. Wehrt aggressive Crawler und Anfragefluten ab, ohne zwischengespeicherte statische Dateien einzuschränken.',
         'help_csp_mode'        => 'Steuert die Durchsetzung der Content-Security-Policy im Browser. „Erzwingen“ blockiert nicht autorisierte Skripte/Quellen aktiv; „Nur Berichten“ protokolliert Verstöße unter /csp-report ohne Blockierung.',
         'help_honeypot'        => 'Anzahl versteckter Honeypot-Fallenauslösungen in Authentifizierungsformularen innerhalb von 60 Sekunden, bevor die IP automatisch gesperrt wird (Standardwert 2 stoppt automatisierte Credential-/Spam-Bots sofort).',

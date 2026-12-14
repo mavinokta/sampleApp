@@ -278,13 +278,9 @@ final class MenuMngController extends WebBaseController
             return $guard;
         }
 
-        $contentType = $this->request->getHeaderLine('Content-Type');
-        $rawPayload  = str_contains($contentType, 'application/json')
-            ? ($this->request->getJSON(true) ?? [])
-            : ($this->request->getPost() ?: []);
-        $payload = MenuMngValidation::normalizeInput(is_array($rawPayload) ? $rawPayload : []);
+        $payload = MenuMngValidation::normalizeInput($this->readJsonOrPostPayload());
 
-        $id                = $routeId > 0 ? $routeId : (int) ($payload['id'] ?? 0);
+        $id                = $routeId;
         $expectedUpdatedAt = trim((string) ($payload['expected_updated_at'] ?? ''));
         $isHeader          = ! empty($payload['is_header']) ? 1 : 0;
         $headerType        = strtolower(trim((string) ($payload['header_type'] ?? '')));
@@ -358,7 +354,7 @@ final class MenuMngController extends WebBaseController
                     return $this->jsonError(lang('MenuMng.not_found'), 404);
                 }
                 if (! empty($existing['updated_at']) && ($expectedUpdatedAt === '' || $expectedUpdatedAt !== (string) $existing['updated_at'])) {
-                    return $this->jsonError(lang('MenuMng.conflict_error'), 409);
+                    return $this->jsonError(lang('MenuMng.conflict_error'), 409, ['conflict' => true]);
                 }
                 if ((int) ($existing['is_header'] ?? 0) === 1 && $isHeader === 0 && $this->menuModel->countChildItems($id) > 0) {
                     return $this->jsonError(lang('MenuMng.cannot_demote_header_with_children'), 422);
@@ -501,8 +497,8 @@ final class MenuMngController extends WebBaseController
             return $guard;
         }
 
-        $json   = $this->request->getJSON(true);
-        $orders = $json['orders'] ?? $this->request->getPost('orders') ?? [];
+        $payload = $this->readJsonOrPostPayload();
+        $orders  = $payload['orders'] ?? [];
 
         if (is_array($orders) && count($orders) > 500) {
             return $this->jsonError(lang('MenuMng.payload_limit_exceeded'), 422);

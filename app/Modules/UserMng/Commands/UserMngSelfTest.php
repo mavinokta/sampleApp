@@ -20,12 +20,11 @@ use Modules\UserMng\Controllers\UserMngProfileController;
 use Modules\UserMng\Controllers\UserMngSecurityController;
 use Modules\UserMng\Controllers\UserMngStatusController;
 use Modules\UserMng\Filters\ActiveAccountAuthFilter;
-use Modules\UserMng\Handlers\UserCreatedHandler;
 use Modules\UserMng\Libraries\UserAccessPolicyLibrary;
-use Modules\UserMng\Libraries\UserAccountLifecycleLibrary;
 use Modules\UserMng\Libraries\UserAvatarUploadLibrary;
 use Modules\UserMng\Libraries\UserDetailPayloadLibrary;
 use Modules\UserMng\Libraries\UserListQueryLibrary;
+use Modules\UserMng\Libraries\UserMngSelfTestHelperLibrary;
 use Modules\UserMng\Models\UserModel;
 use Modules\UserMng\Validation\GoogleCompleteValidation;
 use Modules\UserMng\Validation\UserMngValidation;
@@ -63,6 +62,13 @@ final class UserMngSelfTest extends BaseCommand
     protected $description = 'Read-only security, integrity, and performance self-test suite for the UserMng module.';
 
     /**
+     * Spark command usage syntax.
+     *
+     * @var string
+     */
+    protected $usage = 'usermng:selftest';
+
+    /**
      * Number of failed checks.
      *
      * @var int
@@ -94,6 +100,8 @@ final class UserMngSelfTest extends BaseCommand
      */
     public function run(array $params): int
     {
+        $this->fail = 0;
+
         // 1) Zero-Trait final UserModel & Controllers (AGENTS.md Gold Standard)
         $ctrlClasses = [
             GoogleLoginController::class,
@@ -121,12 +129,17 @@ final class UserMngSelfTest extends BaseCommand
             && ! is_dir(APPPATH . 'Modules/UserMng/Views/usermng/edit/partials');
         foreach ($ctrlClasses as $cc) {
             $rc = new \ReflectionClass($cc);
-            if (! $rc->isFinal() || $rc->getTraitNames() !== []) {
+            if (
+                ! $rc->isFinal()
+                || $rc->getTraitNames() !== []
+                || ! $rc->hasMethod('initController')
+                || $rc->getConstructor()?->class === $cc
+            ) {
                 $allFinalZeroTrait = false;
             }
         }
         $this->check(
-            'UserModel and all 5 UserMng controllers are final classes with zero traits & zero screen partials',
+            'UserModel and all 6 UserMng controllers are final classes with initController(), zero traits & zero screen partials',
             $allFinalZeroTrait
         );
 
@@ -241,6 +254,7 @@ final class UserMngSelfTest extends BaseCommand
             'gender'     => 'invalid',
         ]);
         $profileErrs = $v->getErrors();
+        $v->reset();
         $this->check(
             'UserMngValidation::profileUpdateRules rejects invalid profile update payload',
             ! $badProfile && isset($profileErrs['first_name'], $profileErrs['last_name'], $profileErrs['age'], $profileErrs['gender']),
@@ -355,19 +369,8 @@ final class UserMngSelfTest extends BaseCommand
         );
 
         // 7d) File line/byte budget headroom check across UserMng
-        $budgetOk = true;
-        $uIt      = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(APPPATH . 'Modules/UserMng', \FilesystemIterator::SKIP_DOTS));
-        foreach ($uIt as $uf) {
-            if (! $uf->isFile()) {
-                continue;
-            }
-            $uRaw   = (string) file_get_contents($uf->getPathname());
-            $uLines = substr_count(rtrim($uRaw, "\n"), "\n") + 1;
-            if ($uLines >= 700 || strlen($uRaw) >= 40000) {
-                $budgetOk = false;
-            }
-        }
-        $this->check('All files in app/Modules/UserMng stay under <700 lines and <40,000 bytes', $budgetOk);
+        $hygiene = UserMngSelfTestHelperLibrary::auditBudgetAndTypography();
+        $this->check('All files in app/Modules/UserMng stay under <700 lines and <40,000 bytes', $hygiene['budgetOk']);
         $authLogoutOk = true;
         foreach ([
             APPPATH . 'Modules/UserMng/Views/auth/email_2fa_show.php',
@@ -425,9 +428,10 @@ final class UserMngSelfTest extends BaseCommand
         );
 
         // 10) Runtime Dual-Engine DOM assertions (`TestResponse` HTML & Vue SSR bridge)
-        $origReq    = service('request');
-        $origLocale = \Locale::getDefault();
-        $prevEngine = session()->get('frontend_engine');
+        $origReq       = service('request');
+        $origLocale    = \Locale::getDefault();
+        $origAppLocale = (string) service('language')->getLocale();
+        $prevEngine    = session()->get('frontend_engine');
         try {
             Services::injectMock('request', Services::incomingrequest(null, false));
             Services::resetSingle('security');
@@ -489,6 +493,9 @@ final class UserMngSelfTest extends BaseCommand
             Services::resetSingle('security');
             Services::resetSingle('renderer');
             Services::resetSingle('language');
+            if ($origAppLocale !== '') {
+                service('language')->setLocale($origAppLocale);
+            }
         }
 
         // 11) Fail-closed null-actor policy checks
@@ -515,6 +522,7 @@ final class UserMngSelfTest extends BaseCommand
             'confirmPassword' => $longPassword,
         ]);
         $longPassErrs = $v->getErrors();
+        $v->reset();
 
         $this->check(
             'Validation edge cases: empty allowedGroups fails closed and >max password length is rejected',
@@ -533,37 +541,16 @@ final class UserMngSelfTest extends BaseCommand
         }
 
         // 14) Frontend HTTP wrapper delegation & typography guard
-        $httpJs     = (string) file_get_contents(APPPATH . 'Modules/UserMng/Frontend/utils/usermngHttp.js');
-        $noTinyText = true;
-        foreach ([APPPATH . 'Modules/UserMng/Views', APPPATH . 'Modules/UserMng/Frontend'] as $uiDir) {
-            $uiIt = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($uiDir, \FilesystemIterator::SKIP_DOTS));
-            foreach ($uiIt as $uiFile) {
-                if ($uiFile->isFile() && str_contains((string) file_get_contents($uiFile->getPathname()), 'text-[10px]')) {
-                    $noTinyText = false;
-                }
-            }
-        }
+        $httpJs = (string) file_get_contents(APPPATH . 'Modules/UserMng/Frontend/utils/usermngHttp.js');
         $this->check(
             'usermngHttp.js delegates to createHttpClient and Views/Frontend contain zero text-[10px]',
-            str_contains($httpJs, 'createHttpClient(') && $noTinyText
+            str_contains($httpJs, 'createHttpClient(') && $hygiene['noTinyText']
         );
 
         // 15) Recursive TR/EN leaf key order equality
-        $flattenKeys = static function (array $arr, string $prefix = '') use (&$flattenKeys): array {
-            $keys = [];
-            foreach ($arr as $k => $val) {
-                $path = $prefix === '' ? (string) $k : $prefix . '.' . $k;
-                if (is_array($val)) {
-                    $keys = array_merge($keys, $flattenKeys($val, $path));
-                } else {
-                    $keys[] = $path;
-                }
-            }
-            return $keys;
-        };
         $this->check(
             'Recursive TR/EN UserMng language leaf keys match in exact order',
-            $flattenKeys($trLang) === $flattenKeys($enLang)
+            UserMngSelfTestHelperLibrary::flattenKeys($trLang) === UserMngSelfTestHelperLibrary::flattenKeys($enLang)
         );
 
         // 16) Public Google OAuth routes, validation rules, and GoogleOAuthLibrary redirect override
@@ -581,23 +568,9 @@ final class UserMngSelfTest extends BaseCommand
         );
 
         // 17) Behavioral inactive/banned auth block & lifecycle artifact cleanup contract
-        $inactiveEntity = new UserMngEntity(['id' => 999991, 'username' => 'inactive_probe', 'active' => 0]);
-        $bannedEntity   = new UserMngEntity(['id' => 999992, 'username' => 'banned_probe', 'active' => 1, 'status' => 'banned']);
-        $activeEntity   = new UserMngEntity(['id' => 999993, 'username' => 'active_probe', 'active' => 1]);
-        $blockBehavior  = UserAccountLifecycleLibrary::isUserBlockedFromAuth($inactiveEntity) === true
-            && UserAccountLifecycleLibrary::isUserBlockedFromAuth($bannedEntity) === true
-            && UserAccountLifecycleLibrary::isUserBlockedFromAuth($activeEntity) === false;
-        $cleanupTargets = str_contains($lifecycleSrc, 'user_email_verifications')
-            && ! str_contains($lifecycleSrc, "'user_verifications'");
-        $nameMulti      = GoogleLoginController::splitFullNameForProfile('Ahmet Emre Yılmaz', 'ahmet.yilmaz');
-        $nameSingle     = GoogleLoginController::splitFullNameForProfile('Ahmet', 'ahmet');
-        $nameFallback   = GoogleLoginController::splitFullNameForProfile('', 'john.doe');
-        $nameSplitOk    = $nameMulti['first_name'] === 'Ahmet Emre' && $nameMulti['last_name'] === 'Yılmaz'
-            && $nameSingle['first_name'] === 'Ahmet' && $nameSingle['last_name'] === ''
-            && $nameFallback['first_name'] === 'john' && $nameFallback['last_name'] === 'doe';
         $this->check(
             'Inactive/banned auth block, user_email_verifications cleanup & Google name split verified',
-            $blockBehavior && $cleanupTargets && $nameSplitOk
+            UserMngSelfTestHelperLibrary::verifyAuthBlockAndGoogleSplit($lifecycleSrc)
         );
 
         // 18) CSV export RBAC gate, FORBIDDEN error_code contract & Vue SSR window.vueFlash bridge
@@ -627,63 +600,16 @@ final class UserMngSelfTest extends BaseCommand
             $exportFilterOk && $forbiddenOk && $flashBridgeOk
         );
 
-        // 19) Behavioral User entity contract: zero N+1 magic accessors, official toArray($onlyChanged) & Shield createNewUser()
-        $plainEntity  = new UserMngEntity(['id' => 999994, 'username' => 'entity_probe']);
-        $joinedEntity = new UserMngEntity(['id' => 999995, 'username' => 'joined_probe', 'full_name' => 'Joined Probe']);
-        $plainEntity->syncOriginal();
-        $accessorOk   = ! method_exists(UserMngEntity::class, 'getFullName')
-            && ! isset($plainEntity->full_name)
-            && $joinedEntity->full_name === 'Joined Probe';
-        $onlyChanged  = $plainEntity->toArray(true);
-        $fullArray    = $plainEntity->toArray();
-        $toArrayOk    = $onlyChanged === [] && ! array_key_exists('email', $fullArray) && ($fullArray['username'] ?? null) === 'entity_probe';
-        $factoryUser  = model(UserModel::class)->createNewUser(['username' => 'factory_probe', 'active' => 1]);
-        $factoryOk    = $factoryUser instanceof UserMngEntity && $factoryUser->username === 'factory_probe' && $factoryUser->active === true;
-        $noDirectNew  = ! preg_match('/new\s+(?:\\\\?Modules\\\\UserMng\\\\Entities\\\\)?User\s*\(/', $addCtrlSrc . (string) file_get_contents(APPPATH . 'Modules/UserMng/Controllers/GoogleLoginController.php'));
+        // 19..22) Behavioral User entity, UserCreatedHandler, UserMngValidation & UserModel contracts
+        $layerRes = UserMngSelfTestHelperLibrary::verifyCoreLayerContracts($um, $addCtrlSrc, $sampleUserId);
+        $this->check('User entity: no N+1 getFullName() accessor, official toArray($onlyChanged) & Shield createNewUser() factory verified', $layerRes['entityOk']);
+        $this->check('UserCreatedHandler: callable register listener, null/zero-id no-op guards & idempotent single profile row verified', $layerRes['handlerOk']);
+        $this->check('UserMngValidation: empty-array normalization, first_name regex_match parity & zero deprecated withRequest() verified', $layerRes['validationOk']);
+        $this->check('UserModel: ::class returnType, withDeleted() username check & $this->db device revocation verified', $layerRes['modelOk']);
         $this->check(
-            'User entity: no N+1 getFullName() accessor, official toArray($onlyChanged) & Shield createNewUser() factory verified',
-            $accessorOk && $toArrayOk && $factoryOk && $noDirectNew
+            'GoogleLoginController: Shield Email2FA (Site.force2FA), loginRedirect(), LoginModel & zero redirect()->back() verified',
+            UserMngSelfTestHelperLibrary::verifyGoogleLoginSecurityContracts($um)
         );
-
-        // 20) Behavioral UserCreatedHandler contract: official callable register listener, no-op guards & idempotency
-        \CodeIgniter\Events\Events::initialize();
-        $listenerOk   = in_array([UserCreatedHandler::class, 'handle'], \CodeIgniter\Events\Events::listeners('register'), true);
-        $profileTable = db_connect()->table('profiles');
-        $profileCount = static fn (int $uid): int => (int) db_connect()->table('profiles')->where('user_id', $uid)->countAllResults();
-        $totalBefore  = (int) $profileTable->countAllResults();
-        UserCreatedHandler::handle(null);
-        UserCreatedHandler::handle((object) ['id' => 0, 'username' => 'zero_probe']);
-        $guardOk      = (int) db_connect()->table('profiles')->countAllResults() === $totalBefore;
-        $idemOk       = true;
-        if ($sampleUserId > 0 && $profileCount($sampleUserId) === 1) {
-            UserCreatedHandler::handle((object) ['id' => $sampleUserId, 'username' => 'idem_probe']);
-            $idemOk = $profileCount($sampleUserId) === 1;
-        }
-        $this->check(
-            'UserCreatedHandler: callable register listener, null/zero-id no-op guards & idempotent single profile row verified',
-            $listenerOk && $guardOk && $idemOk
-        );
-
-        // 21) Behavioral UserMngValidation contract: empty-array scalar normalization, name regex_match parity & zero withRequest()
-        $normNotes  = UserMngValidation::normalizeInput(['notes' => [], 'first_name' => '  Ayse  ']);
-        $uValSvc    = service('validation');
-        $uValSvc->reset();
-        $badNameRej = ! $uValSvc->setRules(UserMngValidation::profileUpdateRules())->run(['first_name' => '12345', 'last_name' => 'Test']);
-        $uValSvc->reset();
-        $avatarSrc  = (string) file_get_contents(APPPATH . 'Modules/UserMng/Libraries/UserAvatarUploadLibrary.php');
-        $noWithReq  = ! str_contains($avatarSrc, '->withRequest(');
-        $this->check(
-            'UserMngValidation: empty-array normalization, first_name regex_match parity & zero deprecated withRequest() verified',
-            $normNotes['notes'] === '' && $badNameRej && $noWithReq
-        );
-
-        // 22) Behavioral UserModel contract: isUsernameAvailable empty/case-insensitive check & ::class returnType
-        $umSrc    = (string) file_get_contents(APPPATH . 'Modules/UserMng/Models/UserModel.php');
-        $umAvail  = ! $um->isUsernameAvailable('') && $um->isUsernameAvailable('nonexistent_probe_' . bin2hex(random_bytes(4)));
-        $umClean  = str_contains($umSrc, 'protected $returnType = User::class;')
-            && str_contains($umSrc, '->withDeleted()')
-            && str_contains($umSrc, 'revokeAllSessionsAndTokensForUser($this->db,');
-        $this->check('UserModel: ::class returnType, withDeleted() username check & $this->db device revocation verified', $umAvail && $umClean);
 
         CLI::newLine();
         CLI::write($this->fail === 0 ? 'ALL CHECKS PASSED' : "{$this->fail} CHECK(S) FAILED", $this->fail === 0 ? 'green' : 'red');

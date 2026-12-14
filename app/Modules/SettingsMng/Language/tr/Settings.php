@@ -259,7 +259,7 @@ return [
         'help_toggle_show'     => 'Açıklamaları Göster',
         'help_toggle_hide'     => 'Açıklamaları Gizle',
         'help_tooltip'         => 'Bu ayarın açıklamasını altta göster',
-        'help_auto_ban'        => 'Belirlenen ihlal eşiği aşıldığında saldırgan IP adresinin tüm isteklerden HTTP 429 ile geçici olarak engelleneceği süreyi belirler. Süre dolduğunda engel otomatik kalkar (superadmin gerekirse /auditmng ekranından anında açabilir).',
+        'help_auto_ban'        => 'Belirlenen ihlal eşiği aşıldığında saldırgan IP adresinin tüm isteklerden HTTP 429 ile geçici olarak engelleneceği süreyi belirler. Süre dolduğunda engel otomatik kalkar (superadmin gerekirse Denetim & Güvenlik ekranından anında açabilir).',
         'help_global_get'      => 'Tek bir IP adresinin 1 dakika içinde dinamik PHP sayfalarına atabileceği toplam GET isteği tavanıdır. Ani tarama ve sayfa kazıma (scraping) yüklerini durdurur; statik CSS/JS varlıkları etkilenmez.',
         'help_csp_mode'        => 'Tarayıcının sayfada izin verdiği script, stil, görsel ve bağlantı kaynaklarını denetler. "Sıkı Mod (Enforce)" yabancı scriptleri doğrudan engeller; "İzleme (Report-Only)" ise engellemeden ihlalleri /csp-report üzerinden günlüğe yazar.',
         'help_honeypot'        => 'Giriş, kayıt ve şifre sıfırlama formlarındaki gizli tuzak alanının 60 saniye içinde botlar tarafından kaç kez doldurulursa o IP adresinin otomatik engelleneceğini belirler (varsayılan 2 — otomatik form botlarını anında keser).',

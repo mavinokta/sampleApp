@@ -55,6 +55,13 @@ final class LegalMngSelfTest extends BaseCommand
     protected $description = 'Runs automated CI4 User Guide & Gold Standard compliance checks for the LegalMng module.';
 
     /**
+     * Spark command usage syntax.
+     *
+     * @var string
+     */
+    protected $usage = 'legalmng:selftest';
+
+    /**
      * Number of passed checks.
      *
      * @var int
@@ -124,8 +131,11 @@ final class LegalMngSelfTest extends BaseCommand
                 'Frontend/utils/legalmngHttp.js',
                 'Language/tr/LegalMng.php',
                 'Language/en/LegalMng.php',
-                'README.md',
+                'Language/de/LegalMng.php',
             ];
+            if (ENVIRONMENT !== 'production') {
+                $requiredFiles[] = 'README.md';
+            }
 
             $missing = [];
             foreach ($requiredFiles as $rel) {
@@ -331,15 +341,15 @@ final class LegalMngSelfTest extends BaseCommand
             ];
 
             $session->set('frontend_engine', 'html');
-            $htmlOut = view('Modules\LegalMng\Views\legalmng\list\index', array_merge($baseViewData, ['frontendEngine' => 'html']));
-            $htmlRes = new TestResponse(Services::response()->setBody($htmlOut));
+            $htmlOut = view('Modules\LegalMng\Views\legalmng\list\index', array_merge($baseViewData, ['frontendEngine' => 'html']), ['saveData' => false]);
+            $htmlRes = new TestResponse(Services::response(null, false)->setBody($htmlOut));
             $htmlOk  = str_contains($htmlOut, 'legalMngApp()')
                 && str_contains($htmlOut, 'window.__LEGALMNG_STATE__')
                 && (bool) $htmlRes->seeElement('#ci4-html-main');
 
             $session->set('frontend_engine', 'vue');
-            $vueOut = view('Modules\LegalMng\Views\legalmng\list\index', array_merge($baseViewData, ['frontendEngine' => 'vue']));
-            $vueRes = new TestResponse(Services::response()->setBody($vueOut));
+            $vueOut = view('Modules\LegalMng\Views\legalmng\list\index', array_merge($baseViewData, ['frontendEngine' => 'vue']), ['saveData' => false]);
+            $vueRes = new TestResponse(Services::response(null, false)->setBody($vueOut));
             $vueOk  = str_contains($vueOut, "window.vueComponent = 'LegalMngList'")
                 && str_contains($vueOut, 'window.__LEGALMNG_STATE__')
                 && (bool) $vueRes->seeElement('#app');
@@ -359,14 +369,14 @@ final class LegalMngSelfTest extends BaseCommand
             ];
 
             $session->set('frontend_engine', 'html');
-            $showHtmlOut = view('Modules\LegalMng\Views\legalmng\show\index', array_merge($showViewData, ['frontendEngine' => 'html']));
+            $showHtmlOut = view('Modules\LegalMng\Views\legalmng\show\index', array_merge($showViewData, ['frontendEngine' => 'html']), ['saveData' => false]);
             $showHtmlOk  = str_contains($showHtmlOut, 'legalShowPage()')
-                && (bool) (new TestResponse(Services::response()->setBody($showHtmlOut)))->seeElement('#ci4-html-main');
+                && (bool) (new TestResponse(Services::response(null, false)->setBody($showHtmlOut)))->seeElement('#ci4-html-main');
 
             $session->set('frontend_engine', 'vue');
-            $showVueOut = view('Modules\LegalMng\Views\legalmng\show\index', array_merge($showViewData, ['frontendEngine' => 'vue']));
+            $showVueOut = view('Modules\LegalMng\Views\legalmng\show\index', array_merge($showViewData, ['frontendEngine' => 'vue']), ['saveData' => false]);
             $showVueOk  = str_contains($showVueOut, "window.vueComponent = 'LegalView'")
-                && (bool) (new TestResponse(Services::response()->setBody($showVueOut)))->seeElement('#app');
+                && (bool) (new TestResponse(Services::response(null, false)->setBody($showVueOut)))->seeElement('#app');
 
             $modalHtml = LegalRenderer::renderModalAndCookieBarHtml($samplePages, true, 'tr', false);
             $publicOut = view('Modules\LegalMng\Views\public\show', [
@@ -377,8 +387,8 @@ final class LegalMngSelfTest extends BaseCommand
                 'isLoggedIn'     => false,
                 'pubCtx'         => [],
                 'legalModalHtml' => $modalHtml,
-            ]);
-            $publicRes = new TestResponse(Services::response()->setBody($publicOut));
+            ], ['saveData' => false]);
+            $publicRes = new TestResponse(Services::response(null, false)->setBody($publicOut));
             $publicOk  = (bool) $publicRes->see('KVKK Clarification')
                 && (bool) $publicRes->seeElement('#ci4-cookie-prefs-modal');
 
@@ -490,6 +500,8 @@ final class LegalMngSelfTest extends BaseCommand
             Services::injectMock('request', $origReq);
             Services::resetSingle('security');
             Services::resetSingle('response');
+            Services::resetSingle('renderer');
+            Services::resetSingle('validation');
         }
 
         CLI::write('------------------------------------------------------------------', 'cyan');

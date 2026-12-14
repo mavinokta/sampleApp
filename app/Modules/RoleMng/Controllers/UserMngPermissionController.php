@@ -104,13 +104,12 @@ final class UserMngPermissionController extends WebBaseController
      */
     private function respondForbidden(string $message, string $fallbackPath = 'rolemng', bool $jsonOnly = false): ResponseInterface
     {
-        $this->response->noCache();
-        if ($jsonOnly || $this->request->isAJAX()) {
-            return $this->response->setStatusCode(403)->setJSON([
+        if ($jsonOnly || $this->wantsJsonResponse()) {
+            return $this->csrfJsonResponse([
                 'success'    => false,
                 'error_code' => 'FORBIDDEN',
                 'message'    => $message,
-            ]);
+            ], 403);
         }
 
         return $this->safeRedirectBack($fallbackPath)->with('error', $message);
@@ -123,9 +122,7 @@ final class UserMngPermissionController extends WebBaseController
      */
     public function csrfToken(): ResponseInterface
     {
-        $this->response->noCache();
-
-        return $this->response->setJSON([
+        return $this->csrfJsonResponse([
             'success'    => true,
             'tokenName'  => csrf_token(),
             'headerName' => csrf_header(),
@@ -184,7 +181,7 @@ final class UserMngPermissionController extends WebBaseController
                 return $this->safeRedirectBack('usermng')->with('error', lang('RoleMng.user_not_found'));
             }
 
-            return $this->response->setStatusCode(404)->setJSON(['success' => false, 'message' => lang('RoleMng.user_not_found')]);
+            return $this->csrfJsonResponse(['success' => false, 'message' => lang('RoleMng.user_not_found')], 404);
         }
 
         $isSuperAdmin = $actor->inGroup('superadmin');
@@ -192,15 +189,16 @@ final class UserMngPermissionController extends WebBaseController
             return $this->respondForbidden(lang('RoleMng.no_permission'), 'usermng/edit/' . (int) $userId);
         }
 
-        $postedGroups   = $this->request->getPost('groups') ?? [];
-        $rawPostedPerms = $this->request->getPost('permissions') ?? [];
+        $input          = $this->readJsonOrPostPayload();
+        $postedGroups   = $input['groups'] ?? [];
+        $rawPostedPerms = $input['permissions'] ?? [];
         if (! RoleMngValidation::isWithinBulkLimit($postedGroups) || ! RoleMngValidation::isWithinBulkLimit($rawPostedPerms)) {
             $limitMsg = lang('RoleMng.validation.bulk_limit_exceeded');
-            if (! $this->request->isAJAX()) {
+            if (! $this->wantsJsonResponse()) {
                 return $this->safeRedirectBack('usermng/edit/' . (int) $userId)->with('error', $limitMsg);
             }
 
-            return $this->response->setStatusCode(422)->setJSON(['success' => false, 'message' => $limitMsg]);
+            return $this->csrfJsonResponse(['success' => false, 'message' => $limitMsg], 422);
         }
 
         $authGroups    = config('AuthGroups');
@@ -267,10 +265,10 @@ final class UserMngPermissionController extends WebBaseController
                     return $this->safeRedirectBack('usermng/edit/' . (int) $userId)->with('error', $selfErr);
                 }
 
-                return $this->response->setStatusCode(422)->setJSON([
+                return $this->csrfJsonResponse([
                     'success' => false,
                     'message' => $selfErr,
-                ]);
+                ], 422);
             }
 
             $user->syncGroups(...$groups);
@@ -318,7 +316,7 @@ final class UserMngPermissionController extends WebBaseController
                     ->with('success', lang('RoleMng.user_perms_updated'));
             }
 
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success'           => true,
                 'message'           => lang('RoleMng.user_perms_updated'),
                 'savedGroups'       => $newGroups,
@@ -329,14 +327,14 @@ final class UserMngPermissionController extends WebBaseController
             log_message('error', 'UserMngPermissionController::updateUserPermissions error: ' . $e->getMessage());
             $errMsg = rtrim(lang('RoleMng.user_perms_error'), ': ');
 
-            if (! $this->request->isAJAX()) {
+            if (! $this->wantsJsonResponse()) {
                 return $this->safeRedirectBack('usermng/edit/' . (int) $userId)->with('error', $errMsg);
             }
 
-            return $this->response->setStatusCode(500)->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => $errMsg,
-            ]);
+            ], 500);
         }
     }
 
@@ -371,11 +369,10 @@ final class UserMngPermissionController extends WebBaseController
             return $this->respondForbidden(lang('RoleMng.access_denied'), 'rolemng', true);
         }
 
-        $this->response->noCache();
         $payload            = RoleMatrixPayloadLibrary::buildGroupsMatrixPayload($this->userModel);
         $payload['success'] = true;
 
-        return $this->response->setJSON($payload);
+        return $this->csrfJsonResponse($payload);
     }
 
     /**
@@ -392,16 +389,18 @@ final class UserMngPermissionController extends WebBaseController
             return $this->respondForbidden(lang('RoleMng.access_denied'));
         }
 
+        $input          = $this->readJsonOrPostPayload();
         $isSuperAdmin   = $actor->inGroup('superadmin');
-        $name           = RoleMngValidation::normalizeGroupKey((string) ($this->request->getPost('name') ?? ''));
-        $rawPostedPerms = $this->request->getPost('permissions') ?? [];
+        $rawName        = $input['name'] ?? '';
+        $name           = RoleMngValidation::normalizeGroupKey(is_scalar($rawName) ? (string) $rawName : '');
+        $rawPostedPerms = $input['permissions'] ?? [];
         $authGroups     = config('AuthGroups');
         $allowedGroups  = array_keys($authGroups->groups);
 
         if (! $this->validateData(['name' => $name], RoleMngValidation::saveGroupRules($allowedGroups))) {
             $errMsg = $this->validator->getError('name') ?: lang('RoleMng.group_not_found');
-            if ($this->request->isAJAX()) {
-                return $this->response->setStatusCode(422)->setJSON(['success' => false, 'message' => $errMsg]);
+            if ($this->wantsJsonResponse()) {
+                return $this->csrfJsonResponse(['success' => false, 'message' => $errMsg], 422);
             }
 
             return $this->safeRedirectBack('rolemng')->with('error', $errMsg);
@@ -409,8 +408,8 @@ final class UserMngPermissionController extends WebBaseController
 
         if (! RoleMngValidation::isWithinBulkLimit($rawPostedPerms)) {
             $limitMsg = lang('RoleMng.validation.bulk_limit_exceeded');
-            if ($this->request->isAJAX()) {
-                return $this->response->setStatusCode(422)->setJSON(['success' => false, 'message' => $limitMsg]);
+            if ($this->wantsJsonResponse()) {
+                return $this->csrfJsonResponse(['success' => false, 'message' => $limitMsg], 422);
             }
 
             return $this->safeRedirectBack('rolemng')->with('error', $limitMsg);
@@ -428,13 +427,14 @@ final class UserMngPermissionController extends WebBaseController
         $oldPerms       = $expandedMatrix[$name] ?? [];
 
         // Optimistic concurrency check (`CTL-06`) before mutating `AuthGroups.matrix`
-        $expectedHash = trim((string) ($this->request->getPost('expected_matrix_hash') ?? ''));
+        $rawExpected  = $input['expected_matrix_hash'] ?? '';
+        $expectedHash = trim(is_scalar($rawExpected) ? (string) $rawExpected : '');
         $currentHash  = RoleMatrixPayloadLibrary::computeGroupMatrixHash($name, $oldPerms);
         if ($expectedHash !== '' && ! hash_equals($currentHash, $expectedHash)) {
-            if ($this->request->isAJAX()) {
+            if ($this->wantsJsonResponse()) {
                 $fresh = RoleMatrixPayloadLibrary::buildGroupsMatrixPayload($this->userModel);
 
-                return $this->response->setStatusCode(409)->setJSON([
+                return $this->csrfJsonResponse([
                     'success'           => false,
                     'conflict'          => true,
                     'message'           => lang('RoleMng.matrix_conflict_error'),
@@ -443,7 +443,7 @@ final class UserMngPermissionController extends WebBaseController
                     'groupMatrixHashes' => $fresh['groupMatrixHashes'],
                     'directPermissions' => $fresh['directPermissions'],
                     'auditHistory'      => $fresh['auditHistory'],
-                ]);
+                ], 409);
             }
 
             return redirect()->to(site_url('rolemng'))->with('error', lang('RoleMng.matrix_conflict_error'));
@@ -472,8 +472,8 @@ final class UserMngPermissionController extends WebBaseController
 
         if (RoleAccessPolicyLibrary::wouldLockOutActorFromRoleMng($actor, $name, $sanitizedPerms, $expandedMatrix)) {
             $lockoutMsg = lang('RoleMng.cannot_self_lockout_rolemng');
-            if ($this->request->isAJAX()) {
-                return $this->response->setStatusCode(422)->setJSON(['success' => false, 'message' => $lockoutMsg]);
+            if ($this->wantsJsonResponse()) {
+                return $this->csrfJsonResponse(['success' => false, 'message' => $lockoutMsg], 422);
             }
 
             return $this->safeRedirectBack('rolemng')->with('error', $lockoutMsg);
@@ -481,8 +481,8 @@ final class UserMngPermissionController extends WebBaseController
 
         $savedPerms = $matrixService->replaceGroupPermissions($name, $sanitizedPerms);
         if ($savedPerms === null) {
-            if ($this->request->isAJAX()) {
-                return $this->response->setStatusCode(500)->setJSON(['success' => false, 'message' => lang('RoleMng.group_save_error')]);
+            if ($this->wantsJsonResponse()) {
+                return $this->csrfJsonResponse(['success' => false, 'message' => lang('RoleMng.group_save_error')], 500);
             }
 
             return $this->safeRedirectBack('rolemng')->with('error', lang('RoleMng.group_save_error'));
@@ -499,10 +499,10 @@ final class UserMngPermissionController extends WebBaseController
             ]);
         }
 
-        if ($this->request->isAJAX()) {
+        if ($this->wantsJsonResponse()) {
             $payload = RoleMatrixPayloadLibrary::buildGroupsMatrixPayload($this->userModel);
 
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success'           => true,
                 'message'           => lang('RoleMng.group_saved_success'),
                 'groups'            => $payload['groups'],
@@ -536,7 +536,7 @@ final class UserMngPermissionController extends WebBaseController
         $authGroups = config('AuthGroups');
         $groupInfo  = $authGroups->groups[$cleanGroup] ?? null;
         if ($cleanGroup === '' || ! is_array($groupInfo) || $actor === null) {
-            return $this->response->setStatusCode(404)->setJSON(['success' => false, 'message' => lang('RoleMng.group_not_found')]);
+            return $this->csrfJsonResponse(['success' => false, 'message' => lang('RoleMng.group_not_found')], 404);
         }
 
         $titleKey        = "UserMng.groups.{$cleanGroup}.title";
@@ -551,7 +551,7 @@ final class UserMngPermissionController extends WebBaseController
             $expandedMatrix
         );
 
-        return $this->response->setJSON([
+        return $this->csrfJsonResponse([
             'success' => true,
             'group'   => ['name' => $cleanGroup, 'title' => ($translatedTitle !== $titleKey) ? $translatedTitle : ($groupInfo['title'] ?? ucfirst($cleanGroup))],
             'members' => $members,
@@ -565,28 +565,29 @@ final class UserMngPermissionController extends WebBaseController
      */
     public function removeGroupMember(): ResponseInterface
     {
-        $this->response->noCache();
-
         $actor = auth()->user();
         if (! $actor?->can('rolemng.action')) {
             return $this->respondForbidden(lang('RoleMng.no_permission'), 'rolemng', true);
         }
 
+        $input      = $this->readJsonOrPostPayload();
         $authGroups = config('AuthGroups');
-        $userId     = (int) ($this->request->getPost('user_id') ?? 0);
-        $group      = RoleMngValidation::normalizeGroupKey((string) ($this->request->getPost('group') ?? ''));
+        $rawUid     = $input['user_id'] ?? 0;
+        $rawGroup   = $input['group'] ?? '';
+        $userId     = is_scalar($rawUid) ? (int) $rawUid : 0;
+        $group      = RoleMngValidation::normalizeGroupKey(is_scalar($rawGroup) ? (string) $rawGroup : '');
 
         if (! $this->validateData(['user_id' => $userId, 'group' => $group], RoleMngValidation::removeGroupMemberRules(array_keys($authGroups->groups)))) {
-            return $this->response->setStatusCode(422)->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('RoleMng.member_remove_error'),
                 'errors'  => $this->validator->getErrors(),
-            ]);
+            ], 422);
         }
 
         $user = $this->userModel->findById($userId);
         if (! $user) {
-            return $this->response->setStatusCode(404)->setJSON(['success' => false, 'message' => lang('RoleMng.user_not_found')]);
+            return $this->csrfJsonResponse(['success' => false, 'message' => lang('RoleMng.user_not_found')], 404);
         }
 
         $service        = new RoleMatrixService();
@@ -594,19 +595,14 @@ final class UserMngPermissionController extends WebBaseController
         $defaultGroup   = (string) ($authGroups->defaultGroup ?? 'user');
         $result         = $service->removeUserFromGroup($actor, $user, $group, $defaultGroup, $this->userModel, $expandedMatrix);
         if (! $result['ok']) {
-            $errBody = ['success' => false, 'message' => $result['message']];
-            if ($result['status'] === 403) {
-                $errBody['error_code'] = 'FORBIDDEN';
-            }
-
-            return $this->response->setStatusCode($result['status'])->setJSON($errBody);
+            return $this->csrfJsonResponse(['success' => false, 'message' => $result['message']], (int) $result['status']);
         }
 
         RoleMatrixPayloadLibrary::recordUserRoleActivity((int) $user->id, ['changes' => $result['changes'] ?? []]);
         RoleAccessPolicyLibrary::clearAuthorizationCaches();
         $payload = RoleMatrixPayloadLibrary::buildGroupsMatrixPayload($this->userModel);
 
-        return $this->response->setJSON([
+        return $this->csrfJsonResponse([
             'success'             => true,
             'message'             => $result['message'],
             'members'             => $service->buildEnrichedGroupMembers($group, $actor, $defaultGroup, $this->userModel, $expandedMatrix),
@@ -624,46 +620,42 @@ final class UserMngPermissionController extends WebBaseController
      */
     public function revokeDirectPermission(): ResponseInterface
     {
-        $this->response->noCache();
-
         $actor = auth()->user();
         if (! $actor?->can('rolemng.action')) {
             return $this->respondForbidden(lang('RoleMng.no_permission'), 'rolemng', true);
         }
 
-        $userId     = (int) ($this->request->getPost('user_id') ?? 0);
-        $permission = trim(strip_tags((string) ($this->request->getPost('permission') ?? '')));
+        $input      = $this->readJsonOrPostPayload();
+        $rawUid     = $input['user_id'] ?? 0;
+        $rawPerm    = $input['permission'] ?? '';
+        $userId     = is_scalar($rawUid) ? (int) $rawUid : 0;
+        $permission = trim(strip_tags(is_scalar($rawPerm) ? (string) $rawPerm : ''));
 
         if (! $this->validateData(['user_id' => $userId, 'permission' => $permission], RoleMngValidation::revokeDirectPermissionRules())) {
-            return $this->response->setStatusCode(422)->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('RoleMng.perm_revoke_error'),
                 'errors'  => $this->validator->getErrors(),
-            ]);
+            ], 422);
         }
 
         $user = $this->userModel->findById($userId);
         if (! $user) {
-            return $this->response->setStatusCode(404)->setJSON(['success' => false, 'message' => lang('RoleMng.user_not_found')]);
+            return $this->csrfJsonResponse(['success' => false, 'message' => lang('RoleMng.user_not_found')], 404);
         }
 
         $service        = new RoleMatrixService();
         $expandedMatrix = RoleMatrixPayloadLibrary::buildExpandedGroupMatrix($service, config('AuthGroups'));
         $result         = $service->revokeUserDirectPermission($actor, $user, $permission, $this->userModel, $expandedMatrix);
         if (! $result['ok']) {
-            $errBody = ['success' => false, 'message' => $result['message']];
-            if ($result['status'] === 403) {
-                $errBody['error_code'] = 'FORBIDDEN';
-            }
-
-            return $this->response->setStatusCode($result['status'])->setJSON($errBody);
+            return $this->csrfJsonResponse(['success' => false, 'message' => $result['message']], (int) $result['status']);
         }
 
         RoleMatrixPayloadLibrary::recordUserRoleActivity((int) $user->id, ['changes' => $result['changes'] ?? []]);
         RoleAccessPolicyLibrary::clearAuthorizationCaches();
         $payload = RoleMatrixPayloadLibrary::buildGroupsMatrixPayload($this->userModel);
 
-        return $this->response->setJSON([
+        return $this->csrfJsonResponse([
             'success'           => true,
             'message'           => $result['message'],
             'directPermissions' => $payload['directPermissions'],

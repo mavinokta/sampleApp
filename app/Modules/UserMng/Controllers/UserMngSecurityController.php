@@ -56,8 +56,7 @@ final class UserMngSecurityController extends WebBaseController
      */
     protected function isAjaxRequest(): bool
     {
-        return $this->request->isAJAX()
-            || str_contains($this->request->getHeaderLine('Accept'), 'application/json');
+        return $this->wantsJsonResponse();
     }
 
     /**
@@ -72,24 +71,24 @@ final class UserMngSecurityController extends WebBaseController
 
         if (! auth()->user()?->can('usermng.action')) {
             if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(403)->setJSON([
+                return $this->csrfJsonResponse([
                     'success'    => false,
                     'error_code' => 'FORBIDDEN',
                     'message'    => lang('UserMng.edit_denied'),
-                ]);
+                ], 403);
             }
 
             return $this->securityRedirect($targetUserId, 'error', lang('UserMng.edit_denied'));
         }
 
-        $userId = $targetUserId;
+        $userId           = $targetUserId;
         [$user, $profile] = $this->userModel->resolveUserAndProfile($userId, false);
         if (! $user) {
             if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(404)->setJSON([
+                return $this->csrfJsonResponse([
                     'success' => false,
                     'message' => lang('UserMng.user_not_found'),
-                ]);
+                ], 404);
             }
 
             return $this->securityRedirect($targetUserId, 'error', lang('UserMng.user_not_found'));
@@ -98,27 +97,30 @@ final class UserMngSecurityController extends WebBaseController
         $actor = auth()->user();
         if (! $actor || ! $this->userModel->canActorManageUser($actor, $user)) {
             if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(403)->setJSON([
+                return $this->csrfJsonResponse([
                     'success'    => false,
                     'error_code' => 'FORBIDDEN',
                     'message'    => lang('UserMng.edit_denied'),
-                ]);
+                ], 403);
             }
 
             return $this->securityRedirect((int) $user->id, 'error', lang('UserMng.edit_denied'));
         }
 
+        $rawPayload = $this->readJsonOrPostPayload();
+
         // Require current password verification when an administrator updates their own password here
         $isSelf = ((int) $user->id === (int) (auth()->id() ?? 0));
         if ($isSelf) {
-            $currentPassword = (string) ($this->request->getPost('currentPassword') ?? $this->request->getPost('current_password') ?? '');
+            $rawCurPwd       = $rawPayload['currentPassword'] ?? $rawPayload['current_password'] ?? '';
+            $currentPassword = is_scalar($rawCurPwd) ? (string) $rawCurPwd : '';
             if (trim($currentPassword) === '') {
                 $reqErr = lang('UserMng.security_tab.current_password_required');
                 if ($this->isAjaxRequest()) {
-                    return $this->response->setStatusCode(422)->setJSON([
+                    return $this->csrfJsonResponse([
                         'success' => false,
                         'message' => $reqErr,
-                    ]);
+                    ], 422);
                 }
 
                 return $this->securityRedirect((int) $user->id, 'error', $reqErr);
@@ -128,17 +130,17 @@ final class UserMngSecurityController extends WebBaseController
             if ($storedHash === '' || ! service('passwords')->verify($currentPassword, $storedHash)) {
                 $badCurErr = lang('UserMng.security_tab.current_password_incorrect');
                 if ($this->isAjaxRequest()) {
-                    return $this->response->setStatusCode(422)->setJSON([
+                    return $this->csrfJsonResponse([
                         'success' => false,
                         'message' => $badCurErr,
-                    ]);
+                    ], 422);
                 }
 
                 return $this->securityRedirect((int) $user->id, 'error', $badCurErr);
             }
         }
 
-        $postData = UserMngValidation::normalizeInput($this->request->getPost() ?: []);
+        $postData = UserMngValidation::normalizeInput($rawPayload);
 
         if (empty($postData['newPassword']) && ! empty($postData['password'])) {
             $postData['newPassword'] = $postData['password'];
@@ -154,10 +156,10 @@ final class UserMngSecurityController extends WebBaseController
                 : lang('UserMng.form.error_text');
 
             if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(422)->setJSON([
+                return $this->csrfJsonResponse([
                     'success' => false,
                     'message' => $errMsg,
-                ]);
+                ], 422);
             }
 
             return $this->securityRedirect((int) $user->id, 'error', $errMsg);
@@ -167,10 +169,10 @@ final class UserMngSecurityController extends WebBaseController
         $passwordCheck = service('passwords')->check($newPassword, $user);
         if (! $passwordCheck->isOK()) {
             if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(422)->setJSON([
+                return $this->csrfJsonResponse([
                     'success' => false,
                     'message' => $passwordCheck->reason(),
-                ]);
+                ], 422);
             }
 
             return $this->securityRedirect((int) $user->id, 'error', $passwordCheck->reason());
@@ -202,7 +204,7 @@ final class UserMngSecurityController extends WebBaseController
             );
 
             if ($this->isAjaxRequest()) {
-                return $this->response->setJSON([
+                return $this->csrfJsonResponse([
                     'success'      => true,
                     'message'      => lang('UserMng.security_tab.password_success'),
                     'auditHistory' => $auditHistory,
@@ -214,10 +216,10 @@ final class UserMngSecurityController extends WebBaseController
             log_message('error', 'UserMngSecurityController::changePassword error: ' . $e->getMessage());
 
             if ($this->isAjaxRequest()) {
-                return $this->response->setStatusCode(500)->setJSON([
+                return $this->csrfJsonResponse([
                     'success' => false,
                     'message' => lang('UserMng.security_tab.password_error'),
-                ]);
+                ], 500);
             }
 
             return $this->securityRedirect((int) $user->id, 'error', lang('UserMng.security_tab.password_error'));
@@ -227,7 +229,7 @@ final class UserMngSecurityController extends WebBaseController
     /**
      * Redirects HTML form submissions back to the Security tab of the user edit page with flash status.
      *
-     * @param int    $userId   Target Shield user ID (falls back to previous URL when `<= 0`)
+     * @param int    $userId   Target Shield user ID (falls back to `/usermng` when `<= 0`)
      * @param string $flashKey Session flash key (`'success'` or `'error'`)
      * @param string $message  Localized status message
      *
@@ -243,8 +245,7 @@ final class UserMngSecurityController extends WebBaseController
         }
 
         return redirect()
-            ->back()
-            ->with('active_tab', 'security')
+            ->to(site_url('usermng'))
             ->with($flashKey, $message);
     }
 }

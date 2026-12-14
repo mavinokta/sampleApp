@@ -188,12 +188,24 @@ final class SettingsSelfTestHelperLibrary
             $failures[] = 'HostProfileLibrary::normalizeRoutePath failed percent/double-index decode: ' . $decodedRoute;
         }
 
+        $expectedHttpOrigin = ENVIRONMENT === 'production' ? '' : 'http://insecure.example.com';
         if (
             CspPolicyLibrary::normalizeConnectOrigin('https://signal.example.com:8443/socket') !== 'https://signal.example.com:8443'
-            || CspPolicyLibrary::normalizeConnectOrigin('http://insecure.example.com/path') !== 'http://insecure.example.com'
+            || CspPolicyLibrary::normalizeConnectOrigin('http://insecure.example.com/path') !== $expectedHttpOrigin
             || CspPolicyLibrary::normalizeConnectOrigin('javascript:alert(1)') !== ''
         ) {
             $failures[] = 'CspPolicyLibrary::normalizeConnectOrigin failed validation';
+        }
+
+        $cliIo = new \CodeIgniter\Test\Mock\MockInputOutput();
+        \CodeIgniter\CLI\CLI::setInputOutput($cliIo);
+        try {
+            $dryRunCmdOut = (string) command('settings:check-support-mail --dry-run') . $cliIo->getOutput();
+        } finally {
+            \CodeIgniter\CLI\CLI::resetInputOutput();
+        }
+        if (! str_contains($dryRunCmdOut, '(dry-run)')) {
+            $failures[] = 'SettingsCheckSupportMailCommand ignored --dry-run when invoked via command()';
         }
 
         $cspListener = static function (\ArrayObject $payload): void {

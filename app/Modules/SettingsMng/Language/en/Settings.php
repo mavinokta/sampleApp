@@ -259,7 +259,7 @@ return [
         'help_toggle_show'     => 'Show Explanations',
         'help_toggle_hide'     => 'Hide Explanations',
         'help_tooltip'         => 'Jump to explanation below',
-        'help_auto_ban'        => 'Controls how long an offending IP stays temporarily blocked (HTTP 429) once a 60-second strike threshold is crossed. Bans expire automatically or can be lifted manually in /auditmng.',
+        'help_auto_ban'        => 'Controls how long an offending IP stays temporarily blocked (HTTP 429) once a 60-second strike threshold is crossed. Bans expire automatically or can be lifted manually in the Audit & Security console.',
         'help_global_get'      => 'Maximum dynamic PHP GET requests allowed per IP within one minute. Mitigates aggressive crawlers and flood spikes without restricting cached static files.',
         'help_csp_mode'        => 'Controls browser Content-Security-Policy enforcement. "Enforce" actively blocks unauthorized scripts/origins; "Report-Only" logs violations to /csp-report without blocking.',
         'help_honeypot'        => 'Number of hidden Honeypot trap submissions on auth forms within 60 seconds before the IP is auto-banned (default 2 stops automated credential/spam bots immediately).',

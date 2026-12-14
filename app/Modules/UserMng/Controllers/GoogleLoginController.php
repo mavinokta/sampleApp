@@ -8,6 +8,8 @@ use CodeIgniter\Events\Events;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\Shield\Authentication\Authenticators\Session as ShieldSession;
+use CodeIgniter\Shield\Entities\User as ShieldUser;
+use CodeIgniter\Shield\Models\LoginModel;
 use CodeIgniter\Shield\Models\UserIdentityModel;
 use Modules\Profile\Libraries\GoogleOAuthLibrary;
 use Modules\Profile\Models\ProfileModel;
@@ -31,17 +33,30 @@ use Psr\Log\LoggerInterface;
 final class GoogleLoginController extends WebBaseController
 {
     /**
+     * Shield identity and login-attempt type identifier for Google OAuth 2.0.
+     *
+     * @var string
+     */
+    public const ID_TYPE_GOOGLE = 'google';
+
+    /**
      * Session key storing the signed CSRF OAuth state for public Google login.
+     *
+     * @var string
      */
     private const STATE_SESSION_KEY = 'google_login_oauth_state';
 
     /**
      * Session key holding temporary verified Google profile data before KVKK completion.
+     *
+     * @var string
      */
     private const PENDING_SESSION_KEY = 'google_pending_register';
 
     /**
      * Lifetime in seconds (10 minutes) for the pending Google registration session payload.
+     *
+     * @var int
      */
     private const PENDING_TTL_SECONDS = 600;
 
@@ -83,13 +98,22 @@ final class GoogleLoginController extends WebBaseController
      */
     public function redirectToGoogle(): ResponseInterface
     {
+        $this->response->noCache();
+
         if (auth()->loggedIn()) {
-            return redirect()->to(site_url('/dashboard'));
+            return redirect()->to(config('Auth')->loginRedirect())->withCookies();
+        }
+
+        /** @var ShieldSession $authenticator */
+        $authenticator = auth('session')->getAuthenticator();
+        if ($authenticator->isPending()) {
+            $authenticator->logout();
         }
 
         if (! $this->isGoogleLoginEnabled()) {
             return redirect()->to(site_url('/login'))
-                ->with('error', lang('UserMng.google_auth.disabled_or_unconfigured'));
+                ->with('error', lang('UserMng.google_auth.disabled_or_unconfigured'))
+                ->withCookies();
         }
 
         $auth = $this->googleOAuth->createAuthorizationSession(
@@ -99,13 +123,14 @@ final class GoogleLoginController extends WebBaseController
         );
         if (empty($auth['success']) || empty($auth['authUrl']) || empty($auth['state'])) {
             return redirect()->to(site_url('/login'))
-                ->with('error', lang((string) ($auth['errorKey'] ?? 'UserMng.google_auth.oauth_error')));
+                ->with('error', lang((string) ($auth['errorKey'] ?? 'UserMng.google_auth.oauth_error')))
+                ->withCookies();
         }
 
         session()->remove(self::PENDING_SESSION_KEY);
         session()->set(self::STATE_SESSION_KEY, (string) $auth['state']);
 
-        return redirect()->to((string) $auth['authUrl']);
+        return redirect()->to((string) $auth['authUrl'])->withCookies();
     }
 
     /**
@@ -115,15 +140,18 @@ final class GoogleLoginController extends WebBaseController
      */
     public function callback(): ResponseInterface
     {
+        $this->response->noCache();
+
         if (auth()->loggedIn()) {
-            return redirect()->to(site_url('/dashboard'));
+            return redirect()->to(config('Auth')->loginRedirect())->withCookies();
         }
 
         if (! $this->isGoogleLoginEnabled()) {
             session()->remove(self::STATE_SESSION_KEY);
 
             return redirect()->to(site_url('/login'))
-                ->with('error', lang('UserMng.google_auth.disabled_or_unconfigured'));
+                ->with('error', lang('UserMng.google_auth.disabled_or_unconfigured'))
+                ->withCookies();
         }
 
         $oauthError    = trim((string) $this->request->getGet('error'));
@@ -134,7 +162,8 @@ final class GoogleLoginController extends WebBaseController
 
         if ($oauthError !== '') {
             return redirect()->to(site_url('/login'))
-                ->with('error', lang('UserMng.google_auth.cancelled'));
+                ->with('error', lang('UserMng.google_auth.cancelled'))
+                ->withCookies();
         }
 
         $stateCheck = $this->googleOAuth->verifyCallbackState(
@@ -145,7 +174,8 @@ final class GoogleLoginController extends WebBaseController
         );
         if (empty($stateCheck['valid']) || $code === '') {
             return redirect()->to(site_url('/login'))
-                ->with('error', lang('UserMng.google_auth.invalid_state'));
+                ->with('error', lang('UserMng.google_auth.invalid_state'))
+                ->withCookies();
         }
 
         try {
@@ -154,7 +184,8 @@ final class GoogleLoginController extends WebBaseController
             log_message('error', '[UserMng] Google OAuth token/userinfo exchange failed: ' . $e->getMessage());
 
             return redirect()->to(site_url('/login'))
-                ->with('error', lang('UserMng.google_auth.oauth_error'));
+                ->with('error', lang('UserMng.google_auth.oauth_error'))
+                ->withCookies();
         }
 
         $email         = isset($userInfo['email']) ? strtolower(trim((string) $userInfo['email'])) : '';
@@ -165,27 +196,35 @@ final class GoogleLoginController extends WebBaseController
 
         if (! $emailVerified || $email === '' || $googleId === '') {
             return redirect()->to(site_url('/login'))
-                ->with('error', lang('UserMng.google_auth.unverified_email'));
+                ->with('error', lang('UserMng.google_auth.unverified_email'))
+                ->withCookies();
         }
 
         // 1) Existing account already linked by Google `sub` ID (even if its primary email differs)
         $linkedUser = $this->userModel->findUserByGoogleIdentity($googleId);
-        if ($linkedUser instanceof \CodeIgniter\Shield\Entities\User) {
+        if ($linkedUser instanceof ShieldUser) {
+            if (UserAccountLifecycleLibrary::isUserBlockedFromAuth($linkedUser)) {
+                $this->recordGoogleLoginAttempt($email, false, (int) $linkedUser->id);
+                Events::trigger('failedLogin', ['email' => $email, 'provider' => self::ID_TYPE_GOOGLE]);
 
-            if ($this->isAccountBlocked($linkedUser)) {
                 return redirect()->to(site_url('/login'))
-                    ->with('error', lang('UserMng.google_auth.account_inactive'));
+                    ->with('error', lang('UserMng.google_auth.account_inactive'))
+                    ->withCookies();
             }
 
-            return $this->signInAndRedirect($linkedUser, lang('UserMng.google_auth.login_success'));
+            return $this->signInAndRedirect($linkedUser, $email, lang('UserMng.google_auth.login_success'));
         }
 
         // 2) Existing account sharing the exact verified Google email -> auto-link Google identity
         $emailUser = $this->userModel->findByCredentials(['email' => $email]);
-        if ($emailUser instanceof \CodeIgniter\Shield\Entities\User) {
-            if ($this->isAccountBlocked($emailUser)) {
+        if ($emailUser instanceof ShieldUser) {
+            if (UserAccountLifecycleLibrary::isUserBlockedFromAuth($emailUser)) {
+                $this->recordGoogleLoginAttempt($email, false, (int) $emailUser->id);
+                Events::trigger('failedLogin', ['email' => $email, 'provider' => self::ID_TYPE_GOOGLE]);
+
                 return redirect()->to(site_url('/login'))
-                    ->with('error', lang('UserMng.google_auth.account_inactive'));
+                    ->with('error', lang('UserMng.google_auth.account_inactive'))
+                    ->withCookies();
             }
 
             try {
@@ -201,16 +240,24 @@ final class GoogleLoginController extends WebBaseController
                 log_message('warning', '[UserMng] Google identity auto-link conflict: ' . $e->getMessage());
 
                 return redirect()->to(site_url('/login'))
-                    ->with('error', lang('UserMng.google_auth.link_conflict'));
+                    ->with('error', lang('UserMng.google_auth.link_conflict'))
+                    ->withCookies();
             }
 
-            return $this->signInAndRedirect($emailUser, lang('UserMng.google_auth.login_success'));
+            return $this->signInAndRedirect($emailUser, $email, lang('UserMng.google_auth.login_success'));
         }
 
         // 3) New visitor -> require KVKK/terms acceptance when public registration is enabled
         if (! $this->isRegistrationEnabled()) {
             return redirect()->to(site_url('/login'))
-                ->with('error', lang('UserMng.google_auth.registration_disabled'));
+                ->with('error', lang('UserMng.google_auth.registration_disabled'))
+                ->withCookies();
+        }
+
+        /** @var ShieldSession $authenticator */
+        $authenticator = auth('session')->getAuthenticator();
+        if ($authenticator->isPending()) {
+            $authenticator->logout();
         }
 
         session()->set(self::PENDING_SESSION_KEY, [
@@ -222,7 +269,7 @@ final class GoogleLoginController extends WebBaseController
             'created_at'         => time(),
         ]);
 
-        return redirect()->to(site_url('auth/google/complete'));
+        return redirect()->to(site_url('auth/google/complete'))->withCookies();
     }
 
     /**
@@ -232,21 +279,31 @@ final class GoogleLoginController extends WebBaseController
      */
     public function completeView(): ResponseInterface|string
     {
+        $this->response->noCache();
+
         if (auth()->loggedIn()) {
-            return redirect()->to(site_url('/dashboard'));
+            return redirect()->to(config('Auth')->loginRedirect())->withCookies();
         }
 
         if (! $this->isGoogleLoginEnabled() || ! $this->isRegistrationEnabled()) {
             session()->remove(self::PENDING_SESSION_KEY);
 
             return redirect()->to(site_url('/login'))
-                ->with('error', lang('UserMng.google_auth.registration_disabled'));
+                ->with('error', lang('UserMng.google_auth.registration_disabled'))
+                ->withCookies();
         }
 
         $pending = $this->getValidPendingPayload();
         if ($pending === null) {
+            /** @var ShieldSession $authenticator */
+            $authenticator = auth('session')->getAuthenticator();
+            if ($authenticator->isPending()) {
+                return redirect()->route('auth-action-show')->withCookies();
+            }
+
             return redirect()->to(site_url('/login'))
-                ->with('error', lang('UserMng.google_auth.session_expired'));
+                ->with('error', lang('UserMng.google_auth.session_expired'))
+                ->withCookies();
         }
 
         return $this->render('Modules\UserMng\Views\auth\google_complete', [
@@ -263,26 +320,39 @@ final class GoogleLoginController extends WebBaseController
      */
     public function completeSubmit(): ResponseInterface
     {
+        $this->response->noCache();
+
         if (auth()->loggedIn()) {
-            return redirect()->to(site_url('/dashboard'));
+            return redirect()->to(config('Auth')->loginRedirect())->withCookies();
         }
 
         if (! $this->isGoogleLoginEnabled() || ! $this->isRegistrationEnabled()) {
             session()->remove(self::PENDING_SESSION_KEY);
 
             return redirect()->to(site_url('/login'))
-                ->with('error', lang('UserMng.google_auth.registration_disabled'));
+                ->with('error', lang('UserMng.google_auth.registration_disabled'))
+                ->withCookies();
         }
 
         $pending = $this->getValidPendingPayload();
         if ($pending === null) {
+            /** @var ShieldSession $authenticator */
+            $authenticator = auth('session')->getAuthenticator();
+            if ($authenticator->isPending()) {
+                return redirect()->route('auth-action-show')->withCookies();
+            }
+
             return redirect()->to(site_url('/login'))
-                ->with('error', lang('UserMng.google_auth.session_expired'));
+                ->with('error', lang('UserMng.google_auth.session_expired'))
+                ->withCookies();
         }
 
         $usernameInput = trim((string) $this->request->getPost('username'));
         if (! $this->validateData(['username' => $usernameInput], GoogleCompleteValidation::rules())) {
-            return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
+            return redirect()->to(site_url('auth/google/complete'))
+                ->withInput()
+                ->with('errors', $this->validator->getErrors())
+                ->withCookies();
         }
 
         $email    = (string) $pending['email'];
@@ -297,21 +367,24 @@ final class GoogleLoginController extends WebBaseController
             session()->remove(self::PENDING_SESSION_KEY);
 
             return redirect()->to(site_url('/login'))
-                ->with('error', lang('UserMng.google_auth.link_conflict'));
+                ->with('error', lang('UserMng.google_auth.link_conflict'))
+                ->withCookies();
         }
 
         $user = $this->createGoogleUser($email, $usernameInput, $name, $googleId, $picture);
-        if (! $user instanceof \CodeIgniter\Shield\Entities\User) {
-            return redirect()->back()->withInput()
-                ->with('error', lang('UserMng.google_auth.create_failed'));
+        if (! $user instanceof ShieldUser) {
+            return redirect()->to(site_url('auth/google/complete'))
+                ->withInput()
+                ->with('error', lang('UserMng.google_auth.create_failed'))
+                ->withCookies();
         }
 
         session()->remove(self::PENDING_SESSION_KEY);
 
-        // Fire Shield register event so LegalMng records KVKK/marketing consents and AuditMng logs alert
+        // Fire Shield register event so LegalMng records KVKK/marketing consents and SettingsMng dispatches alert
         Events::trigger('register', $user);
 
-        return $this->signInAndRedirect($user, lang('UserMng.google_auth.register_success'));
+        return $this->signInAndRedirect($user, $email, lang('UserMng.google_auth.register_success'));
     }
 
     /**
@@ -323,7 +396,7 @@ final class GoogleLoginController extends WebBaseController
      * @param string      $googleId Google OAuth `sub` identifier
      * @param string|null $picture  Optional Google avatar URL
      *
-     * @return \CodeIgniter\Shield\Entities\User|null
+     * @return ShieldUser|null
      */
     private function createGoogleUser(
         string $email,
@@ -331,7 +404,7 @@ final class GoogleLoginController extends WebBaseController
         string $name,
         string $googleId,
         ?string $picture
-    ): ?\CodeIgniter\Shield\Entities\User {
+    ): ?ShieldUser {
         $db = $this->userModel->db;
         $db->transBegin();
 
@@ -349,7 +422,7 @@ final class GoogleLoginController extends WebBaseController
             }
 
             $user = $this->userModel->findById((int) $this->userModel->getInsertID());
-            if (! $user instanceof \CodeIgniter\Shield\Entities\User || empty($user->id)) {
+            if (! $user instanceof ShieldUser || empty($user->id)) {
                 $db->transRollback();
 
                 return null;
@@ -367,7 +440,7 @@ final class GoogleLoginController extends WebBaseController
             $this->userModel->addToDefaultGroup($user);
 
             $nameParts    = self::splitFullNameForProfile($name, $username);
-            $profileModel = new ProfileModel();
+            $profileModel = new ProfileModel($db);
             $profileModel->insert([
                 'user_id'    => (int) $user->id,
                 'first_name' => $nameParts['first_name'],
@@ -375,7 +448,7 @@ final class GoogleLoginController extends WebBaseController
                 'full_name'  => $nameParts['full_name'],
             ]);
 
-            (new UserEmailVerificationModel())->linkGoogleIdentity(
+            (new UserEmailVerificationModel($db))->linkGoogleIdentity(
                 (int) $user->id,
                 $googleId,
                 $nameParts['full_name'],
@@ -409,30 +482,85 @@ final class GoogleLoginController extends WebBaseController
     }
 
     /**
-     * Completes Shield session authentication for the resolved user and redirects to the dashboard.
+     * Completes or stages Shield session authentication (honoring configured login Auth Actions such as
+     * `Email2FA` when `Site.force2FA` is enabled), records the `shield_auth_logins` audit row, and redirects
+     * to Shield's official `loginRedirect()` or `auth-action-show` route with response cookies preserved.
      *
-     * @param \CodeIgniter\Shield\Entities\User $user    Active Shield user entity
-     * @param string                            $message Flash confirmation message
+     * @param ShieldUser $user       Active Shield user entity
+     * @param string     $identifier Verified email identifier for `LoginModel` audit logging
+     * @param string     $message    Flash confirmation message on completed login
      *
      * @return ResponseInterface
      */
-    private function signInAndRedirect(\CodeIgniter\Shield\Entities\User $user, string $message): ResponseInterface
+    private function signInAndRedirect(ShieldUser $user, string $identifier, string $message): ResponseInterface
     {
         /** @var ShieldSession $authenticator */
-        $authenticator = auth('session')->getAuthenticator();
-        if ($authenticator->isPending()) {
+        $authenticator  = auth('session')->getAuthenticator();
+        $beforeLoginUrl = session()->getTempdata('beforeLoginUrl');
+        $safeBeforeUrl  = is_string($beforeLoginUrl)
+            ? UserAccountLifecycleLibrary::sanitizeBeforeLoginUrl($beforeLoginUrl)
+            : null;
+
+        if ($authenticator->isPending() || $authenticator->loggedIn()) {
             $authenticator->logout();
+            if ($safeBeforeUrl !== null) {
+                session()->setTempdata('beforeLoginUrl', $safeBeforeUrl, 300);
+            }
         }
 
-        // Remove any lingering pre-auth action identities when verified via Google OAuth
+        // Purge any stale activation/2FA codes before starting a fresh Shield login cycle
         $identityModel = model(UserIdentityModel::class);
-        $identityModel->deleteIdentitiesByType($user, 'email_activate');
-        $identityModel->deleteIdentitiesByType($user, 'email_2fa');
+        $identityModel->deleteIdentitiesByType($user, ShieldSession::ID_TYPE_EMAIL_ACTIVATE);
+        $identityModel->deleteIdentitiesByType($user, ShieldSession::ID_TYPE_EMAIL_2FA);
         $user->identities = null;
 
-        $authenticator->login($user);
+        $googleIdentity = $identityModel->getIdentityByType($user, self::ID_TYPE_GOOGLE);
+        if ($googleIdentity !== null) {
+            $user->touchIdentity($googleIdentity);
+        }
 
-        return redirect()->to(site_url('/dashboard'))->with('message', $message);
+        $authenticator->startLogin($user);
+        $this->recordGoogleLoginAttempt($identifier, true, (int) $user->id);
+
+        if ($authenticator->startUpAction('login', $user)) {
+            return redirect()->route('auth-action-show')->withCookies();
+        }
+
+        $authenticator->completeLogin($user);
+
+        $redirectUrl = config('Auth')->loginRedirect();
+        session()->removeTempdata('beforeLoginUrl');
+
+        return redirect()->to($redirectUrl)->with('message', $message)->withCookies();
+    }
+
+    /**
+     * Records a Google OAuth 2.0 login attempt in Shield's `shield_auth_logins` table via `LoginModel`.
+     *
+     * @param string   $identifier Verified Google email address
+     * @param bool     $success    Whether the sign-in succeeded
+     * @param int|null $userId     Matched Shield user ID when resolved
+     *
+     * @return void
+     */
+    private function recordGoogleLoginAttempt(string $identifier, bool $success, ?int $userId = null): void
+    {
+        try {
+            $ipAddress  = $this->request->getIPAddress();
+            $resolvedIp = $ipAddress !== '' ? $ipAddress : '0.0.0.0';
+            $userAgent  = (string) $this->request->getUserAgent();
+
+            model(LoginModel::class)->recordLoginAttempt(
+                self::ID_TYPE_GOOGLE,
+                $identifier,
+                $success,
+                $resolvedIp,
+                $userAgent,
+                $userId
+            );
+        } catch (\Throwable $e) {
+            log_message('warning', '[UserMng] Failed recording Google login attempt: ' . $e->getMessage());
+        }
     }
 
     /**
@@ -526,27 +654,19 @@ final class GoogleLoginController extends WebBaseController
     }
 
     /**
-     * Checks whether the Shield account is banned or inactive.
-     *
-     * @param \CodeIgniter\Shield\Entities\User $user Shield user entity
-     *
-     * @return bool
-     */
-    private function isAccountBlocked(\CodeIgniter\Shield\Entities\User $user): bool
-    {
-        return UserAccountLifecycleLibrary::isUserBlockedFromAuth($user);
-    }
-
-    /**
      * Checks whether public Google OAuth login is enabled and server credentials exist.
      *
      * @return bool
      */
     private function isGoogleLoginEnabled(): bool
     {
-        $enabled = (bool) (setting('Site.allowGoogleLogin') ?? setting('Auth.allowGoogleLogin') ?? true);
+        try {
+            $enabled = (bool) (setting('Site.allowGoogleLogin') ?? setting('Auth.allowGoogleLogin') ?? true);
 
-        return $enabled && $this->googleOAuth->isConfigured();
+            return $enabled && $this->googleOAuth->isConfigured();
+        } catch (\Throwable $e) {
+            return false;
+        }
     }
 
     /**
@@ -556,6 +676,10 @@ final class GoogleLoginController extends WebBaseController
      */
     private function isRegistrationEnabled(): bool
     {
-        return (bool) (setting('Site.allowRegistration') ?? setting('Auth.allowRegistration') ?? true);
+        try {
+            return (bool) (setting('Site.allowRegistration') ?? setting('Auth.allowRegistration') ?? true);
+        } catch (\Throwable $e) {
+            return false;
+        }
     }
 }

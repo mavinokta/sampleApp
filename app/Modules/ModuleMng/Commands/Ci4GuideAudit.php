@@ -41,7 +41,14 @@ final class Ci4GuideAudit extends BaseCommand
      *
      * @var string
      */
-    protected $description = 'Resmi CodeIgniter 4.7.6+ User Guide + Shield + Settings mimari uyumluluk denetimi.';
+    protected $description = 'Audits all modules against the Official CodeIgniter 4.7.6+ User Guide, Shield, and Settings standards.';
+
+    /**
+     * Spark command usage syntax.
+     *
+     * @var string
+     */
+    protected $usage = 'ci4:audit';
 
     /**
      * Number of passed checks.
@@ -66,6 +73,9 @@ final class Ci4GuideAudit extends BaseCommand
      */
     public function run(array $params): int
     {
+        $this->passed = 0;
+        $this->failed = 0;
+
         CLI::write('==========================================================================', 'cyan');
         CLI::write(' Official CodeIgniter ' . CodeIgniter::CI_VERSION . ' User Guide & Packages — Full Workspace Audit ', 'cyan');
         CLI::write('==========================================================================', 'cyan');
@@ -77,13 +87,14 @@ final class Ci4GuideAudit extends BaseCommand
         ));
 
         // 1. Check .agents/skills/ci4-user-guide reference library & backend micro-card reference links
-        $skillDir       = ROOTPATH . '.agents/skills/ci4-user-guide';
-        $refFiles       = glob($skillDir . '/references/*.md') ?: [];
-        $cardDir        = ROOTPATH . 'docs/guides/04-backend-module';
-        $cardIssues     = [];
-        $checkedCards   = 0;
-        $hasGuideLib    = is_file($skillDir . '/SKILL.md') && count($refFiles) === 7;
-        if (is_dir($cardDir)) {
+        $skillDir     = ROOTPATH . '.agents/skills/ci4-user-guide';
+        $refFiles     = glob($skillDir . '/references/*.md') ?: [];
+        $cardDir      = ROOTPATH . 'docs/guides/04-backend-module';
+        $cardIssues   = [];
+        $checkedCards = 0;
+        $isProdNoDocs = ENVIRONMENT === 'production' && ! is_dir(ROOTPATH . '.agents');
+        $hasGuideLib  = is_file($skillDir . '/SKILL.md') && count($refFiles) === 7;
+        if (! $isProdNoDocs && is_dir($cardDir)) {
             foreach (glob($cardDir . '/*.md') ?: [] as $cardPath) {
                 $checkedCards++;
                 $cardName = basename($cardPath);
@@ -107,7 +118,7 @@ final class Ci4GuideAudit extends BaseCommand
         }
         $fullDir       = $skillDir . '/references/full';
         $fullPageCount = 0;
-        if (is_dir($fullDir)) {
+        if (! $isProdNoDocs && is_dir($fullDir)) {
             $fullIt = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($fullDir, \FilesystemIterator::SKIP_DOTS));
             foreach ($fullIt as $fullFile) {
                 if ($fullFile->isFile() && $fullFile->getExtension() === 'md') {
@@ -115,15 +126,21 @@ final class Ci4GuideAudit extends BaseCommand
                 }
             }
         }
-        $check1Detail = count($refFiles) . " referans dosyası ({$fullPageCount} tam metin resmi sayfa)";
-        if ($checkedCards > 0) {
-            $check1Detail .= $cardIssues === []
-                ? ", {$checkedCards}/{$checkedCards} backend mikro-kart bağlantısı doğrulandı"
-                : ' | Mikro-kart hatası: ' . implode('; ', $cardIssues);
+        if ($isProdNoDocs) {
+            $check1Pass   = true;
+            $check1Detail = 'Üretim ortamı (ENVIRONMENT=production): .agents/ ve docs/ dağıtım dışı (.gitignore) — atlandı';
+        } else {
+            $check1Pass   = $hasGuideLib && $cardIssues === [];
+            $check1Detail = count($refFiles) . " referans dosyası ({$fullPageCount} tam metin resmi sayfa)";
+            if ($checkedCards > 0) {
+                $check1Detail .= $cardIssues === []
+                    ? ", {$checkedCards}/{$checkedCards} backend mikro-kart bağlantısı doğrulandı"
+                    : ' | Mikro-kart hatası: ' . implode('; ', $cardIssues);
+            }
         }
         $this->record(
             '1. Kalıcı CI4 User Guide & Eklentiler Referans Kütüphanesi (`.agents/skills/ci4-user-guide/`)',
-            $hasGuideLib && $cardIssues === [],
+            $check1Pass,
             $check1Detail
         );
 

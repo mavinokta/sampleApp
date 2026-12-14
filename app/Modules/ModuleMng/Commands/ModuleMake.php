@@ -45,6 +45,15 @@ final class ModuleMake extends BaseCommand
     protected $usage = 'module:make [ModuleName]';
 
     /**
+     * Command-line arguments description for `php spark help module:make`.
+     *
+     * @var array<string, string>
+     */
+    protected $arguments = [
+        'ModuleName' => 'PascalCase module directory and namespace name (2-40 alphanumeric characters, e.g. Invoice).',
+    ];
+
+    /**
      * Generates the module directory structure and boilerplate files.
      *
      * @param array<int|string, string|null> $params CLI parameters
@@ -87,7 +96,11 @@ final class ModuleMake extends BaseCommand
         ];
 
         foreach ($dirs as $dir) {
-            mkdir($dir, 0777, true);
+            if (! is_dir($dir) && ! mkdir($dir, 0755, true) && ! is_dir($dir)) {
+                CLI::error("Could not create module directory: {$dir}");
+
+                return EXIT_ERROR;
+            }
         }
 
         $this->writeModuleFile($moduleBase . '/Config/Module.php', ModuleScaffoldTemplateLibrary::buildManifestSource($moduleName, $moduleKey));

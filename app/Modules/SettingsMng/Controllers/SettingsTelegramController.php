@@ -51,26 +51,26 @@ final class SettingsTelegramController extends WebBaseController
     {
         $user = function_exists('auth') ? auth()->user() : null;
         if (! $user || (! $user->inGroup('superadmin') && ! $user->can('settings.action'))) {
-            return $this->jsonResponse([
+            return $this->csrfJsonResponse([
                 'success'    => false,
                 'error_code' => 'FORBIDDEN',
                 'message'    => lang('Settings.no_save_access'),
             ], 403);
         }
 
-        $payload        = $this->readPayload();
+        $payload        = SettingsValidation::normalizeInput($this->readJsonOrPostPayload());
         $validationData = [
-            'chat_id'                => trim((string) ($payload['chat_id'] ?? ($payload['chatId'] ?? ''))),
-            'cooldown_minutes'       => (string) ($payload['cooldown_minutes'] ?? ($payload['cooldownMinutes'] ?? '5')),
-            'failed_login_threshold' => (string) ($payload['failed_login_threshold'] ?? ($payload['failedLoginThreshold'] ?? '3')),
-            'login_mode'             => strtolower(trim((string) ($payload['login_mode'] ?? ($payload['loginMode'] ?? 'admin_only')))),
-            'imap_interval_minutes'  => (string) ($payload['imap_interval_minutes'] ?? ($payload['imapIntervalMinutes'] ?? '120')),
+            'chat_id'                => trim($this->resolveScalarField($payload, 'chat_id', 'chatId', '')),
+            'cooldown_minutes'       => $this->resolveScalarField($payload, 'cooldown_minutes', 'cooldownMinutes', '5'),
+            'failed_login_threshold' => $this->resolveScalarField($payload, 'failed_login_threshold', 'failedLoginThreshold', '3'),
+            'login_mode'             => strtolower(trim($this->resolveScalarField($payload, 'login_mode', 'loginMode', 'admin_only'))),
+            'imap_interval_minutes'  => $this->resolveScalarField($payload, 'imap_interval_minutes', 'imapIntervalMinutes', '120'),
         ];
 
         if (! $this->validateData($validationData, SettingsValidation::telegramConfigRules())) {
             $errors = $this->validator->getErrors();
 
-            return $this->jsonResponse([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => reset($errors) ?: lang('Settings.telegram.val_chat_id_invalid'),
                 'errors'  => $errors,
@@ -84,7 +84,7 @@ final class SettingsTelegramController extends WebBaseController
         if ($enabledFlag && $validationData['chat_id'] === '') {
             $missingChatMsg = lang('Settings.telegram.test_missing_chat_id');
 
-            return $this->jsonResponse([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => $missingChatMsg,
                 'errors'  => ['chat_id' => $missingChatMsg],
@@ -99,7 +99,7 @@ final class SettingsTelegramController extends WebBaseController
             $this->buildAuditSnapshot($saved)
         );
 
-        return $this->jsonResponse([
+        return $this->csrfJsonResponse([
             'success'      => true,
             'message'      => lang('Settings.telegram.saved_msg'),
             'tgConfig'     => $saved,
@@ -117,22 +117,23 @@ final class SettingsTelegramController extends WebBaseController
     {
         $user = function_exists('auth') ? auth()->user() : null;
         if (! $user || (! $user->inGroup('superadmin') && ! $user->can('settings.action'))) {
-            return $this->jsonResponse([
+            return $this->csrfJsonResponse([
                 'success'    => false,
                 'error_code' => 'FORBIDDEN',
                 'message'    => lang('Settings.no_save_access'),
             ], 403);
         }
 
-        $payload        = $this->readPayload();
+        $payload        = SettingsValidation::normalizeInput($this->readJsonOrPostPayload());
+        $rawChatId      = $payload['chat_id'] ?? $payload['chatId'] ?? '';
         $validationData = [
-            'chat_id' => trim((string) ($payload['chat_id'] ?? ($payload['chatId'] ?? ''))),
+            'chat_id' => trim(is_scalar($rawChatId) ? (string) $rawChatId : ''),
         ];
 
         if (! $this->validateData($validationData, SettingsValidation::telegramTestRules())) {
             $errors = $this->validator->getErrors();
 
-            return $this->jsonResponse([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => reset($errors) ?: lang('Settings.telegram.val_chat_id_invalid'),
                 'errors'  => $errors,
@@ -141,52 +142,32 @@ final class SettingsTelegramController extends WebBaseController
 
         $res = TelegramAlertLibrary::sendTestMessage($validationData['chat_id']);
 
-        return $this->jsonResponse([
+        return $this->csrfJsonResponse([
             'success' => $res['ok'],
             'message' => $res['message'],
         ], $res['ok'] ? 200 : 422);
     }
 
     /**
-     * Reads JSON or POST parameters cleanly without using `getVar()`.
+     * Resolves a scalar string field from primary or fallback keys without array-to-string conversion errors.
      *
-     * @return array<string, mixed>
+     * @param array<string, mixed> $payload  Normalized input map
+     * @param string               $primary  Primary snake_case key
+     * @param string               $fallback Fallback camelCase key
+     * @param string               $default  Default value when missing or non-scalar
+     *
+     * @return string
      */
-    private function readPayload(): array
+    private function resolveScalarField(array $payload, string $primary, string $fallback, string $default): string
     {
-        try {
-            $json = $this->request->getJSON(true);
-            if (is_array($json)) {
-                return $json;
-            }
-        } catch (\Throwable $e) {
-            // Fall back to POST parameters when body is form-encoded
+        if (isset($payload[$primary]) && is_scalar($payload[$primary])) {
+            return (string) $payload[$primary];
+        }
+        if (isset($payload[$fallback]) && is_scalar($payload[$fallback])) {
+            return (string) $payload[$fallback];
         }
 
-        $post = $this->request->getPost();
-
-        return is_array($post) ? $post : [];
-    }
-
-    /**
-     * Sends a JSON response with fresh CSRF hash in payload and `X-CSRF-TOKEN` header.
-     *
-     * @param array<string, mixed> $payload    JSON payload array
-     * @param int                  $statusCode HTTP status code
-     *
-     * @return ResponseInterface
-     */
-    private function jsonResponse(array $payload, int $statusCode = 200): ResponseInterface
-    {
-        $hash                 = csrf_hash();
-        $payload['csrfHash']  = $hash;
-        $payload['csrfToken'] = $hash;
-
-        return $this->response
-            ->setStatusCode($statusCode)
-            ->noCache()
-            ->setHeader(csrf_header(), $hash)
-            ->setJSON($payload);
+        return $default;
     }
 
     /**

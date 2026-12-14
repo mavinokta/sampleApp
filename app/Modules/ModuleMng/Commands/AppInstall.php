@@ -120,7 +120,9 @@ final class AppInstall extends BaseCommand
             }
             CLI::write('[PASS] 2. Database migrations (Shield, Settings & 8 Core Modules) executed', 'green');
         } catch (\Throwable $e) {
-            CLI::write('[WARN] Migration runner notice: ' . $e->getMessage(), 'yellow');
+            CLI::error('[FAIL] 2. Database migrations failed: ' . $e->getMessage());
+
+            return EXIT_ERROR;
         }
 
         // 3. Synchronize Core Modules (ModuleMng first so `systemmodules` table exists)
@@ -130,7 +132,9 @@ final class AppInstall extends BaseCommand
             if (! empty($res['success'])) {
                 CLI::write("  ✔ Core module synchronized: {$coreKey}", 'green');
             } else {
-                CLI::write("  ⚠ Core module notice ({$coreKey}): " . ($res['message'] ?? ''), 'yellow');
+                CLI::error("[FAIL] Core module synchronization failed ({$coreKey}): " . ($res['message'] ?? 'Unknown error'));
+
+                return EXIT_ERROR;
             }
         }
 
@@ -183,9 +187,9 @@ final class AppInstall extends BaseCommand
     {
         $db          = \Config\Database::connect();
         $groupsTable = config('Auth')->tables['groups_users'] ?? 'shield_auth_groups_users';
-        $usersTable  = config('Auth')->tables['users'] ?? 'users';
+        $usersTable  = config('Auth')->tables['users'] ?? 'shield_users';
 
-        $explicitEmail = trim((string) ($params['email'] ?? CLI::getOption('email') ?? ''));
+        $explicitEmail = trim($this->resolveOptionValue($params, 'email'));
 
         if ($explicitEmail === '' && $db->tableExists($groupsTable) && $db->tableExists($usersTable)) {
             $existingSuper = $db->table($groupsTable . ' gu')
@@ -204,11 +208,11 @@ final class AppInstall extends BaseCommand
         }
 
         $email    = $explicitEmail !== '' ? $explicitEmail : trim((string) CLI::prompt('Superadmin Email', 'admin@example.com'));
-        $username = trim((string) ($params['username'] ?? CLI::getOption('username') ?? ''));
+        $username = trim($this->resolveOptionValue($params, 'username'));
         if ($username === '') {
             $username = trim((string) CLI::prompt('Superadmin Username', 'superadmin'));
         }
-        $password = (string) ($params['password'] ?? CLI::getOption('password') ?? '');
+        $password = $this->resolveOptionValue($params, 'password');
         if ($password === '') {
             $password = (string) CLI::prompt('Superadmin Password (min 8 chars)');
         }
@@ -247,5 +251,40 @@ final class AppInstall extends BaseCommand
         CLI::write("[PASS] 4. Superadmin account created ({$email} / ID #{$user->id})", 'green');
 
         return true;
+    }
+
+    /**
+     * Resolves a CLI option supporting both `--name value` and `--name=value` syntax.
+     *
+     * @param array<int|string, string|null> $params CLI parameters
+     * @param string                         $name   Option name without leading dashes
+     *
+     * @return string Option value or empty string when omitted
+     */
+    private function resolveOptionValue(array $params, string $name): string
+    {
+        if (isset($params[$name]) && is_string($params[$name]) && $params[$name] !== '') {
+            return $params[$name];
+        }
+
+        $cliVal = CLI::getOption($name);
+        if (is_string($cliVal) && $cliVal !== '') {
+            return $cliVal;
+        }
+
+        $prefix = $name . '=';
+        foreach (array_keys($params) as $key) {
+            if (is_string($key) && str_starts_with($key, $prefix)) {
+                return substr($key, strlen($prefix));
+            }
+        }
+
+        foreach (array_keys(CLI::getOptions()) as $optKey) {
+            if (is_string($optKey) && str_starts_with($optKey, $prefix)) {
+                return substr($optKey, strlen($prefix));
+            }
+        }
+
+        return '';
     }
 }

@@ -185,7 +185,7 @@ final class SettingsController extends WebBaseController
         if ($this->wantsJsonResponse()) {
             $healthService = $this->healthService ?? new SettingsHealthService();
 
-            return $this->jsonResponse([
+            return $this->csrfJsonResponse([
                 'success'      => true,
                 'message'      => lang('Settings.cache_cleared_msg'),
                 'healthData'   => $healthService->getSystemHealthData(),
@@ -214,7 +214,7 @@ final class SettingsController extends WebBaseController
         $allowed    = array_keys($options);
 
         if (! $this->validateData($normalized, SettingsValidation::landingThemeRules($allowed))) {
-            return $this->jsonResponse([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('Settings.invalid_landing'),
                 'errors'  => $this->validator->getErrors(),
@@ -237,7 +237,7 @@ final class SettingsController extends WebBaseController
 
         $freshSettings = SettingsStateLibrary::getSiteSettings();
 
-        return $this->jsonResponse([
+        return $this->csrfJsonResponse([
             'success'      => true,
             'theme'        => $theme,
             'message'      => lang('Settings.landing_updated') . ($options[$theme]['shortTitle'] ?? $theme),
@@ -264,8 +264,9 @@ final class SettingsController extends WebBaseController
         $currentHash     = SettingsStateLibrary::computeSettingsHash($currentSettings);
 
         if ($expectedHash !== '' && ! hash_equals($currentHash, $expectedHash)) {
-            return $this->jsonResponse([
+            return $this->csrfJsonResponse([
                 'success'      => false,
+                'conflict'     => true,
                 'error_code'   => 'CONFLICT',
                 'message'      => lang('Settings.conflict_err'),
                 'settings'     => $currentSettings,
@@ -280,7 +281,7 @@ final class SettingsController extends WebBaseController
         if (! $this->validateData($normalized, SettingsValidation::rules($allowedLanding, $allowedLanguages))) {
             $errors = $this->validator->getErrors();
 
-            return $this->jsonResponse([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => implode(' ', $errors),
                 'errors'  => $errors,
@@ -295,7 +296,7 @@ final class SettingsController extends WebBaseController
         $newEngine   = session()->get('frontend_engine') ?? $newSettings['defaultEngine'];
         $newLang     = session()->get('lang') ?? session()->get('language') ?? $newSettings['defaultLanguage'];
 
-        return $this->jsonResponse([
+        return $this->csrfJsonResponse([
             'success'            => true,
             'message'            => lang('Settings.updated_success'),
             'settings'           => $newSettings,
@@ -319,9 +320,10 @@ final class SettingsController extends WebBaseController
         }
 
         $rawPayload = $this->readRequestPayload();
-        $inlinePwd  = (string) ($rawPayload['sudo_password'] ?? '');
+        $rawPwd     = $rawPayload['sudo_password'] ?? $rawPayload['sudoPassword'] ?? null;
+        $inlinePwd  = is_scalar($rawPwd) ? (string) $rawPwd : null;
         if (! SudoModeLibrary::ensureConfirmedOrVerify($inlinePwd)) {
-            return $this->jsonResponse([
+            return $this->csrfJsonResponse([
                 'success'      => false,
                 'error_code'   => 'SUDO_REQUIRED',
                 'sudoRequired' => true,
@@ -330,11 +332,13 @@ final class SettingsController extends WebBaseController
         }
 
         $oldProfiles  = HostProfileLibrary::getProfiles();
-        $expectedHash = trim((string) ($rawPayload['expected_host_hash'] ?? ''));
+        $rawExpected  = $rawPayload['expected_host_hash'] ?? '';
+        $expectedHash = trim(is_scalar($rawExpected) ? (string) $rawExpected : '');
         $currentHash  = SettingsStateLibrary::computeHostProfilesHash($oldProfiles);
         if ($expectedHash !== '' && ! hash_equals($currentHash, $expectedHash)) {
-            return $this->jsonResponse([
+            return $this->csrfJsonResponse([
                 'success'          => false,
+                'conflict'         => true,
                 'error_code'       => 'CONFLICT',
                 'message'          => lang('Settings.hosts_conflict_err'),
                 'hostProfiles'     => $oldProfiles,
@@ -347,7 +351,7 @@ final class SettingsController extends WebBaseController
         $result      = HostProfileLibrary::sanitizeAndValidateProfiles($rawProfiles, $currentHost);
 
         if (! $result['ok']) {
-            return $this->jsonResponse([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => $result['error'],
             ], 422);
@@ -364,7 +368,7 @@ final class SettingsController extends WebBaseController
         $savedProfiles = HostProfileLibrary::getProfiles();
         SettingsStateLibrary::logHostProfilesDiff($oldProfiles, $savedProfiles);
 
-        return $this->jsonResponse([
+        return $this->csrfJsonResponse([
             'success'          => true,
             'message'          => lang('Settings.hosts_saved_msg'),
             'hostProfiles'     => $savedProfiles,
@@ -387,9 +391,10 @@ final class SettingsController extends WebBaseController
         }
 
         $raw       = $this->readRequestPayload();
-        $inlinePwd = (string) ($raw['sudo_password'] ?? '');
+        $rawPwd    = $raw['sudo_password'] ?? $raw['sudoPassword'] ?? null;
+        $inlinePwd = is_scalar($rawPwd) ? (string) $rawPwd : null;
         if (! SudoModeLibrary::ensureConfirmedOrVerify($inlinePwd)) {
-            return $this->jsonResponse([
+            return $this->csrfJsonResponse([
                 'success'      => false,
                 'error_code'   => 'SUDO_REQUIRED',
                 'sudoRequired' => true,
@@ -398,11 +403,13 @@ final class SettingsController extends WebBaseController
         }
 
         $oldPolicy         = SecurityPolicyLibrary::getPolicy();
-        $expectedPolicy    = trim((string) ($raw['expected_policy_hash'] ?? ''));
+        $rawExpectedPolicy = $raw['expected_policy_hash'] ?? '';
+        $expectedPolicy    = trim(is_scalar($rawExpectedPolicy) ? (string) $rawExpectedPolicy : '');
         $currentPolicyHash = SettingsStateLibrary::computeSecurityPolicyHash($oldPolicy);
         if ($expectedPolicy !== '' && ! hash_equals($currentPolicyHash, $expectedPolicy)) {
-            return $this->jsonResponse([
+            return $this->csrfJsonResponse([
                 'success'            => false,
+                'conflict'           => true,
                 'error_code'         => 'CONFLICT',
                 'message'            => lang('Settings.conflict_err'),
                 'securityPolicy'     => $oldPolicy,
@@ -410,12 +417,12 @@ final class SettingsController extends WebBaseController
             ], 409);
         }
 
-        unset($raw['sudo_password'], $raw['expected_policy_hash']);
+        unset($raw['sudo_password'], $raw['sudoPassword'], $raw['expected_policy_hash']);
         $normalized = SettingsValidation::normalizeInput($raw);
         if (! $this->validateData($normalized, SettingsValidation::securityPolicyRules())) {
             $errors = $this->validator->getErrors();
 
-            return $this->jsonResponse([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => implode(' ', $errors),
                 'errors'  => $errors,
@@ -425,7 +432,7 @@ final class SettingsController extends WebBaseController
         $saved = SecurityPolicyLibrary::savePolicy($normalized);
         SettingsStateLibrary::logSettingsDiff($oldPolicy, $saved);
 
-        return $this->jsonResponse([
+        return $this->csrfJsonResponse([
             'success'            => true,
             'message'            => lang('Settings.sec_policy.saved_msg'),
             'securityPolicy'     => $saved,
@@ -502,27 +509,7 @@ final class SettingsController extends WebBaseController
      */
     private function readRequestPayload(): array
     {
-        $contentType = $this->request->getHeaderLine('Content-Type');
-        if (str_contains($contentType, 'application/json')) {
-            $json = $this->request->getJSON(true);
-
-            return is_array($json) ? $json : [];
-        }
-
-        $post = $this->request->getPost();
-
-        return is_array($post) ? $post : [];
-    }
-
-    /**
-     * Determines whether the incoming request expects a JSON response.
-     *
-     * @return bool
-     */
-    private function wantsJsonResponse(): bool
-    {
-        return $this->request->isAJAX()
-            || str_contains(strtolower($this->request->getHeaderLine('Accept')), 'application/json');
+        return $this->readJsonOrPostPayload();
     }
 
     /**
@@ -534,31 +521,10 @@ final class SettingsController extends WebBaseController
      */
     private function forbiddenJson(string $message): ResponseInterface
     {
-        return $this->jsonResponse([
+        return $this->csrfJsonResponse([
             'success'    => false,
             'error_code' => 'FORBIDDEN',
             'message'    => $message,
         ], 403);
-    }
-
-    /**
-     * Emits a no-cache JSON response with synchronized CSRF token header and payload fields.
-     *
-     * @param array<string, mixed> $payload    JSON body fields
-     * @param int                  $statusCode HTTP status code
-     *
-     * @return ResponseInterface
-     */
-    private function jsonResponse(array $payload, int $statusCode = 200): ResponseInterface
-    {
-        $hash                 = csrf_hash();
-        $payload['csrfToken'] = $hash;
-        $payload['csrfHash']  = $hash;
-
-        return $this->response
-            ->noCache()
-            ->setStatusCode($statusCode)
-            ->setHeader(csrf_header(), $hash)
-            ->setJSON($payload);
     }
 }

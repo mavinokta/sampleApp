@@ -185,7 +185,7 @@ final class MenuLangMngController extends WebBaseController
             return $this->jsonResponse(['success' => false, 'message' => lang('MenuMng.access_denied')], 403);
         }
 
-        $payload      = $this->request->getJSON(true) ?? ($this->request->getPost() ?: []);
+        $payload      = $this->readJsonOrPostPayload();
         $groupKey     = trim((string) ($payload['group_key'] ?? 'all'));
         $items        = is_array($payload['items'] ?? null) ? $payload['items'] : [];
         $expectedHash = trim((string) ($payload['expected_snapshot_hash'] ?? ''));
@@ -206,7 +206,7 @@ final class MenuLangMngController extends WebBaseController
         if ($orderedRows !== []) {
             $currentSnapshotHash = $this->computeSnapshotHash($orderedRows);
             if ($expectedHash === '' || ! hash_equals($currentSnapshotHash, $expectedHash)) {
-                return $this->jsonResponse(['success' => false, 'message' => lang('MenuMng.conflict_error')], 409);
+                return $this->jsonResponse(['success' => false, 'conflict' => true, 'message' => lang('MenuMng.conflict_error')], 409);
             }
         }
 
@@ -331,7 +331,7 @@ final class MenuLangMngController extends WebBaseController
             return $this->jsonResponse(['success' => false, 'message' => lang('MenuMng.access_denied')], 403);
         }
 
-        $payload   = $this->request->getJSON(true) ?? ($this->request->getPost() ?: []);
+        $payload   = $this->readJsonOrPostPayload();
         $languages = $payload['languages'] ?? null;
 
         if (! is_array($languages) || $languages === []) {

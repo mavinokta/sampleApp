@@ -294,6 +294,10 @@ final class Ci4AuditDatabaseAndMvcLibrary
                     if (preg_match('/\bdb_connect\s*\(/', $codeOnly)) {
                         $failures[] = "{$relPath}: Controller içinde 'db_connect()' kullanımı yasaktır; Model üzerinden işlem yapılmalı";
                     }
+                    $failures = array_merge(
+                        $failures,
+                        Ci4AuditCoreChecksLibrary::auditCoreControllerStandards($mod, $relPath, $src, $codeOnly)
+                    );
                     if (preg_match('/^\s*namespace\s+([^;]+);/m', $src, $nsM)
                         && preg_match('/^\s*(?:(?:final|abstract)\s+)?class\s+([A-Za-z0-9_]+)/m', $src, $clM)
                     ) {
@@ -521,6 +525,13 @@ final class Ci4AuditDatabaseAndMvcLibrary
                             $failures[] = "{$relPath} (satır {$tok[2]}): Türkçe yorum bulundu";
                             break;
                         }
+                    }
+
+                    if ($subDir === 'Commands') {
+                        $failures = array_merge(
+                            $failures,
+                            Ci4AuditCoreChecksLibrary::auditCommandClassStandards($mod, $relPath, $src, $codeOnly)
+                        );
                     }
                 }
             }

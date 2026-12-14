@@ -24,28 +24,60 @@ use Psr\Log\LoggerInterface;
  */
 final class ProfileController extends WebBaseController
 {
-    /** @var ProfileModel */
+    /**
+     * Profile database model instance.
+     *
+     * @var ProfileModel
+     */
     protected ProfileModel $profileModel;
 
-    /** @var UserModel */
+    /**
+     * Shield user model instance.
+     *
+     * @var UserModel
+     */
     protected UserModel $userModel;
 
-    /** @var UserEmailVerificationModel */
+    /**
+     * Email verification and Google link model instance.
+     *
+     * @var UserEmailVerificationModel
+     */
     protected UserEmailVerificationModel $verificationModel;
 
-    /** @var string */
+    /**
+     * View root folder name.
+     *
+     * @var string
+     */
     protected string $viewFolder = 'profile';
 
-    /** @var string */
+    /**
+     * Active sub-view folder name.
+     *
+     * @var string
+     */
     protected string $subViewFolder = 'profile';
 
-    /** @var ProfileService */
+    /**
+     * Profile data normalization service instance.
+     *
+     * @var ProfileService
+     */
     protected ProfileService $profileService;
 
-    /** @var LocationService */
+    /**
+     * Country, city, and state lookup service instance.
+     *
+     * @var LocationService
+     */
     protected LocationService $locationService;
 
-    /** @var ProfileViewPayloadLibrary */
+    /**
+     * Shared view payload builder library instance.
+     *
+     * @var ProfileViewPayloadLibrary
+     */
     protected ProfileViewPayloadLibrary $payloadLibrary;
 
     /**
@@ -76,9 +108,7 @@ final class ProfileController extends WebBaseController
      */
     protected function wantsJson(): bool
     {
-        return $this->request->isAJAX()
-            || ($this->request->hasHeader('X-Requested-With') && $this->request->header('X-Requested-With')->getValue() === 'XMLHttpRequest')
-            || str_contains(strtolower($this->request->getHeaderLine('Accept')), 'application/json');
+        return $this->wantsJsonResponse();
     }
 
     /**
@@ -299,8 +329,12 @@ final class ProfileController extends WebBaseController
             return $this->respondOrRedirect(false, lang('Profile.profile_not_found'), 404, '');
         }
 
-        // Optimistic Concurrency Check (`expectedUpdatedAt`)
-        $expectedUpdatedAt = trim((string) ($this->request->getPost('expectedUpdatedAt') ?? ''));
+        // Optimistic Concurrency Check (`expected_updated_at` / `expectedUpdatedAt`)
+        $expectedUpdatedAt = trim((string) (
+            $this->request->getPost('expected_updated_at')
+            ?? $this->request->getPost('expectedUpdatedAt')
+            ?? ''
+        ));
         $currentUpdatedAt  = trim((string) ($profile->updated_at ?? ''));
         if ($expectedUpdatedAt !== '' && $currentUpdatedAt !== '' && $expectedUpdatedAt !== $currentUpdatedAt) {
             if ($this->wantsJson()) {

@@ -48,6 +48,13 @@ final class RoleMngSelfTest extends BaseCommand
     protected $description = 'Read-only security and integrity self-test suite for the RoleMng module.';
 
     /**
+     * Spark command usage syntax.
+     *
+     * @var string
+     */
+    protected $usage = 'rolemng:selftest';
+
+    /**
      * Number of failed checks.
      *
      * @var int
@@ -103,6 +110,7 @@ final class RoleMngSelfTest extends BaseCommand
      */
     public function run(array $params): int
     {
+        $this->fail     = 0;
         $origReq        = service('request');
         $prevEngine     = session()->get('frontend_engine');
         $origPhpLocale  = class_exists(\Locale::class) ? \Locale::getDefault() : 'en';
@@ -373,7 +381,7 @@ final class RoleMngSelfTest extends BaseCommand
                 && str_contains($routesContent, "groupsList', ['filter' => ['custom_permission:rolemng.access', 'session', 'throttle:60,60,rolemng_read']]")
                 && str_contains($routesContent, "index/\$1', ['filter' => ['custom_permission:rolemng.view,rolemng.action', 'session', 'throttle:60,60,rolemng_read']]")
                 && str_contains($ctrlContent, "'error_code' => 'FORBIDDEN'")
-                && str_contains($ctrlContent, 'setStatusCode(409)')
+                && (str_contains($ctrlContent, 'setStatusCode(409)') || str_contains($ctrlContent, '], 409)'))
                 && str_contains($contentPhp, 'window.vueFlash')
                 && str_contains($contentPhp, 'groupMatrixHashes')
                 && ! str_contains($contentPhp, "config('Security')");
@@ -442,6 +450,7 @@ final class RoleMngSelfTest extends BaseCommand
             Services::resetSingle('security');
             Services::resetSingle('response');
             Services::resetSingle('renderer');
+            Services::resetSingle('validation');
             Services::resetSingle('language');
             service('language')->setLocale($origAppLocale);
             if (class_exists(\Locale::class)) {

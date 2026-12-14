@@ -40,6 +40,13 @@ final class ThemeMngSelfTest extends BaseCommand
     protected $description = 'Runs automated CI4 User Guide & Gold Standard compliance checks for the ThemeMng module.';
 
     /**
+     * Spark command usage syntax.
+     *
+     * @var string
+     */
+    protected $usage = 'thememng:selftest';
+
+    /**
      * Number of passed checks.
      *
      * @var int
@@ -62,6 +69,9 @@ final class ThemeMngSelfTest extends BaseCommand
      */
     public function run(array $params): int
     {
+        $this->passed = 0;
+        $this->failed = 0;
+
         CLI::write('==================================================================', 'cyan');
         CLI::write(' ThemeMng Module — Official CI4 & Gold Standard Self-Test', 'cyan');
         CLI::write('==================================================================', 'cyan');
@@ -76,6 +86,7 @@ final class ThemeMngSelfTest extends BaseCommand
             'Config/Events.php',
             'Controllers/Home.php',
             'Controllers/WebBaseController.php',
+            'Libraries/BrandFaviconSvgLibrary.php',
             'Libraries/LangFlagSvgLibrary.php',
             'Libraries/LayoutViewData.php',
             'Libraries/PublicLayoutContextLibrary.php',
@@ -110,10 +121,14 @@ final class ThemeMngSelfTest extends BaseCommand
             'Frontend/views/DashboardView.vue',
             'Language/tr/App.php',
             'Language/en/App.php',
+            'Language/de/App.php',
             'Language/tr/ThemeMng.php',
             'Language/en/ThemeMng.php',
-            'README.md',
+            'Language/de/ThemeMng.php',
         ];
+        if (ENVIRONMENT !== 'production') {
+            $requiredFiles[] = 'README.md';
+        }
         $coreShellFiles = [
             ROOTPATH . 'frontend/src/composables/useTheme.js',
             ROOTPATH . 'frontend/src/utils/sidebarTheme.js',
