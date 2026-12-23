@@ -105,7 +105,7 @@ const { t } = useI18n()
       <form @submit.prevent="emit('submit-sudo')" class="space-y-4">
         <div class="space-y-1.5">
           <label class="form-label text-xs">{{ t('Profile.sudo_password_label') }} <span class="text-error">*</span></label>
-          <input type="password" v-model="sudoModalState.password" maxlength="255" class="form-control" required />
+          <input type="password" v-model="sudoModalState.password" maxlength="72" class="form-control" required />
         </div>
         <div class="form-actions">
           <button type="button" @click="emit('close-sudo')" class="btn-outline text-xs">{{ t('App.action.cancel') }}</button>

@@ -9,6 +9,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { usePageRouter, navigateTo } from '@/composables/usePageRouter'
 import { useI18n } from '@/composables/useI18n'
 import { toSafeHref } from '@/utils/formatters'
+import { withAppBasePath } from '@/utils/globalCsrf'
 import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
 import { legalmngFetchJson, isLegalMngCancel } from '../utils/legalmngHttp'
 import LEGALMNG_API from '../utils/legalmngApi'
@@ -21,7 +22,7 @@ if (typeof window !== 'undefined' && window.__LEGAL_PUBLIC_STATE__) {
   window.__LEGAL_PUBLIC_STATE__ = null
 }
 
-const siteTitle = ref(ssrState?.siteTitle || 'Platform')
+const siteTitle = ref(ssrState?.siteTitle || t('App.fallback_brand.title'))
 const activeLang = ref(ssrState?.activeLang || document.documentElement.lang || 'tr')
 const pages = ref(Array.isArray(ssrState?.pages) ? ssrState.pages : [])
 const canManage = ref(Boolean(ssrState?.canManage))
@@ -160,7 +161,7 @@ onUnmounted(() => {
 
           <a
             v-if="canManage"
-            href="/legalmng"
+            :href="withAppBasePath('/legalmng')"
             @click.prevent="navigateTo('/legalmng')"
             class="btn"
           >

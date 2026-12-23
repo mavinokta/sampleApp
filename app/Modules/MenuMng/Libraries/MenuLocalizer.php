@@ -132,7 +132,7 @@ final class MenuLocalizer
                 $raw = [
                     ['code' => 'tr', 'name' => ['tr' => 'Türkçe', 'en' => 'Turkish'], 'order' => 1, 'status' => 1],
                     ['code' => 'en', 'name' => ['tr' => 'İngilizce', 'en' => 'English'], 'order' => 2, 'status' => 1],
-                    ['code' => 'de', 'name' => ['tr' => 'Almanca', 'en' => 'German'], 'order' => 3, 'status' => 1],
+                    ['code' => 'de', 'name' => ['tr' => 'Almanca', 'en' => 'German', 'de' => 'Deutsch'], 'order' => 3, 'status' => 1],
                 ];
             }
 
@@ -340,6 +340,8 @@ final class MenuLocalizer
                     $trCfg = require $manifestFile;
                     $langService->setLocale('en');
                     $enCfg = require $manifestFile;
+                    $langService->setLocale('de');
+                    $deCfg = require $manifestFile;
 
                     if (! is_array($trCfg) || ! is_array($enCfg)) {
                         continue;
@@ -347,15 +349,17 @@ final class MenuLocalizer
 
                     $trMenus = is_array($trCfg['menus'] ?? null) ? $trCfg['menus'] : [];
                     $enMenus = is_array($enCfg['menus'] ?? null) ? $enCfg['menus'] : [];
+                    $deMenus = is_array($deCfg['menus'] ?? null) ? $deCfg['menus'] : [];
 
                     foreach ($trMenus as $gIdx => $trGroup) {
                         if (! is_array($trGroup)) {
                             continue;
                         }
                         $enGroup  = is_array($enMenus[$gIdx] ?? null) ? $enMenus[$gIdx] : [];
+                        $deGroup  = is_array($deMenus[$gIdx] ?? null) ? $deMenus[$gIdx] : [];
                         $trHeader = trim((string) ($trGroup['header'] ?? ''));
                         $enHeader = trim((string) ($enGroup['header'] ?? $trHeader));
-                        $deHeader = trim((string) ($trGroup['header_lang']['de'] ?? $enHeader));
+                        $deHeader = trim((string) ($deGroup['header'] ?? ($trGroup['header_lang']['de'] ?? $enHeader)));
 
                         if ($trHeader !== '') {
                             $headerEntry        = ['tr' => $trHeader, 'en' => $enHeader, 'de' => $deHeader];
@@ -363,13 +367,21 @@ final class MenuLocalizer
                             if ($enHeader !== '') {
                                 $headers[$enHeader] = $headerEntry;
                             }
+                            if ($deHeader !== '') {
+                                $headers[$deHeader] = $headerEntry;
+                            }
                         }
 
                         $enByPath = [];
                         foreach ((array) ($enGroup['items'] ?? []) as $enItem) {
                             if (is_array($enItem) && ! empty($enItem['path'])) {
-                                $p = '/' . ltrim(trim((string) $enItem['path']), '/');
-                                $enByPath[$p] = $enItem;
+                                $enByPath['/' . ltrim(trim((string) $enItem['path']), '/')] = $enItem;
+                            }
+                        }
+                        $deByPath = [];
+                        foreach ((array) ($deGroup['items'] ?? []) as $deItem) {
+                            if (is_array($deItem) && ! empty($deItem['path'])) {
+                                $deByPath['/' . ltrim(trim((string) $deItem['path']), '/')] = $deItem;
                             }
                         }
 
@@ -379,15 +391,10 @@ final class MenuLocalizer
                             }
                             $cleanPath = '/' . ltrim(trim((string) $trItem['path']), '/');
                             $trTitle   = trim((string) ($trItem['title'] ?? ''));
-                            $enItem    = $enByPath[$cleanPath] ?? [];
-                            $enTitle   = trim((string) ($enItem['title'] ?? $trTitle));
-                            $deTitle   = trim((string) ($trItem['title_lang']['de'] ?? $enTitle));
+                            $enTitle   = trim((string) (($enByPath[$cleanPath]['title'] ?? null) ?: $trTitle));
+                            $deTitle   = trim((string) (($deByPath[$cleanPath]['title'] ?? null) ?: ($trItem['title_lang']['de'] ?? $enTitle)));
 
-                            $routes[$cleanPath] = [
-                                'tr' => $trTitle,
-                                'en' => $enTitle,
-                                'de' => $deTitle,
-                            ];
+                            $routes[$cleanPath] = ['tr' => $trTitle, 'en' => $enTitle, 'de' => $deTitle];
                         }
                     }
                 }
@@ -519,18 +526,20 @@ final class MenuLocalizer
     {
         $resolvedLocale = $locale !== null ? trim($locale) : '';
         if ($resolvedLocale === '') {
-            $langLocale  = function_exists('service') ? (string) service('language')->getLocale() : '';
-            $sessionLang = function_exists('session') ? (string) (session()->get('lang') ?? '') : '';
-            $defaultLang = function_exists('setting') ? (string) (setting('Site.defaultLanguage') ?? '') : '';
-
-            if (trim($langLocale) !== '') {
+            $langLocale = function_exists('service') ? trim((string) service('language')->getLocale()) : '';
+            if ($langLocale !== '') {
                 $resolvedLocale = $langLocale;
-            } elseif (trim($sessionLang) !== '') {
-                $resolvedLocale = $sessionLang;
-            } elseif (trim($defaultLang) !== '') {
-                $resolvedLocale = $defaultLang;
             } else {
-                $resolvedLocale = 'tr';
+                $hasSession  = session_status() === PHP_SESSION_ACTIVE;
+                $sessionLang = ($hasSession && function_exists('session')) ? trim((string) (session()->get('lang') ?? '')) : '';
+                $defaultLang = function_exists('setting') ? trim((string) (setting('Site.defaultLanguage') ?? '')) : '';
+                if ($sessionLang !== '') {
+                    $resolvedLocale = $sessionLang;
+                } elseif ($defaultLang !== '') {
+                    $resolvedLocale = $defaultLang;
+                } else {
+                    $resolvedLocale = 'tr';
+                }
             }
         }
         $activeLocale = strtolower(trim($resolvedLocale));
@@ -606,15 +615,15 @@ final class MenuLocalizer
 
         $matchedMod = null;
 
-        if (in_array($title, ['Ana Sayfa', 'Ana sayfa', 'Home', lang('MenuMng.seed.header_home')], true) || $rootRoute === '/' || $rootRoute === '/dashboard') {
+        if (in_array($title, ['Ana Sayfa', 'Ana sayfa', 'Home', 'Startseite', lang('MenuMng.seed.header_home')], true) || $rootRoute === '/' || $rootRoute === '/dashboard') {
             $matchedMod = $installed['thememng'] ?? null;
             $defIcon    = 'pi pi-home';
             $defColor   = (string) ($matchedMod['color'] ?? 'brand');
-        } elseif (in_array($title, ['Kullanıcı Yönetimi', 'User Management', lang('MenuMng.seed.header_usermng')], true)) {
+        } elseif (in_array($title, ['Kullanıcı Yönetimi', 'User Management', 'Benutzerverwaltung', lang('MenuMng.seed.header_usermng')], true)) {
             $matchedMod = $installed['usermng'] ?? null;
             $defIcon    = (string) ($matchedMod['icon'] ?? 'pi pi-users');
             $defColor   = (string) ($matchedMod['color'] ?? 'indigo');
-        } elseif (in_array($title, ['Ayarlar', 'Settings', 'Sistem Yönetimi', 'System Management', lang('MenuMng.seed.header_settings')], true)) {
+        } elseif (in_array($title, ['Ayarlar', 'Settings', 'Einstellungen', 'Sistem Yönetimi', 'System Management', 'Systemverwaltung', lang('MenuMng.seed.header_settings')], true)) {
             $matchedMod = $installed['settingsmng'] ?? null;
             $defIcon    = (string) ($matchedMod['icon'] ?? 'pi pi-sliders-h');
             $defColor   = (string) ($matchedMod['color'] ?? 'brand');

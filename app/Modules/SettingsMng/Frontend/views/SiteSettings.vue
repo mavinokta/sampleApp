@@ -8,6 +8,7 @@ import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
 import { useI18n } from '@/composables/useI18n'
 import { navigateTo } from '@/composables/usePageRouter'
+import { withAppBasePath } from '@/utils/globalCsrf'
 import settingsHttp from '../utils/settingsHttp'
 import { SETTINGS_API } from '../utils/settingsApi'
 import {
@@ -39,7 +40,7 @@ const landingOptions = ref(
 const availableLanguages = ref(
   Array.isArray(settingsMemoryCache.availableLanguages) && settingsMemoryCache.availableLanguages.length
     ? settingsMemoryCache.availableLanguages
-    : [{ code: 'tr', label: 'Türkçe', flag: '🇹🇷' }, { code: 'en', label: 'English', flag: '🇬🇧' }]
+    : [{ code: 'tr', label: 'Türkçe' }, { code: 'en', label: 'English' }, { code: 'de', label: 'Deutsch' }]
 )
 
 const auditHistory = ref(Array.isArray(settingsMemoryCache.auditHistory) ? settingsMemoryCache.auditHistory : [])
@@ -86,7 +87,7 @@ const form = reactive({
   allowEngineSwitch: initialSettings.allowEngineSwitch ?? true,
   allowLanguageSwitch: initialSettings.allowLanguageSwitch ?? true,
   allowThemeSwitch: initialSettings.allowThemeSwitch ?? true,
-  supportedLanguages: Array.isArray(initialSettings.supportedLanguages) ? [...initialSettings.supportedLanguages] : ['tr', 'en'],
+  supportedLanguages: Array.isArray(initialSettings.supportedLanguages) ? [...initialSettings.supportedLanguages] : ['tr', 'en', 'de'],
   supportedEngines: Array.isArray(initialSettings.supportedEngines) ? [...initialSettings.supportedEngines] : ['html', 'vue'],
   allowRegistration: initialSettings.allowRegistration ?? true,
   allowGoogleLogin: initialSettings.allowGoogleLogin ?? true,
@@ -625,7 +626,7 @@ onBeforeUnmount(() => {
           <i class="pi pi-undo text-xs"></i>
           <span>{{ t('Settings.btn_reset') }}</span>
         </button>
-        <a v-else href="/dashboard" @click.prevent="navigateTo('/dashboard')" class="btn-outline text-xs font-semibold">
+        <a v-else :href="withAppBasePath('/dashboard')" @click.prevent="navigateTo('/dashboard')" class="btn-outline text-xs font-semibold">
           <i class="pi pi-arrow-left text-xs"></i>
           <span>{{ t('Settings.cancel_btn') }}</span>
         </a>

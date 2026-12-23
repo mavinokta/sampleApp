@@ -12,7 +12,7 @@
  * @var list<array<string, mixed>>|null  $menuTree
  * @var list<array<string, mixed>>|null  $allLanguages
  */
-$jsonFlags     = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+$jsonFlags     = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
 $alpinePayload = [
     'canAction'       => ! empty($canAction),
     'activeLocale'    => $activeLocale ?? 'tr',
@@ -56,11 +56,14 @@ $alpinePayload = [
     function menuLangMngState() {
         const P = window.__MENULANG_PAYLOAD__ || {};
         const L = P.labels || {};
-        const normalizeLangRows = (rawList) => (Array.isArray(rawList) ? rawList : []).map((l) => ({
-            ...l,
-            code: String((l && l.code) || '').trim().toLowerCase(),
-            name: l && l.name && typeof l.name === 'object' ? { tr: l.name.tr || '', en: l.name.en || '' } : { tr: '', en: '' }
-        }));
+        const normalizeLangRows = (rawList) => (Array.isArray(rawList) ? rawList : []).map((l) => {
+            const rawName = l && l.name && typeof l.name === 'object' ? l.name : {};
+            return {
+                ...l,
+                code: String((l && l.code) || '').trim().toLowerCase(),
+                name: { ...rawName, tr: rawName.tr || '', en: rawName.en || '', de: rawName.de || '' }
+            };
+        });
         const buildSnapshot = (tree, langs) => JSON.stringify({ menuTree: tree || [], allLanguages: langs || [] });
         const initialTree = P.menuTree || [];
         const initialLangs = normalizeLangRows(P.allLanguages || []);
@@ -287,7 +290,7 @@ $alpinePayload = [
                 }
                 this.allLanguages.push({
                     code: '',
-                    name: { tr: '', en: '' },
+                    name: { tr: '', en: '', de: '' },
                     order: this.allLanguages.length + 1,
                     status: 1
                 });

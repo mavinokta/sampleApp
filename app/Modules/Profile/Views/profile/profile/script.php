@@ -44,14 +44,14 @@ $alpineInitPayload = [
     'auditHistory'       => $auditHistory ?? [],
     'marketingConsent'   => ! empty($marketingConsent),
     'rememberTokenCount' => (int) ($rememberTokenCount ?? 0),
-    'canAction'          => ! isset($canAction) || (bool) $canAction,
-    'canViewDetails'     => ! isset($canViewDetails) || (bool) $canViewDetails,
+    'canAction'          => ! empty($canAction),
+    'canViewDetails'     => ! empty($canViewDetails),
     'csrfUrl'            => site_url('/profile/csrf'),
     'csrfTokenName'      => csrf_token(),
     'csrfHeader'         => csrf_header(),
     'csrfHash'           => csrf_hash(),
 ];
-$jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
+$jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE;
 ?>
 <script <?= csp_script_nonce() ?>>
 window.__PROFILE_INIT_PAYLOAD__ = <?= json_encode($alpineInitPayload, $jsonFlags) ?>;
@@ -60,8 +60,8 @@ document.addEventListener('alpine:init', () => {
         initData: {},
         validTabs: ['profile', 'security'],
         activeTab: 'profile',
-        canAction: true,
-        canViewDetails: true,
+        canAction: false,
+        canViewDetails: false,
         isDirty: false,
         isCameraModalOpen: false,
         cameraMode: 'camera',
@@ -217,8 +217,8 @@ document.addEventListener('alpine:init', () => {
                 this.validTabs = Array.isArray(this.initData.validTabs) && this.initData.validTabs.length ? this.initData.validTabs : ['profile', 'security'];
                 const reqTab = (new URLSearchParams(window.location.search)).get('tab') || 'profile';
                 this.activeTab = this.resolveSafeTab(reqTab);
-                this.canAction = this.initData.canAction !== undefined ? !!this.initData.canAction : true;
-                this.canViewDetails = this.initData.canViewDetails !== undefined ? !!this.initData.canViewDetails : true;
+                this.canAction = Boolean(this.initData.canAction);
+                this.canViewDetails = Boolean(this.initData.canViewDetails);
                 this.currentEmail = this.initData.currentEmail || '';
                 this.marketingConsent = !!this.initData.marketingConsent;
                 this.activeDevices = Array.isArray(this.initData.activeDevices) ? this.initData.activeDevices : [];

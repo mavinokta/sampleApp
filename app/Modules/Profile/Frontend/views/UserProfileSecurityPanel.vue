@@ -5,6 +5,7 @@
  * Extracted from `UserProfile.vue` for Visual & DOM parity with `Views/profile/profile/security_tab.php`.
  */
 import { useI18n } from '@/composables/useI18n'
+import { withAppBasePath } from '@/utils/globalCsrf'
 import { PROFILE_API } from '../utils/profileApi'
 
 defineProps({
@@ -66,7 +67,7 @@ const { t } = useI18n()
             <label class="form-label text-xs">{{ pf.label }}</label>
             <div class="relative">
               <input :type="passwordVisible[pf.key] ? 'text' : 'password'" v-model="passwordForm[pf.key]" :minlength="pf.key === 'currentPassword' ? 1 : 8" maxlength="72" :disabled="!canAction" class="form-control pr-10 disabled:opacity-60" required />
-              <button type="button" @click="emit('toggle-password-visibility', pf.key)" class="input-icon-right cursor-pointer hover:text-primary" aria-label="Toggle password visibility"><i :class="passwordVisible[pf.key] ? 'pi pi-eye-slash' : 'pi pi-eye'"></i></button>
+              <button type="button" @click="emit('toggle-password-visibility', pf.key)" class="input-icon-right cursor-pointer hover:text-primary" :aria-label="pf.label"><i :class="passwordVisible[pf.key] ? 'pi pi-eye-slash' : 'pi pi-eye'"></i></button>
             </div>
             <p v-if="pf.key === 'newPassword'" class="form-help">{{ t('App.password_requirements') }}</p>
             <p v-else-if="pf.key === 'confirmPassword' && passwordsMismatch" class="form-error">{{ t('Profile.profile_page.password_mismatch') }}</p>
@@ -93,7 +94,7 @@ const { t } = useI18n()
           </div>
           <div v-if="canAction" class="pt-2 border-t border-ld flex flex-col items-end gap-2 mt-3">
             <button v-if="google && google.connected" type="button" @click="emit('disconnect-google')" :disabled="googleDisconnecting" class="btn-light-error shrink-0"><i :class="googleDisconnecting ? 'pi pi-spin pi-spinner' : 'pi pi-times-circle'" class="text-xs"></i><span>{{ t('Profile.profile_page.unlink_google') }}</span></button>
-            <a v-else-if="googleOAuthConfigured" :href="PROFILE_API.googleConnect" data-no-spa="true" class="btn-outline text-xs font-bold"><i class="pi pi-google text-primary text-xs"></i><span>{{ t('Profile.profile_page.connect_with_google') }}</span></a>
+            <a v-else-if="googleOAuthConfigured" :href="withAppBasePath(PROFILE_API.googleConnect)" data-no-spa="true" class="btn-outline text-xs font-bold"><i class="pi pi-google text-primary text-xs"></i><span>{{ t('Profile.profile_page.connect_with_google') }}</span></a>
             <template v-else>
               <button type="button" disabled class="btn-outline text-xs font-bold opacity-50 cursor-not-allowed"><i class="pi pi-google text-xs"></i><span>{{ t('Profile.profile_page.connect_with_google') }}</span></button>
               <p class="text-xs text-muted w-full text-right">{{ t('Profile.google_oauth_missing') }}</p>
@@ -122,7 +123,7 @@ const { t } = useI18n()
           <div><h4 class="text-sm font-bold text-ld flex items-center gap-2"><i class="pi pi-shield text-primary text-sm"></i><span>{{ t('Profile.profile_page.kvkk_rights_title') }}</span></h4><p class="text-xs text-muted mt-0.5">{{ t('Profile.profile_page.kvkk_rights_subtitle') }}</p></div>
           <div v-if="canViewDetails" class="card p-4 flex items-center justify-between gap-3 flex-wrap">
             <div class="space-y-0.5"><div class="text-xs font-bold text-ld">{{ t('Profile.profile_page.export_data_title') }}</div><p class="text-xs text-muted">{{ t('Profile.profile_page.export_data_desc') }}</p></div>
-            <a :href="PROFILE_API.exportData" data-no-spa="true" class="btn text-xs font-bold shrink-0"><i class="pi pi-download text-xs"></i><span>{{ t('Profile.profile_page.export_data_btn') }}</span></a>
+            <a :href="withAppBasePath(PROFILE_API.exportData)" data-no-spa="true" class="btn text-xs font-bold shrink-0"><i class="pi pi-download text-xs"></i><span>{{ t('Profile.profile_page.export_data_btn') }}</span></a>
           </div>
           <div v-else class="alert-info items-center text-xs font-semibold">
             <i class="pi pi-lock text-sm shrink-0"></i>
@@ -132,7 +133,7 @@ const { t } = useI18n()
             <div class="space-y-0.5"><div class="text-xs font-bold text-erroremphasis dark:text-error flex items-center gap-1.5"><i class="pi pi-exclamation-triangle text-xs"></i><span>{{ t('Profile.profile_page.delete_account_title') }}</span></div><p class="text-xs text-muted">{{ t('Profile.profile_page.delete_account_desc') }}</p></div>
             <div v-if="isSuperAdmin" class="alert-warning p-2.5 text-xs font-semibold">{{ t('Profile.profile_page.superadmin_delete_blocked') }}</div>
             <form v-else @submit.prevent="emit('delete-account')" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <input v-if="hasLocalPassword" type="password" :value="deletePasswordInput" @input="emit('update:deletePasswordInput', $event.target.value)" maxlength="255" required :placeholder="t('Profile.profile_page.delete_password_placeholder')" class="form-control flex-1 text-xs border-error/40 focus:border-error" />
+              <input v-if="hasLocalPassword" type="password" :value="deletePasswordInput" @input="emit('update:deletePasswordInput', $event.target.value)" maxlength="72" required :placeholder="t('Profile.profile_page.delete_password_placeholder')" class="form-control flex-1 text-xs border-error/40 focus:border-error" />
               <input v-else type="text" :value="deleteIdentityInput" @input="emit('update:deleteIdentityInput', $event.target.value)" maxlength="254" required :placeholder="t('Profile.profile_page.delete_identity_placeholder')" class="form-control flex-1 text-xs border-error/40 focus:border-error" />
               <button type="submit" :disabled="accountDeleting" class="btn-error text-xs shrink-0"><i :class="accountDeleting ? 'pi pi-spin pi-spinner' : 'pi pi-trash'" class="text-xs"></i><span>{{ t('Profile.profile_page.delete_account_btn') }}</span></button>
             </form>

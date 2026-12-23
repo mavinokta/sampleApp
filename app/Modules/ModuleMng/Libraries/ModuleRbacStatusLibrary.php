@@ -466,9 +466,7 @@ final class ModuleRbacStatusLibrary
             '/api', '/csrf', '/state', '/reorder', '/toggle', '/sync',
             '/export', '/exportData', '/reset', '/delete', '/save', '/update', '/active',
             '/search', '/countries', '/landing', '/google/connect', '/google/callback',
-            '/ajax-list', '/search-musteri', '/searchMusteri',
-            '/remove-musteri', '/removeMusteri', '/searchProducts', '/searchBarcode',
-            '/permission-users',
+            '/ajax-list', '/permission-users',
         ];
 
         $legacyAliasPaths = array_merge(['/forgot-password', '/mylogin', '/maintenance'], array_map('strval', (array) ($mod['hiddenRoutes'] ?? [])));
@@ -487,7 +485,7 @@ final class ModuleRbacStatusLibrary
                     break;
                 }
             }
-            if ($skip || in_array($path, $legacyAliasPaths, true) || isset($seen[$path])) {
+            if ($skip || preg_match('#/(?:search|remove)[A-Z_-]#', $path) === 1 || in_array($path, $legacyAliasPaths, true) || isset($seen[$path])) {
                 continue;
             }
             $seen[$path] = true;

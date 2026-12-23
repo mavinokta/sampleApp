@@ -16,10 +16,10 @@
  * @var bool|null                  $googleOAuthConfigured
  * @var list<array<string, mixed>> $loginHistory
  */
-$canAct      = ! isset($canAction) || (bool) $canAction;
-$canView     = ! isset($canViewDetails) || (bool) $canViewDetails;
+$canAct      = ! empty($canAction);
+$canView     = ! empty($canViewDetails);
 $hasLocalPwd = ! isset($hasLocalPassword) || (bool) $hasLocalPassword;
-$oauthReady  = ! isset($googleOAuthConfigured) || (bool) $googleOAuthConfigured;
+$oauthReady  = ! empty($googleOAuthConfigured);
 ?>
 <div x-show="activeTab === 'security'" x-cloak>
  <div class="space-y-6">
@@ -52,7 +52,7 @@ $oauthReady  = ! isset($googleOAuthConfigured) || (bool) $googleOAuthConfigured;
       <label class="form-label text-xs"><?= esc($pwLabel) ?></label>
       <div class="relative">
        <input :type="<?= esc($pwToggleVar, 'attr') ?> ? 'text' : 'password'" name="<?= esc($pwKey, 'attr') ?>" <?= $pwMinLen > 1 ? 'minlength="' . $pwMinLen . '"' : '' ?> maxlength="72" <?= $pwModelVar !== '' ? 'x-model="' . esc($pwModelVar, 'attr') . '"' : '' ?> <?= $canAct ? '' : 'disabled' ?> class="form-control pr-10 disabled:opacity-60" required />
-       <button type="button" @click="<?= esc($pwToggleVar, 'attr') ?> = !<?= esc($pwToggleVar, 'attr') ?>" class="input-icon-right cursor-pointer hover:text-primary" aria-label="Toggle password visibility">
+       <button type="button" @click="<?= esc($pwToggleVar, 'attr') ?> = !<?= esc($pwToggleVar, 'attr') ?>" class="input-icon-right cursor-pointer hover:text-primary" aria-label="<?= esc($pwLabel, 'attr') ?>">
         <i :class="<?= esc($pwToggleVar, 'attr') ?> ? 'pi pi-eye-slash' : 'pi pi-eye'"></i>
        </button>
       </div>
@@ -155,7 +155,7 @@ $oauthReady  = ! isset($googleOAuthConfigured) || (bool) $googleOAuthConfigured;
       <form action="<?= esc(site_url('/profile/deleteAccount'), 'attr') ?>" method="post" x-data="{ confirmDel: false }" @submit="if (deleteSubmitting) { $event.preventDefault(); return; } deleteSubmitting = true" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
        <?= csrf_field() ?>
        <?php if ($hasLocalPwd): ?>
-       <input type="password" name="currentPassword" maxlength="255" required placeholder="<?= esc(lang('Profile.profile_page.delete_password_placeholder'), 'attr') ?>" class="form-control flex-1 text-xs border-error/40 focus:border-error" />
+       <input type="password" name="currentPassword" maxlength="72" required placeholder="<?= esc(lang('Profile.profile_page.delete_password_placeholder'), 'attr') ?>" class="form-control flex-1 text-xs border-error/40 focus:border-error" />
        <?php else: ?>
        <input type="text" name="confirmIdentity" maxlength="254" required placeholder="<?= esc(lang('Profile.profile_page.delete_identity_placeholder'), 'attr') ?>" class="form-control flex-1 text-xs border-error/40 focus:border-error" />
        <?php endif; ?>

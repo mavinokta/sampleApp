@@ -50,7 +50,7 @@ $auditHistory      = is_array($auditHistory ?? null) ? $auditHistory : [];
   ['key' => 'uninstalled', 'label' => lang('ModuleMng.subtab_uninstalled'), 'count' => $uninstalledCount, 'badgeCls' => 'bg-lightwarning dark:bg-darkwarning text-warningemphasis dark:text-warning', 'iconHtml' => '<i class="pi pi-download text-xs text-warning"></i>'],
  ];
  ?>
- <div class="py-4 space-y-6 font-sans text-ld" x-data="window.modulemngCreateAlpineState()">
+ <div class="py-4 space-y-6 font-sans text-ld select-text" x-data="window.modulemngCreateAlpineState()">
   <!-- Page Header & Breadcrumb -->
   <div class="page-header">
    <div>
@@ -313,7 +313,7 @@ $auditHistory      = is_array($auditHistory ?? null) ? $auditHistory : [];
      <div x-show="sudoModal.error !== ''" class="alert-error text-xs" x-text="sudoModal.error"></div>
      <div class="space-y-1.5">
       <label class="form-label mb-0"><?= esc(lang('ModuleMng.sudo_password_label')) ?></label>
-      <input type="password" x-model="sudoModal.password" placeholder="<?= esc(lang('ModuleMng.sudo_password_ph'), 'attr') ?>" autocomplete="current-password" required class="form-control px-3.5 py-2.5 text-xs" />
+      <input type="password" maxlength="72" x-model="sudoModal.password" placeholder="<?= esc(lang('ModuleMng.sudo_password_ph'), 'attr') ?>" autocomplete="current-password" required class="form-control px-3.5 py-2.5 text-xs" />
      </div>
      <div class="form-actions">
       <button type="button" @click="sudoModal.open = false" class="btn-outline"><?= esc(lang('ModuleMng.cancel_btn')) ?></button>

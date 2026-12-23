@@ -4,7 +4,8 @@
  * Extracted from `usermngApi.js` to keep both helper modules compact, readable,
  * and self-contained while preserving full JSDoc coverage.
  */
-import { compareTR, auditBadgeClass, auditDotColor } from '@/utils/formatters'
+import { compareTR, auditBadgeClass, auditDotColor, resolveBcp47Locale } from '@/utils/formatters'
+import { withAppBasePath } from '@/utils/globalCsrf'
 
 /**
  * Resolves the TailwindAdmin semantic badge utility class for a Shield group item or key.
@@ -142,6 +143,82 @@ export function formatCategoryName(cat, metaMap = {}) {
 }
 
 /**
+ * Splits a dot-delimited permission string into validated segments, mirroring
+ * `CodeIgniter\Shield\Authorization\PermissionMatcher::splitIfValid()`.
+ *
+ * @param {string} permission Permission or grant string
+ * @returns {string[]|null} Validated segments or null when malformed
+ */
+function splitPermissionIfValid(permission) {
+  const raw = String(permission || '')
+  if (raw === '' || raw.startsWith('*')) {
+    return null
+  }
+  const segments = raw.split('.')
+  for (const seg of segments) {
+    if (seg === '' || (seg !== '*' && seg.includes('*'))) {
+      return null
+    }
+  }
+  return segments
+}
+
+/**
+ * Checks whether a single Shield matrix grant matches a requested permission name,
+ * mirroring `CodeIgniter\Shield\Authorization\PermissionMatcher::matches()` plus superadmin `'*'`.
+ *
+ * @param {string} permission Requested permission key
+ * @param {string} grant      Matrix grant rule
+ * @returns {boolean} True when the grant authorizes the permission
+ */
+export function shieldGrantMatchesPermission(permission, grant) {
+  const perm = String(permission || '')
+  const rule = String(grant || '')
+  if (perm === '' || rule === '') {
+    return false
+  }
+  if (rule === '*' || rule === perm) {
+    return true
+  }
+  const permSegments = splitPermissionIfValid(perm)
+  if (!permSegments) {
+    return false
+  }
+  const wildcardPos = rule.indexOf('*')
+  if (wildcardPos === -1) {
+    return false
+  }
+  if (wildcardPos > 0 && wildcardPos === rule.length - 1 && rule[wildcardPos - 1] === '.') {
+    const prefix = rule.slice(0, wildcardPos - 1)
+    if (prefix !== '' && !prefix.includes('*') && !prefix.includes('..') && !prefix.startsWith('.') && !prefix.endsWith('.')) {
+      return perm.startsWith(`${prefix}.`)
+    }
+    return false
+  }
+  const grantSegments = splitPermissionIfValid(rule)
+  if (!grantSegments) {
+    return false
+  }
+  let grantCount = grantSegments.length
+  const permCount = permSegments.length
+  const trailingWildcard = grantSegments[grantCount - 1] === '*'
+  if (trailingWildcard) {
+    grantCount -= 1
+    if (permCount <= grantCount) {
+      return false
+    }
+  } else if (permCount !== grantCount) {
+    return false
+  }
+  for (let i = 0; i < grantCount; i++) {
+    if (grantSegments[i] !== '*' && grantSegments[i] !== permSegments[i]) {
+      return false
+    }
+  }
+  return true
+}
+
+/**
  * Counts how many permissions from `allPermissionNames` are matched by a Shield group's matrix rules.
  *
  * @param {string}               groupKey           Role group key
@@ -160,16 +237,9 @@ export function computeGroupPermissionCount(groupKey, shieldMatrix, allPermissio
   const matched = new Set()
   allPermissionNames.forEach((pName) => {
     for (const rule of rules) {
-      if (rule === pName || rule === '*') {
+      if (shieldGrantMatchesPermission(pName, rule)) {
         matched.add(pName)
         break
-      }
-      if (typeof rule === 'string' && rule.endsWith('.*')) {
-        const prefix = rule.slice(0, -2)
-        if (pName === prefix || pName.startsWith(prefix + '.')) {
-          matched.add(pName)
-          break
-        }
       }
     }
   })
@@ -177,7 +247,7 @@ export function computeGroupPermissionCount(groupKey, shieldMatrix, allPermissio
 }
 
 /**
- * Returns the list of user groups that grant `permissionName` via `shieldMatrix`.
+ * Returns the deduplicated list of user groups that grant `permissionName` via `shieldMatrix`.
  *
  * @param {string}              permissionName Target permission key
  * @param {string[]}            userGroups     Assigned group keys
@@ -190,16 +260,10 @@ export function computeInheritingGroups(permissionName, userGroups, shieldMatrix
     return inheriting
   }
   userGroups.forEach((groupName) => {
-    ;(shieldMatrix[groupName] || []).forEach((rule) => {
-      if (rule === permissionName || rule === '*') {
-        inheriting.push(groupName)
-      } else if (typeof rule === 'string' && rule.endsWith('.*')) {
-        const prefix = rule.slice(0, -2)
-        if (permissionName === prefix || permissionName.startsWith(prefix + '.')) {
-          inheriting.push(groupName)
-        }
-      }
-    })
+    const rules = shieldMatrix[groupName] || []
+    if (rules.some((rule) => shieldGrantMatchesPermission(permissionName, rule)) && !inheriting.includes(groupName)) {
+      inheriting.push(groupName)
+    }
   })
   return inheriting
 }
@@ -248,7 +312,7 @@ export function resolveUserMngGenderLabel(opt, localeCode = 'tr') {
     return ''
   }
   if (typeof opt.name === 'object' && opt.name !== null) {
-    return opt.name[localeCode] || opt.name.tr || opt.name.en || opt.code
+    return opt.name[localeCode] || opt.name.tr || opt.name.en || opt.name.de || opt.code
   }
   return opt.name || opt.code
 }
@@ -403,7 +467,8 @@ export function buildUserListExportUrl(exportPath, opts) {
     params.append('orderBy', `${opts.sortField} ${opts.sortOrder}`)
   }
   const qs = params.toString()
-  return qs ? `${exportPath}?${qs}` : exportPath
+  const resolvedPath = withAppBasePath(exportPath)
+  return qs ? `${resolvedPath}?${qs}` : resolvedPath
 }
 
 /**
@@ -412,7 +477,7 @@ export function buildUserListExportUrl(exportPath, opts) {
  * @param {string} [firstName=''] First name
  * @param {string} [lastName='']  Last name
  * @param {string} [username='']  Fallback username
- * @param {string} [localeCode='tr'] Active locale code (`tr` or `en`)
+ * @param {string} [localeCode='tr'] Active locale code (`tr`, `en`, or `de`)
  * @returns {string} Uppercase avatar initials
  */
 export function resolveUserInitials(firstName = '', lastName = '', username = '', localeCode = 'tr') {
@@ -421,7 +486,7 @@ export function resolveUserInitials(firstName = '', lastName = '', username = ''
   const cleanUser = String(username || '').trim()
   const baseFirst = cleanFirst || cleanUser || 'U'
   const raw = baseFirst.charAt(0) + cleanLast.charAt(0)
-  return raw.toLocaleUpperCase(localeCode === 'en' ? 'en-US' : 'tr-TR')
+  return raw.toLocaleUpperCase(resolveBcp47Locale(localeCode))
 }
 
 /**

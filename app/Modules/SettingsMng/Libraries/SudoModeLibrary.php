@@ -104,6 +104,11 @@ final class SudoModeLibrary
             return false;
         }
 
+        $maxBytes = (config('Auth')->hashAlgorithm === PASSWORD_BCRYPT) ? 72 : 4096;
+        if (strlen($password) > $maxBytes) {
+            return false;
+        }
+
         $user = auth()->user();
         if ($user === null || (int) ($user->id ?? 0) <= 0) {
             return false;
@@ -124,7 +129,7 @@ final class SudoModeLibrary
 
         if (! service('passwords')->verify($password, (string) $identity->secret2)) {
             if (class_exists(SystemActivityLogModel::class)) {
-                SystemActivityLogModel::recordModuleActivity('settings', 'sudo_failed', $actorId, [
+                SystemActivityLogModel::recordModuleActivity('security', 'sudo_failed', $actorId, [
                     'action_type' => 'sudo_failed',
                     'ttl_minutes' => (int) round(self::resolveTtlSeconds($ttlSeconds) / 60),
                 ]);

@@ -477,7 +477,9 @@ final class SettingsController extends WebBaseController
             'isSuperadmin'        => $isSuperadmin,
             'canAction'           => $canAction,
             'canViewDetails'      => $canViewDetails,
-            'canAccessAuditMng'   => $canViewDetails && SettingsStateLibrary::canAccessAuditMng($user),
+            'canAccessAuditMng'   => $canViewDetails
+                && SettingsStateLibrary::isAuditMngAvailableForHost()
+                && ($isSuperadmin || ($user !== null && $user->can('auditmng.access'))),
             'auditHistory'        => $canViewDetails ? SettingsStateLibrary::getActivityHistory(15) : [],
             'healthData'          => $canViewDetails ? $healthSvc->getSystemHealthData() : [],
             'hostProfiles'        => $hostProfiles,

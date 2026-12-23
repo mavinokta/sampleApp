@@ -185,7 +185,16 @@ $legalJson = json_encode($legalState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
                 const data = await res.json().catch(() => ({}));
                 this.syncCsrf(res, data.csrfHash);
 
-                if (res.status === 403 && retryOn403 && data.error_code !== 'FORBIDDEN') {
+                const isForbidden403 = Boolean(
+                    data && (
+                        data.error_code === 'FORBIDDEN'
+                        || data.code === 'FORBIDDEN'
+                        || data.forbidden === true
+                        || ((data.success === false || data.status === 'error')
+                            && !/csrf|disallowed|securityexception/i.test(String(data.message || data.error || '')))
+                    )
+                );
+                if (res.status === 403 && retryOn403 && !isForbidden403) {
                     const refreshed = await this.refreshCsrf();
                     if (refreshed) {
                         return this.postJson(url, body, false);

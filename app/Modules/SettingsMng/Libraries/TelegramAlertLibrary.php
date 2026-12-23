@@ -342,24 +342,29 @@ final class TelegramAlertLibrary
 
         $cooldownSeconds = ((int) $cfg['cooldownMinutes']) * 60;
         $cooldownKey     = 'tg_cd_' . hash('sha256', $eventKey . '|' . $dedupKey);
+        $cooldownClaimed = false;
 
-        try {
-            if ($cooldownSeconds > 0 && cache()->get($cooldownKey) !== null) {
-                return false;
+        if ($cooldownSeconds > 0) {
+            try {
+                if (cache()->get($cooldownKey) !== null) {
+                    return false;
+                }
+                // Claim cooldown before the outbound HTTP request so concurrent bursts cannot slip through
+                $cooldownClaimed = cache()->save($cooldownKey, time(), $cooldownSeconds);
+            } catch (\Throwable $e) {
+                // Continue safely if cache lookup is unavailable
             }
-        } catch (\Throwable $e) {
-            // Continue safely if cache lookup is unavailable
         }
 
         $token = self::resolveBotToken();
         $html  = self::formatHtmlMessage($badge, $title, $details);
         $sent  = self::postTelegramMessage($token, (string) $cfg['chatId'], $html);
 
-        if ($sent && $cooldownSeconds > 0) {
+        if (! $sent && $cooldownClaimed) {
             try {
-                cache()->save($cooldownKey, time(), $cooldownSeconds);
+                cache()->delete($cooldownKey);
             } catch (\Throwable $e) {
-                // Ignore cache write errors after message dispatch
+                // Ignore cache cleanup errors after failed dispatch
             }
         }
 

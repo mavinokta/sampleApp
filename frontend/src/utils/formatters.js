@@ -178,11 +178,30 @@ export const formatAuditDiff = (diff, side, labels = {}) => {
 }
 
 /**
- * Validates that a link target is a safe root-relative internal path or explicit HTTP(S) URL.
+ * Resolves a BCP-47 locale tag (`tr-TR`, `de-DE`, `en-US`) for trilingual formatting and casing.
+ * Only Turkish (`tr`) uses `'tr-TR'` so German/English initials never receive Turkish dotted `İ`.
+ *
+ * @param {string|null|undefined} langCode Active ISO 639-1 language code
+ * @returns {string} BCP-47 locale tag
+ */
+export const resolveBcp47Locale = (langCode) => {
+  const clean = String(langCode || 'tr').trim().toLowerCase()
+  if (clean === 'tr') {
+    return 'tr-TR'
+  }
+  if (clean === 'de') {
+    return 'de-DE'
+  }
+  return 'en-US'
+}
+
+/**
+ * Validates that a link target is a safe root-relative internal path, same-origin HTTP(S) URL,
+ * or explicit external HTTP(S) URL when `allowExternal` is true.
  * Blocks `javascript:`, `data:`, `vbscript:`, and protocol-relative (`//`) links.
  *
  * @param {string|null|undefined} rawUrl Candidate href string
- * @param {boolean} [allowExternal=false] Whether external `http://` / `https://` URLs are permitted
+ * @param {boolean} [allowExternal=false] Whether cross-origin `http://` / `https://` URLs are permitted
  * @returns {string} Sanitized URL or `'#'`
  */
 export const toSafeHref = (rawUrl, allowExternal = false) => {
@@ -193,8 +212,11 @@ export const toSafeHref = (rawUrl, allowExternal = false) => {
   if (/^\/(?!\/)/.test(clean)) {
     return withAppBasePath(clean)
   }
-  if (allowExternal && /^https?:\/\//i.test(clean)) {
-    return clean
+  if (/^https?:\/\//i.test(clean)) {
+    if (allowExternal) {
+      return clean
+    }
+    return toSafeSameOriginHref(clean)
   }
   return '#'
 }

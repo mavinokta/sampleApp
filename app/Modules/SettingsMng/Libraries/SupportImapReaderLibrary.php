@@ -116,30 +116,112 @@ final class SupportImapReaderLibrary
     }
 
     /**
-     * Captures the stored IMAP `last_uid` cache key and value before system cache cleanup.
+     * Builds the deterministic persistent CodeIgniter Settings key storing the highest processed IMAP UID.
      *
-     * @return array{key: string, uid: int}|null
+     * @param string|null $user   Optional mailbox username override
+     * @param string|null $host   Optional IMAP hostname override
+     * @param string|null $folder Optional IMAP mailbox folder override
+     *
+     * @return string
      */
-    public static function snapshotLastSeenUid(): ?array
+    public static function buildLastUidSettingKey(?string $user = null, ?string $host = null, ?string $folder = null): string
     {
-        $cacheKey = self::buildLastUidCacheKey();
+        $cacheKey = self::buildLastUidCacheKey($user, $host, $folder);
+
+        return $cacheKey === ''
+            ? ''
+            : TelegramAlertLibrary::SETTING_PREFIX . 'imapLastUid_' . substr(hash('sha256', $cacheKey), 0, 16);
+    }
+
+    /**
+     * Reads the highest processed IMAP UID from persistent Settings (falling back to Cache for upgrades).
+     *
+     * @param string|null $user   Optional mailbox username override
+     * @param string|null $host   Optional IMAP hostname override
+     * @param string|null $folder Optional IMAP mailbox folder override
+     *
+     * @return int|null
+     */
+    public static function getLastSeenUid(?string $user = null, ?string $host = null, ?string $folder = null): ?int
+    {
+        $settingKey = self::buildLastUidSettingKey($user, $host, $folder);
+        if ($settingKey !== '' && function_exists('service')) {
+            try {
+                $persisted = service('settings')->get($settingKey);
+                if (is_numeric($persisted) && (int) $persisted > 0) {
+                    return (int) $persisted;
+                }
+            } catch (\Throwable $e) {
+                // Fall back to cache lookup below
+            }
+        }
+
+        $cacheKey = self::buildLastUidCacheKey($user, $host, $folder);
         if ($cacheKey === '') {
             return null;
         }
 
         try {
-            $val = cache()->get($cacheKey);
-            if ($val !== null && is_numeric($val) && (int) $val > 0) {
-                return [
-                    'key' => $cacheKey,
-                    'uid' => (int) $val,
-                ];
+            $cached = cache()->get($cacheKey);
+            if (is_numeric($cached) && (int) $cached > 0) {
+                $uid = (int) $cached;
+                self::saveLastSeenUid($uid, $user, $host, $folder);
+
+                return $uid;
             }
         } catch (\Throwable $e) {
             return null;
         }
 
         return null;
+    }
+
+    /**
+     * Persists the highest processed IMAP UID into both CodeIgniter Settings (DB) and Cache.
+     *
+     * @param int         $uid    Highest processed IMAP UID
+     * @param string|null $user   Optional mailbox username override
+     * @param string|null $host   Optional IMAP hostname override
+     * @param string|null $folder Optional IMAP mailbox folder override
+     *
+     * @return void
+     */
+    public static function saveLastSeenUid(int $uid, ?string $user = null, ?string $host = null, ?string $folder = null): void
+    {
+        if ($uid <= 0) {
+            return;
+        }
+
+        $settingKey = self::buildLastUidSettingKey($user, $host, $folder);
+        if ($settingKey !== '' && function_exists('service')) {
+            try {
+                service('settings')->set($settingKey, $uid);
+            } catch (\Throwable $e) {
+                // Non-fatal if settings store is temporarily unavailable
+            }
+        }
+
+        $cacheKey = self::buildLastUidCacheKey($user, $host, $folder);
+        if ($cacheKey !== '') {
+            try {
+                cache()->save($cacheKey, $uid, 2592000);
+            } catch (\Throwable $e) {
+                // Non-fatal if cache driver fails
+            }
+        }
+    }
+
+    /**
+     * Captures the stored IMAP `last_uid` key and value before system cache cleanup.
+     *
+     * @return array{key: string, uid: int}|null
+     */
+    public static function snapshotLastSeenUid(): ?array
+    {
+        $cacheKey = self::buildLastUidCacheKey();
+        $uid      = $cacheKey !== '' ? self::getLastSeenUid() : null;
+
+        return $uid !== null ? ['key' => $cacheKey, 'uid' => $uid] : null;
     }
 
     /**
@@ -338,9 +420,10 @@ final class SupportImapReaderLibrary
             ],
         ]);
 
-        $errno  = 0;
-        $errstr = '';
-        $stream = @stream_socket_client("ssl://{$host}:{$port}", $errno, $errstr, 5, STREAM_CLIENT_CONNECT, $context);
+        $errno      = 0;
+        $errstr     = '';
+        $socketHost = (str_contains($host, ':') && ! str_starts_with($host, '[')) ? "[{$host}]" : $host;
+        $stream     = @stream_socket_client("ssl://{$socketHost}:{$port}", $errno, $errstr, 5, STREAM_CLIENT_CONNECT, $context);
         if (! is_resource($stream)) {
             log_message('warning', '[SupportImapReader] IMAP TLS connection failed: {err}', ['err' => $errstr !== '' ? $errstr : (string) $errno]);
 
@@ -387,13 +470,7 @@ final class SupportImapReaderLibrary
             }
 
             $latestUid = max($uids);
-            $cacheKey  = self::buildLastUidCacheKey($user, $host, $folder);
-            $cachedUid = null;
-            try {
-                $cachedUid = cache()->get($cacheKey);
-            } catch (\Throwable $e) {
-                $cachedUid = null;
-            }
+            $cachedUid = self::getLastSeenUid($user, $host, $folder);
 
             if ($cachedUid === null) {
                 $targetUids = array_slice($uids, -self::FIRST_RUN_NOTIFY_LIMIT);
@@ -457,11 +534,7 @@ final class SupportImapReaderLibrary
             }
 
             if (! $dryRun && $lastDispatchedUid > 0) {
-                try {
-                    cache()->save($cacheKey, $lastDispatchedUid, 2592000);
-                } catch (\Throwable $e) {
-                    // Ignore cache save error after polling completes
-                }
+                self::saveLastSeenUid($lastDispatchedUid, $user, $host, $folder);
             }
 
             return [

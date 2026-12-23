@@ -47,7 +47,7 @@ const LEGACY_PRIME_ICON_MAP = {
   home: 'pi pi-home', HomeIcon: 'pi pi-home', FolderIcon: 'pi pi-folder', 'folder-tree': 'pi pi-folder',
   package: 'pi pi-box', BoxCubeIcon: 'pi pi-box', BoxIcon: 'pi pi-box', DocsIcon: 'pi pi-file',
   PageIcon: 'pi pi-file', TableIcon: 'pi pi-table', monitor: 'pi pi-desktop', 'monitor-smartphone': 'pi pi-desktop',
-  radio: 'pi pi-wifi', settings: 'pi pi-cog', 'settings-2': 'pi pi-cog', SettingsIcon: 'pi pi-cog',
+  radio: 'pi pi-wifi', settings: 'pi pi-cog', 'settings-2': 'pi pi-sliders-h', SettingsIcon: 'pi pi-cog',
   sliders: 'pi pi-sliders-h', percent: 'pi pi-percentage', tag: 'pi pi-tag', tags: 'pi pi-tags',
   'credit-card': 'pi pi-id-card', 'users-round': 'pi pi-users', users: 'pi pi-users', UserGroupIcon: 'pi pi-users',
   'user-plus': 'pi pi-user-plus', UserCircleIcon: 'pi pi-user', user: 'pi pi-user', PlugInIcon: 'pi pi-shield',

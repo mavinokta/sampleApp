@@ -476,6 +476,7 @@ final class ModuleLifecycleLibrary
                 $coreHeaders = array_values(array_filter(array_unique([
                     'Ana Sayfa', 'Ana sayfa', 'Kullanıcı Yönetimi', 'Ayarlar', 'Sistem Yönetimi',
                     'Home', 'User Management', 'Settings', 'System Management',
+                    'Startseite', 'Benutzerverwaltung', 'Einstellungen', 'Systemverwaltung',
                     (string) lang('MenuMng.seed.header_home'),
                     (string) lang('MenuMng.seed.header_usermng'),
                     (string) lang('MenuMng.seed.header_settings'),

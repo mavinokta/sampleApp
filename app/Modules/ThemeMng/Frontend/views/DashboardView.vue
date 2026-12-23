@@ -10,7 +10,8 @@ import ZeroBuildHtmlFallback from '@/components/common/ZeroBuildHtmlFallback.vue
 import { useI18n } from '@/composables/useI18n'
 import { usePageRouter } from '@/composables/usePageRouter'
 import { useToast } from '@/composables/useToast'
-import { auditBadgeClass } from '@/utils/formatters'
+import { auditBadgeClass, resolveBcp47Locale } from '@/utils/formatters'
+import { withAppBasePath } from '@/utils/globalCsrf'
 
 const { t, currentLang } = useI18n()
 const { showToast } = useToast()
@@ -131,8 +132,7 @@ function setDashTab(tabKey) {
  * @returns {string} Formatted integer string
  */
 function formatNumber(val) {
-  const locale = currentLang.value === 'en' ? 'en-US' : 'tr-TR'
-  return Number(val || 0).toLocaleString(locale)
+  return Number(val || 0).toLocaleString(resolveBcp47Locale(currentLang.value))
 }
 
 /**
@@ -209,7 +209,7 @@ function actionLabel(action) {
         </div>
         <nav class="mt-1">
           <ol class="breadcrumb">
-            <li><a href="/dashboard" @click.prevent="navigateTo('/dashboard')" class="breadcrumb-link">{{ t('App.home') }}</a></li>
+            <li><a :href="withAppBasePath('/dashboard')" @click.prevent="navigateTo('/dashboard')" class="breadcrumb-link">{{ t('App.home') }}</a></li>
             <li class="text-muted">/</li>
             <li class="text-ld font-medium">{{ t('App.dashboard') }}</li>
             <template v-if="siteSlogan">
@@ -220,11 +220,11 @@ function actionLabel(action) {
         </nav>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <a v-if="adminShortcuts.modules" href="/modulemng" @click.prevent="navigateTo('/modulemng')" class="btn-outline">
+        <a v-if="adminShortcuts.modules" :href="withAppBasePath('/modulemng')" @click.prevent="navigateTo('/modulemng')" class="btn-outline">
           <i class="pi pi-box text-xs"></i>
           <span>{{ t('App.dashboard_page.module_management') }}</span>
         </a>
-        <a v-if="adminShortcuts.settings" href="/settings" @click.prevent="navigateTo('/settings')" class="btn-outline">
+        <a v-if="adminShortcuts.settings" :href="withAppBasePath('/settings')" @click.prevent="navigateTo('/settings')" class="btn-outline">
           <i class="pi pi-sliders-h text-xs"></i>
           <span>{{ t('App.dashboard_page.system_settings') }}</span>
         </a>
@@ -311,7 +311,7 @@ function actionLabel(action) {
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-4 pt-4 border-t border-ld">
           <a
-            href="/profile"
+            :href="withAppBasePath('/profile')"
             @click.prevent="navigateTo('/profile')"
             class="flex items-center gap-3 p-3.5 rounded-md border border-ld bg-hover transition-all"
           >
@@ -320,7 +320,7 @@ function actionLabel(action) {
           </a>
           <a
             v-if="userSummary.canAnnouncements"
-            href="/notifymng/inbox"
+            :href="withAppBasePath('/notifymng/inbox')"
             @click.prevent="navigateTo('/notifymng/inbox')"
             class="flex items-center gap-3 p-3.5 rounded-md border border-ld bg-hover transition-all"
           >
@@ -329,7 +329,7 @@ function actionLabel(action) {
           </a>
           <a
             v-if="userSummary.canSupport"
-            href="/supportticket"
+            :href="withAppBasePath('/supportticket')"
             @click.prevent="navigateTo('/supportticket')"
             class="flex items-center gap-3 p-3.5 rounded-md border border-ld bg-hover transition-all"
           >
@@ -397,7 +397,7 @@ function actionLabel(action) {
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
           <a
             v-if="adminShortcuts.users"
-            href="/usermng"
+            :href="withAppBasePath('/usermng')"
             @click.prevent="navigateTo('/usermng')"
             class="flex items-center gap-3 p-3.5 rounded-md border border-ld bg-hover transition-all"
           >
@@ -408,7 +408,7 @@ function actionLabel(action) {
           </a>
           <a
             v-if="adminShortcuts.roles"
-            href="/rolemng"
+            :href="withAppBasePath('/rolemng')"
             @click.prevent="navigateTo('/rolemng')"
             class="flex items-center gap-3 p-3.5 rounded-md border border-ld bg-hover transition-all"
           >
@@ -419,7 +419,7 @@ function actionLabel(action) {
           </a>
           <a
             v-if="adminShortcuts.modules"
-            href="/modulemng"
+            :href="withAppBasePath('/modulemng')"
             @click.prevent="navigateTo('/modulemng')"
             class="flex items-center gap-3 p-3.5 rounded-md border border-ld bg-hover transition-all"
           >
@@ -430,7 +430,7 @@ function actionLabel(action) {
           </a>
           <a
             v-if="adminShortcuts.menus"
-            href="/menumng"
+            :href="withAppBasePath('/menumng')"
             @click.prevent="navigateTo('/menumng')"
             class="flex items-center gap-3 p-3.5 rounded-md border border-ld bg-hover transition-all"
           >
@@ -455,7 +455,7 @@ function actionLabel(action) {
                 <i class="pi pi-server text-primary"></i>
                 <span>{{ t('App.dashboard_page.system_engine_status') }}</span>
               </h3>
-              <a v-if="adminShortcuts.settings" href="/settings" @click.prevent="navigateTo('/settings')" class="text-xs font-semibold text-primary hover:underline">
+              <a v-if="adminShortcuts.settings" :href="withAppBasePath('/settings')" @click.prevent="navigateTo('/settings')" class="text-xs font-semibold text-primary hover:underline">
                 {{ t('App.settings') }}
               </a>
             </div>
@@ -529,7 +529,7 @@ function actionLabel(action) {
               <span>{{ t('App.dashboard_page.recent_activities') }}</span>
             </h3>
             <a
-              href="/auditmng"
+              :href="withAppBasePath('/auditmng')"
               @click.prevent="navigateTo('/auditmng')"
               class="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
             >

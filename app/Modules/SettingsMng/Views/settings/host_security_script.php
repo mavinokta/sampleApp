@@ -384,7 +384,7 @@
                     this.syncCsrfToken(res);
                     const d = await res.json().catch(() => ({}));
                     this.syncCsrfToken(null, d);
-                    if (res.status === 403 && retryOn403 && d?.error_code !== 'FORBIDDEN' && await this.refreshCsrfToken()) {
+                    if (res.status === 403 && retryOn403 && !this.isPermissionOrBusiness403(d) && await this.refreshCsrfToken()) {
                         this.isSavingHosts = false;
                         return await this.persistHostProfilesList(candidateList, inlinePwd, context, false);
                     }
@@ -464,7 +464,7 @@
                     this.syncCsrfToken(res);
                     const d = await res.json().catch(() => ({}));
                     this.syncCsrfToken(null, d);
-                    if (res.status === 403 && retryOn403 && d?.error_code !== 'FORBIDDEN' && await this.refreshCsrfToken()) {
+                    if (res.status === 403 && retryOn403 && !this.isPermissionOrBusiness403(d) && await this.refreshCsrfToken()) {
                         this.isSavingSecPolicy = false;
                         return await this.saveSecurityPolicy(inlinePwd, false);
                     }
@@ -568,7 +568,7 @@
                     this.syncCsrfToken(res);
                     const d = await res.json().catch(() => ({}));
                     this.syncCsrfToken(null, d);
-                    if (res.status === 403 && retryOn403 && d?.error_code !== 'FORBIDDEN' && await this.refreshCsrfToken()) {
+                    if (res.status === 403 && retryOn403 && !this.isPermissionOrBusiness403(d) && await this.refreshCsrfToken()) {
                         this.tgSaving = false;
                         return await this.saveTelegramConfig(false);
                     }
@@ -619,7 +619,7 @@
                     this.syncCsrfToken(res);
                     const d = await res.json().catch(() => ({}));
                     this.syncCsrfToken(null, d);
-                    if (res.status === 403 && retryOn403 && d?.error_code !== 'FORBIDDEN' && await this.refreshCsrfToken()) {
+                    if (res.status === 403 && retryOn403 && !this.isPermissionOrBusiness403(d) && await this.refreshCsrfToken()) {
                         this.tgTesting = false;
                         return await this.sendTelegramTest(false);
                     }

@@ -17,8 +17,9 @@ export function resolveInitialMenuState(initData, cached) {
   const init = initData && typeof initData === 'object' ? initData : {}
   const mem = cached && typeof cached === 'object' ? cached : {}
   const defaultLanguages = [
-    { code: 'tr', name: { tr: 'Türkçe', en: 'Turkish' }, order: 1, status: 1 },
-    { code: 'en', name: { tr: 'İngilizce', en: 'English' }, order: 2, status: 1 }
+    { code: 'tr', name: { tr: 'Türkçe', en: 'Turkish', de: 'Türkisch' }, order: 1, status: 1 },
+    { code: 'en', name: { tr: 'İngilizce', en: 'English', de: 'Englisch' }, order: 2, status: 1 },
+    { code: 'de', name: { tr: 'Almanca', en: 'German', de: 'Deutsch' }, order: 3, status: 1 }
   ]
 
   const canAction = typeof init.canAction === 'boolean' ? init.canAction : Boolean(mem.canAction)

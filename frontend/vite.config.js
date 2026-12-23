@@ -5,7 +5,7 @@ import tailwindcss from '@tailwindcss/vite'
 
 // https://vite.dev/config/
 export default defineConfig({
-  base: '/dist/',
+  base: './',
   // CodeIgniter 4 serves static webroot assets directly from `../public`; disable Vite publicDir copying
   publicDir: false,
   plugins: [

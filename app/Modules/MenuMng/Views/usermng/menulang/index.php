@@ -41,9 +41,9 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                 </h1>
                 <nav class="mt-1">
                     <ol class="breadcrumb">
-                        <li><a href="<?= site_url('/dashboard') ?>" class="breadcrumb-link inline-flex items-center gap-1.5"><i class="pi pi-home text-xs"></i><span><?= esc(lang('App.home')) ?></span></a></li>
+                        <li><a href="<?= esc(site_url('/dashboard'), 'attr') ?>" class="breadcrumb-link inline-flex items-center gap-1.5"><i class="pi pi-home text-xs"></i><span><?= esc(lang('App.home')) ?></span></a></li>
                         <li class="text-muted">/</li>
-                        <li><a href="<?= site_url('/menumng') ?>" @click.prevent="goBackToMenuMng()" class="breadcrumb-link"><?= esc(lang('MenuMng.breadcrumb')) ?></a></li>
+                        <li><a href="<?= esc(site_url('/menumng'), 'attr') ?>" @click.prevent="goBackToMenuMng()" class="breadcrumb-link"><?= esc(lang('MenuMng.breadcrumb')) ?></a></li>
                         <li class="text-muted">/</li>
                         <li class="text-ld font-medium"><?= esc(lang('MenuMng.langmng_breadcrumb')) ?></li>
                     </ol>
@@ -58,7 +58,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                     <span class="w-2 h-2 rounded-full bg-warning"></span>
                     <span><?= esc(lang('MenuMng.langmng_unsaved_changes')) ?></span>
                 </span>
-                <a href="<?= site_url('/menumng') ?>" @click.prevent="goBackToMenuMng()" class="btn-outline">
+                <a href="<?= esc(site_url('/menumng'), 'attr') ?>" @click.prevent="goBackToMenuMng()" class="btn-outline">
                     <i class="pi pi-bars text-xs text-primary"></i>
                     <span><?= esc(lang('MenuMng.menu_hierarchy_btn')) ?></span>
                 </a>
@@ -227,7 +227,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                                                 </button>
                                             </td>
                                             <td class="px-4 py-4">
-                                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                                                     <div class="flex items-center gap-2">
                                                         <span class="w-10 text-xs font-mono font-bold text-muted uppercase">TR:</span>
                                                         <input type="text" x-model="lRow.name.tr" :disabled="!canAction" maxlength="100" placeholder="<?= esc(lang('MenuMng.langmng_placeholder_lang_name'), 'attr') ?>" class="form-control w-full text-xs" />
@@ -235,6 +235,10 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                                                     <div class="flex items-center gap-2">
                                                         <span class="w-10 text-xs font-mono font-bold text-muted uppercase">EN:</span>
                                                         <input type="text" x-model="lRow.name.en" :disabled="!canAction" maxlength="100" placeholder="<?= esc(lang('MenuMng.langmng_placeholder_lang_name'), 'attr') ?>" class="form-control w-full text-xs" />
+                                                    </div>
+                                                    <div class="flex items-center gap-2">
+                                                        <span class="w-10 text-xs font-mono font-bold text-muted uppercase">DE:</span>
+                                                        <input type="text" x-model="lRow.name.de" :disabled="!canAction" maxlength="100" placeholder="<?= esc(lang('MenuMng.langmng_placeholder_lang_name'), 'attr') ?>" class="form-control w-full text-xs" />
                                                     </div>
                                                 </div>
                                             </td>

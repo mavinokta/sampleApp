@@ -34,8 +34,16 @@ final class SettingsStateLibrary
     {
         $sessionLang = '';
         try {
-            $session     = session();
-            $sessionLang = trim((string) ($session->get('lang') ?? $session->get('language') ?? ''));
+            $hasSession = session_status() === PHP_SESSION_ACTIVE;
+            if (! $hasSession && ! is_cli()) {
+                $cookieName = (string) (config('Session')->cookieName ?? 'ci_session');
+                $req        = service('request');
+                $hasSession = $cookieName !== '' && method_exists($req, 'getCookie') && $req->getCookie($cookieName) !== null;
+            }
+            if ($hasSession) {
+                $session     = session();
+                $sessionLang = trim((string) ($session->get('lang') ?? $session->get('language') ?? ''));
+            }
         } catch (\Throwable $e) {
             $sessionLang = '';
         }
@@ -255,8 +263,9 @@ final class SettingsStateLibrary
 
         if ($rawLangs === []) {
             $rawLangs = [
-                ['code' => 'tr', 'name' => ['tr' => 'Türkçe', 'en' => 'Turkish']],
-                ['code' => 'en', 'name' => ['tr' => 'İngilizce', 'en' => 'English']],
+                ['code' => 'tr', 'name' => ['tr' => 'Türkçe', 'en' => 'Turkish', 'de' => 'Türkisch']],
+                ['code' => 'en', 'name' => ['tr' => 'İngilizce', 'en' => 'English', 'de' => 'Englisch']],
+                ['code' => 'de', 'name' => ['tr' => 'Almanca', 'en' => 'German', 'de' => 'Deutsch']],
             ];
         }
 
@@ -575,24 +584,17 @@ final class SettingsStateLibrary
     }
 
     /**
-     * Determines whether the current actor can safely navigate to optional `/auditmng` (MOD-08 guard).
-     *
-     * @param object|null $user Active Shield user entity
+     * Determines whether the optional `auditmng` module is installed and allowed on the active host (MOD-08 guard).
      *
      * @return bool
      */
-    public static function canAccessAuditMng(?object $user): bool
+    public static function isAuditMngAvailableForHost(): bool
     {
-        if ($user === null || ! class_exists(ModuleManager::class) || ! ModuleManager::isInstalled('auditmng')) {
+        if (! class_exists(ModuleManager::class) || ! ModuleManager::isInstalled('auditmng')) {
             return false;
         }
 
-        if (! HostProfileLibrary::isModuleAllowedForHost('auditmng')) {
-            return false;
-        }
-
-        return (method_exists($user, 'inGroup') && $user->inGroup('superadmin'))
-            || (method_exists($user, 'can') && $user->can('auditmng.access'));
+        return HostProfileLibrary::isModuleAllowedForHost('auditmng');
     }
 
     /**

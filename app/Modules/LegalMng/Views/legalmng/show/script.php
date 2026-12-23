@@ -13,14 +13,14 @@
  * @var bool|null                   $canManage
  */
 $legalPublicState = [
-    'siteTitle'   => $siteTitle ?? 'Platform',
+    'siteTitle'   => $siteTitle ?? lang('App.fallback_brand.title'),
     'activeLang'  => $activeLang ?? 'tr',
     'pages'       => $pages ?? [],
     'currentPage' => $currentPage ?? null,
     'canManage'   => $canManage ?? false,
     'baseUrl'     => rtrim(site_url('legal'), '/') . '/',
 ];
-$legalPublicJson = json_encode($legalPublicState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
+$legalPublicJson = json_encode($legalPublicState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 ?>
 <script <?= csp_script_nonce() ?>>
 window.__LEGAL_PUBLIC_STATE__ = <?= $legalPublicJson ?>;
@@ -33,7 +33,7 @@ window.__LEGAL_PUBLIC_STATE__ = <?= $legalPublicJson ?>;
 function legalShowPage() {
     const state = window.__LEGAL_PUBLIC_STATE__ || {};
     return {
-        siteTitle: state.siteTitle || 'Platform',
+        siteTitle: state.siteTitle || '<?= esc(lang('App.fallback_brand.title'), 'js') ?>',
         baseUrl: state.baseUrl || '/legal/',
         pages: state.pages || [],
         activeSlug: (state.currentPage && state.currentPage.slug) || 'kvkk',

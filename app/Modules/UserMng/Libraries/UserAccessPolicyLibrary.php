@@ -91,10 +91,19 @@ final class UserAccessPolicyLibrary
             if ($pattern === '' || $pattern === '*') {
                 return false;
             }
-            if (str_ends_with($pattern, '.*')) {
-                $prefix = substr($pattern, 0, -1);
+            if (str_contains($pattern, '*')) {
+                $matchedConcrete = [];
                 foreach ($allPermKeys as $pKey) {
-                    if (str_starts_with((string) $pKey, $prefix) && ! $actor->can((string) $pKey)) {
+                    $concrete = (string) $pKey;
+                    if (\CodeIgniter\Shield\Authorization\PermissionMatcher::matches($concrete, [$pattern])) {
+                        $matchedConcrete[] = $concrete;
+                    }
+                }
+                if ($matchedConcrete === []) {
+                    return false;
+                }
+                foreach ($matchedConcrete as $concrete) {
+                    if (! $actor->can($concrete)) {
                         return false;
                     }
                 }

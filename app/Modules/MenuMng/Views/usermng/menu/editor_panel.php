@@ -23,7 +23,7 @@
      </div>
     </div>
 
-    <form action="<?= site_url('/menumng/save') ?>" method="post" @submit.prevent="saveMenuForm" class="flex-1 flex flex-col min-h-0 overflow-hidden">
+    <form action="<?= esc(site_url('/menumng/save'), 'attr') ?>" method="post" @submit.prevent="saveMenuForm" class="flex-1 flex flex-col min-h-0 overflow-hidden">
      <div id="menu-editor-scroll" class="flex-1 overflow-y-auto min-h-0 max-h-[70vh] lg:max-h-none p-5 space-y-4 custom-scrollbar">
       <?= csrf_field() ?>
       <!-- Item Level Selector -->
@@ -94,7 +94,7 @@
       <div class="flex flex-col gap-2">
        <div class="flex items-center justify-between">
         <label class="form-label mb-0"><?= esc(lang('MenuMng.val_title')) ?> *</label>
-        <a href="<?= site_url('/menulangmng') ?>" class="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1">
+        <a href="<?= esc(site_url('/menulangmng'), 'attr') ?>" class="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1">
          <i class="pi pi-globe text-xs"></i>
          <span><?= esc(lang('MenuMng.menu_lang_mng_btn')) ?></span>
         </a>

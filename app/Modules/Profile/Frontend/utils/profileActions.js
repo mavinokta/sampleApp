@@ -3,6 +3,7 @@
  *
  * Extracted from `profileApi.js` to keep each file concise, readable, and strictly below size caps.
  */
+import { resolveSafeSameOriginRedirect } from '@/utils/globalCsrf'
 import { PROFILE_API, toProfileFormData, applyProfileApiData, buildProfileUpdateFormData } from './profileApi'
 
 /**
@@ -361,7 +362,7 @@ export function createProfileActionsController(refs, profileHttp, isCancel, t, s
       toProfileFormData(body),
       t('Profile.unexpected_error'),
       (data) => {
-        window.location.assign(data.redirectUrl || '/login')
+        window.location.assign(resolveSafeSameOriginRedirect(data.redirectUrl, '/login'))
       }
     )
   }

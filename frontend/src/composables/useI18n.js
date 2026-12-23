@@ -6,7 +6,7 @@ const translations = window.__TRANSLATIONS__ || {}
 /**
  * Vue 3 i18n composable reading server-injected `window.__TRANSLATIONS__` and `window.__CURRENT_LANG__`.
  *
- * @returns {{ currentLang: import('vue').Ref<string>, t: (key: string) => string }}
+ * @returns {{ currentLang: import('vue').Ref<string>, locale: import('vue').Ref<string>, t: (key: string) => string }}
  */
 export function useI18n() {
   /**
@@ -37,6 +37,7 @@ export function useI18n() {
 
   return {
     currentLang,
+    locale: currentLang,
     t
   }
 }

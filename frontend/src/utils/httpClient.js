@@ -3,6 +3,7 @@ import {
   getCsrfHeaderName,
   isSameOriginUrl,
   normalizeAppPathname,
+  withAppBasePath,
   resolveSafeSameOriginRedirect,
   readCsrfTokenFromDom,
   writeCsrfTokenToDom,
@@ -23,6 +24,7 @@ import {
  */
 
 const SAFE_METHODS = new Set(['get', 'head', 'options'])
+const pendingCsrfRefreshes = new Map()
 
 /**
  * Synchronizes rotated CSRF hashes from HTTP response headers into the DOM meta tag
@@ -74,6 +76,9 @@ export function createHttpClient({ csrfUrl = '', windowCsrfKey = '' } = {}) {
   })
 
   client.interceptors.request.use((config) => {
+    if (!config.baseURL && typeof config.url === 'string' && config.url.startsWith('/') && !config.url.startsWith('//')) {
+      config.url = withAppBasePath(config.url)
+    }
     if (!isSameOriginUrl(config.url, config.baseURL)) {
       return config
     }
@@ -199,9 +204,19 @@ export function createHttpClient({ csrfUrl = '', windowCsrfKey = '' } = {}) {
           let headerName = getCsrfHeaderName()
           let tokenName = ''
           if (csrfUrl) {
-            const res = await axios.get(csrfUrl, {
-              headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' }
-            })
+            const resolvedCsrfUrl = csrfUrl.startsWith('/') && !csrfUrl.startsWith('//')
+              ? withAppBasePath(csrfUrl)
+              : csrfUrl
+            let pending = pendingCsrfRefreshes.get(resolvedCsrfUrl)
+            if (!pending) {
+              pending = axios.get(resolvedCsrfUrl, {
+                headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' }
+              }).finally(() => {
+                pendingCsrfRefreshes.delete(resolvedCsrfUrl)
+              })
+              pendingCsrfRefreshes.set(resolvedCsrfUrl, pending)
+            }
+            const res = await pending
             const candidateHash = res?.data?.csrfToken || res?.data?.hash || res?.data?.csrfHash || ''
             tokenName = res?.data?.tokenName || ''
             if (candidateHash && (String(candidateHash) !== previousToken || previousToken === '')) {

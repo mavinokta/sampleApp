@@ -371,7 +371,7 @@
     <div @keydown.enter.prevent="submitHostSudo()" class="space-y-4">
      <div>
       <label for="settings-hosts-sudo-pwd" class="form-label"><?= esc(lang('Settings.sec_policy.sudo_password_label')) ?></label>
-      <input id="settings-hosts-sudo-pwd" type="password" x-model="hostSudoPassword" autocomplete="current-password" class="form-control text-sm">
+      <input id="settings-hosts-sudo-pwd" type="password" maxlength="72" x-model="hostSudoPassword" autocomplete="current-password" class="form-control text-sm">
       <p x-show="hostSudoError !== ''" x-cloak class="form-error mt-1" x-text="hostSudoError"></p>
      </div>
      <div class="form-actions">

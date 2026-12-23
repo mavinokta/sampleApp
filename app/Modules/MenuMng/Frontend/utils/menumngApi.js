@@ -387,23 +387,26 @@ export function resolveMenuLangLabel(lang, localeCode = 'tr') {
   }
   if (lang.name && typeof lang.name === 'object') {
     const cur = String(localeCode || 'tr').toLocaleLowerCase('tr')
-    return lang.name[cur] || lang.name.tr || lang.name.en || lang.code.toUpperCase()
+    return lang.name[cur] || lang.name.tr || lang.name.en || lang.name.de || lang.code.toUpperCase()
   }
   return lang.name || lang.code.toUpperCase()
 }
 
 /**
- * Normalizes raw `allLanguages` entries so every row has lowercase `code` and `{ tr, en }` name map.
+ * Normalizes raw `allLanguages` entries so every row has lowercase `code` and preserves localized `{ tr, en, de, ... }` labels.
  *
  * @param {Array<Record<string, any>>} rawList Raw configured languages array
  * @returns {Array<Record<string, any>>} Normalized rows
  */
 export function normalizeMenuLanguageRows(rawList = []) {
-  return (Array.isArray(rawList) ? rawList : []).map((l) => ({
-    ...l,
-    code: String(l?.code || '').trim().toLowerCase(),
-    name: l?.name && typeof l.name === 'object' ? { tr: l.name.tr || '', en: l.name.en || '' } : { tr: '', en: '' }
-  }))
+  return (Array.isArray(rawList) ? rawList : []).map((l) => {
+    const rawName = l?.name && typeof l.name === 'object' ? l.name : {}
+    return {
+      ...l,
+      code: String(l?.code || '').trim().toLowerCase(),
+      name: { ...rawName, tr: rawName.tr || '', en: rawName.en || '', de: rawName.de || '' }
+    }
+  })
 }
 
 /**

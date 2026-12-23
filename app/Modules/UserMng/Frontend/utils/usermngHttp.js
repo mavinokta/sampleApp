@@ -22,19 +22,19 @@ export function isUserMngCancel(err) {
 }
 
 /**
- * Reads the current CSRF token from DOM/window cache or refreshes it from the UserMng CSRF endpoint.
+ * Reads the current CSRF token from DOM/window cache or refreshes it from the core CSRF endpoint.
  *
- * @param {boolean} [forceRefresh=false]
+ * @param {boolean} [forceRefresh=false] Force fetching a rotated token from the server
  * @returns {Promise<string>}
  */
 export async function getUserMngCsrf(forceRefresh = false) {
   if (!forceRefresh) {
-    const existing = readCsrfTokenFromDom('usermngCsrf')
+    const existing = readCsrfTokenFromDom()
     if (existing) {
       return existing
     }
   }
-  return refreshCsrfToken(USERMNG_API.csrf, 'usermngCsrf')
+  return refreshCsrfToken()
 }
 
 export default usermngHttp

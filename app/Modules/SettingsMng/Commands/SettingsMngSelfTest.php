@@ -129,7 +129,8 @@ final class SettingsMngSelfTest extends BaseCommand
             isset($health['phpVersion'], $health['checks']['writable_cache'])
                 && is_array($history)
                 && method_exists(SettingsStateLibrary::class, 'persistSettings')
-                && method_exists(SettingsStateLibrary::class, 'canAccessAuditMng')
+                && method_exists(SettingsStateLibrary::class, 'isAuditMngAvailableForHost')
+                && ! method_exists(SettingsStateLibrary::class, 'canAccessAuditMng')
         );
 
         $authGroups    = config('AuthGroups');
@@ -221,7 +222,7 @@ final class SettingsMngSelfTest extends BaseCommand
             && str_contains($cspPolicy, "object-src 'none'")
             && str_contains($cspPolicy, "frame-ancestors 'none'")
             && str_contains($cspPolicy, "base-uri 'self'")
-            && str_contains($cspPolicy, 'report-uri /csp-report')
+            && str_contains($cspPolicy, 'report-uri ' . site_url('csp-report'))
             && config('App')->CSPEnabled === true
             && str_starts_with(csp_script_nonce(), 'nonce="')
             && CspPolicyLibrary::recordViolationReport('{"csp-report":{"blocked-uri":"https://evil.example/x.js","violated-directive":"script-src"}}', '203.0.113.10') === true;
@@ -376,8 +377,8 @@ final class SettingsMngSelfTest extends BaseCommand
                 && in_array('vue', $invariants['supportedEngines'], true)
                 && $hashA === $hashB
                 && $hashA !== $hashC
-                && SettingsStateLibrary::canAccessAuditMng(null) === false
-                && SettingsStateLibrary::canAccessAuditMng(new \stdClass()) === false
+                && is_bool(SettingsStateLibrary::isAuditMngAvailableForHost())
+                && \Modules\SettingsMng\Libraries\SudoModeLibrary::verifyAndConfirm(str_repeat('a', 73)) === false
         );
 
         $langAudit = SettingsSelfTestHelperLibrary::auditLanguageKeyOrder(
@@ -490,15 +491,17 @@ final class SettingsMngSelfTest extends BaseCommand
         $routesSrc    = (string) file_get_contents(APPPATH . 'Modules/SettingsMng/Config/Routes.php');
         $ctrlSrc      = (string) file_get_contents(APPPATH . 'Modules/SettingsMng/Controllers/SettingsController.php');
         $maintCtrlSrc = (string) file_get_contents(APPPATH . 'Modules/SettingsMng/Controllers/MaintenanceController.php');
+        $scriptSrc    = (string) file_get_contents(APPPATH . 'Modules/SettingsMng/Views/settings/script.php');
         $tgHtmlSample = TelegramAlertLibrary::formatHtmlMessage('TEST', 'Alert', ['Email' => 'benimkutu@example.com', 'Password' => 'Sec!']);
         $imapB64      = SupportImapReaderLibrary::sanitizePreviewSnippet("Content-Transfer-Encoding: base64\n\n" . base64_encode('Merhaba destek talebi şğü'));
         $tgCtrlRef    = new \ReflectionClass(SettingsTelegramController::class);
         $this->check(
-            'Routes, Controllers (FORBIDDEN, 409, noCache, settings.view), 503, and Telegram/IMAP contracts',
+            'Routes, Controllers (FORBIDDEN, 409, noCache, settings.view), 503, CSRF DOM sync, and Telegram/IMAP contracts',
             str_contains($routesSrc, "'throttle:10,60,settings_critical'") && str_contains($routesSrc, "'telegram/save'")
                 && str_contains($ctrlSrc, "'FORBIDDEN'") && str_contains($ctrlSrc, '], 409)')
                 && str_contains($ctrlSrc, "can('settings.view')") && str_contains($ctrlSrc, '->noCache()')
                 && str_contains($maintCtrlSrc, '->setStatusCode(503)') && $tgCtrlRef->isFinal() && $tgCtrlRef->getTraitNames() === []
+                && str_contains($scriptSrc, '__syncCsrfTokenDom')
                 && str_contains($tgHtmlSample, 'be***u@example.com') && str_contains($tgHtmlSample, '[REDACTED]')
                 && $imapB64 === 'Merhaba destek talebi şğü'
                 && isset(SettingsValidation::telegramConfigRules()['chat_id'], SettingsValidation::telegramTestRules()['chat_id'])
@@ -662,12 +665,12 @@ final class SettingsMngSelfTest extends BaseCommand
                 $vueIndexOut = $runCtrl('index');
 
                 $expectedAudit = \Modules\ModuleMng\Libraries\ModuleManager::isInstalled('auditmng')
-                    && ($targetUser->inGroup('superadmin') || $targetUser->can('auditmng.access'));
+                    && HostProfileLibrary::isModuleAllowedForHost('auditmng');
                 $e2eOk = $csrfRes->getStatusCode() === 200
                     && ! empty($csrfJson['success'])
                     && $apiRes->getStatusCode() === 200
                     && ! empty($apiJson['success'])
-                    && SettingsStateLibrary::canAccessAuditMng($targetUser) === $expectedAudit
+                    && SettingsStateLibrary::isAuditMngAvailableForHost() === $expectedAudit
                     && is_string($htmlIndexOut)
                     && str_contains($htmlIndexOut, 'siteSettingsPage')
                     && is_string($vueIndexOut)

@@ -1,6 +1,6 @@
 <?= $this->extend('Modules\ThemeMng\Views\layout\tailwind') ?>
 
-<?= $this->section('title') ?><?= esc(($currentPage['title'] ?? lang('LegalMng.page_title')) . ' — ' . ($siteTitle ?? 'Platform')) ?><?= $this->endSection() ?>
+<?= $this->section('title') ?><?= esc(($currentPage['title'] ?? lang('LegalMng.page_title')) . ' — ' . ($siteTitle ?? lang('App.fallback_brand.title'))) ?><?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
 <?php

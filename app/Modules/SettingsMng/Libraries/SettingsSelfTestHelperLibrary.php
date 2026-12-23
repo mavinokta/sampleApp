@@ -295,22 +295,61 @@ final class SettingsSelfTestHelperLibrary
             return;
         }
 
-        $origUidSnap = SupportImapReaderLibrary::snapshotLastSeenUid();
+        $origUidSnap        = SupportImapReaderLibrary::snapshotLastSeenUid();
+        $syntheticSetKey    = SupportImapReaderLibrary::buildLastUidSettingKey('selftest@example.com', 'mail.example.com', 'INBOX');
         try {
             SupportImapReaderLibrary::restoreLastSeenUid(['key' => $syntheticKey, 'uid' => 42]);
             $cachedVal = cache()->get($syntheticKey);
             if ((int) $cachedVal !== 42) {
                 $failures[] = 'SupportImapReaderLibrary::restoreLastSeenUid failed cache round-trip';
             }
+
+            SupportImapReaderLibrary::saveLastSeenUid(77, 'selftest@example.com', 'mail.example.com', 'INBOX');
+            cache()->delete($syntheticKey);
+            $persistedVal = SupportImapReaderLibrary::getLastSeenUid('selftest@example.com', 'mail.example.com', 'INBOX');
+            if ($persistedVal !== 77) {
+                $failures[] = 'SupportImapReaderLibrary::getLastSeenUid did not survive cache wipe via persistent Settings';
+            }
         } finally {
             try {
                 cache()->delete($syntheticKey);
+                if ($syntheticSetKey !== '') {
+                    service('settings')->forget($syntheticSetKey);
+                }
             } catch (\Throwable $e) {
                 // Non-fatal cleanup guard
             }
             if ($origUidSnap !== null) {
                 SupportImapReaderLibrary::restoreLastSeenUid($origUidSnap);
             }
+        }
+
+        // Verify duplicate banIp() on an already-banned IP does not re-emit security.ip_banned
+        $burstIp       = '203.0.113.78';
+        $banEventCount = 0;
+        $banListener   = static function (mixed $payload) use ($burstIp, &$banEventCount): void {
+            if (is_array($payload) && ($payload['ip'] ?? '') === $burstIp) {
+                $banEventCount++;
+            }
+        };
+        Events::on('security.ip_banned', $banListener);
+        try {
+            IpStrikeBoxLibrary::unblockIp($burstIp);
+            IpStrikeBoxLibrary::banIp($burstIp, 'http_404', 15, '/probe1', 300);
+            IpStrikeBoxLibrary::banIp($burstIp, 'http_404', 16, '/probe2', 300);
+            if ($banEventCount !== 1) {
+                $failures[] = 'IpStrikeBoxLibrary::banIp emitted duplicate security.ip_banned events (' . $banEventCount . ')';
+            }
+        } finally {
+            Events::removeListener('security.ip_banned', $banListener);
+            IpStrikeBoxLibrary::unblockIp($burstIp);
+        }
+
+        $tgSrc = (string) file_get_contents(APPPATH . 'Modules/SettingsMng/Libraries/TelegramAlertLibrary.php');
+        $claimPos = strpos($tgSrc, '$cooldownClaimed = cache()->save(');
+        $postPos  = strpos($tgSrc, 'self::postTelegramMessage($token');
+        if ($claimPos === false || $postPos === false || $claimPos > $postPos) {
+            $failures[] = 'TelegramAlertLibrary::dispatch must claim cooldown cache before outbound HTTP post';
         }
     }
 

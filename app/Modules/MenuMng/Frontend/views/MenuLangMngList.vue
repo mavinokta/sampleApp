@@ -23,9 +23,9 @@ import {
   isOppositeLangModeDirty,
   resolveInitialLangRows
 } from '../utils/menumngTree'
-import { menumngFetchJson, syncMenuMngCsrf } from '../utils/menumngHttp'
+import { isMenuMngCancel, menumngFetchJson, syncMenuMngCsrf } from '../utils/menumngHttp'
 
-const { t, locale } = useI18n()
+const { t, currentLang } = useI18n()
 const { addToast: pushToast } = useToast()
 const { navigateTo } = usePageRouter()
 
@@ -35,12 +35,12 @@ syncMenuMngCsrf(initData)
 if (typeof window !== 'undefined') {
   window.vueData = null
 }
-const cached = appMemoryCache[CACHE_KEY] || {}
+const cached = appMemoryCache.get(CACHE_KEY) || {}
 
 const DEFAULT_FALLBACK_LANGS = [
-  { code: 'tr', name: { tr: 'Türkçe', en: 'Turkish' }, order: 1, status: 1 },
-  { code: 'en', name: { tr: 'İngilizce', en: 'English' }, order: 2, status: 1 },
-  { code: 'de', name: { tr: 'Almanca', en: 'German' }, order: 3, status: 1 }
+  { code: 'tr', name: { tr: 'Türkçe', en: 'Turkish', de: 'Türkisch' }, order: 1, status: 1 },
+  { code: 'en', name: { tr: 'İngilizce', en: 'English', de: 'Englisch' }, order: 2, status: 1 },
+  { code: 'de', name: { tr: 'Almanca', en: 'German', de: 'Deutsch' }, order: 3, status: 1 }
 ]
 
 const canAction = ref(typeof initData.canAction === 'boolean' ? initData.canAction : Boolean(cached.canAction))
@@ -83,21 +83,21 @@ const isDefaultLanguageRow = (langRow) => {
 
 /** Saves active state snapshot into `appMemoryCache`. @returns {void} */
 const saveToMemoryCache = () => {
-  appMemoryCache[CACHE_KEY] = {
+  appMemoryCache.set(CACHE_KEY, {
     canAction: canAction.value,
     defaultLanguage: defaultLanguage.value,
     snapshotHash: snapshotHash.value,
     menuTree: JSON.parse(JSON.stringify(menuTree.value)),
     allLanguages: JSON.parse(JSON.stringify(allLanguages.value))
-  }
+  })
 }
 
 if (menuTree.value.length || allLanguages.value.length) {
   saveToMemoryCache()
 }
 
-const getLangName = (lang) => resolveMenuLangLabel(lang, locale?.value || 'tr')
-const sidebarGroups = computed(() => buildLangMngSidebarGroups(menuTree.value, allLanguages.value, locale?.value || 'tr', t))
+const getLangName = (lang) => resolveMenuLangLabel(lang, currentLang.value || 'tr')
+const sidebarGroups = computed(() => buildLangMngSidebarGroups(menuTree.value, allLanguages.value, currentLang.value || 'tr', t))
 const filteredSidebarGroups = computed(() => {
   const q = groupSearch.value.trim().toLocaleLowerCase('tr')
   if (!q) {
@@ -172,7 +172,7 @@ const addLanguageRow = () => {
   if (!canAction.value) {
     return
   }
-  allLanguages.value.push({ code: '', name: { tr: '', en: '' }, order: allLanguages.value.length + 1, status: 1 })
+  allLanguages.value.push({ code: '', name: { tr: '', en: '', de: '' }, order: allLanguages.value.length + 1, status: 1 })
 }
 
 /** Toggles language status when not locked as default site language. @param {Record<string, any>} langRow @returns {void} */
@@ -215,10 +215,16 @@ const resetChanges = () => {
   }
 }
 
+let fetchStateController = null
+
 /** Refreshes state from server without clobbering active unsaved edits. @param {boolean} [force=false] @returns {Promise<void>} */
 const fetchState = async (force = false) => {
+  if (fetchStateController) {
+    fetchStateController.abort()
+  }
+  fetchStateController = new AbortController()
   try {
-    const { data } = await menumngFetchJson(MENUMNG_API.langState)
+    const { data } = await menumngFetchJson(MENUMNG_API.langState, { signal: fetchStateController.signal })
     if (data && data.success) {
       if (typeof data.canAction === 'boolean') {
         canAction.value = data.canAction
@@ -240,8 +246,10 @@ const fetchState = async (force = false) => {
         saveToMemoryCache()
       }
     }
-  } catch {
-    // Ignore background SWR refresh error
+  } catch (err) {
+    if (!isMenuMngCancel(err)) {
+      // Ignore background SWR refresh error
+    }
   }
 }
 
@@ -315,6 +323,9 @@ onMounted(() => {
   document.addEventListener('keydown', handleEscapeKey)
 })
 onUnmounted(() => {
+  if (fetchStateController) {
+    fetchStateController.abort()
+  }
   window.removeEventListener('beforeunload', handleBeforeUnload)
   document.removeEventListener('keydown', handleEscapeKey)
 })
@@ -426,9 +437,10 @@ onUnmounted(() => {
                     </button>
                   </td>
                   <td class="px-4 py-4">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <div class="flex items-center gap-2"><span class="w-10 text-xs font-mono font-bold text-muted uppercase">TR:</span><input type="text" v-model="langRow.name.tr" :disabled="!canAction" maxlength="100" :placeholder="t('MenuMng.langmng_placeholder_lang_name')" class="form-control w-full text-xs" /></div>
                       <div class="flex items-center gap-2"><span class="w-10 text-xs font-mono font-bold text-muted uppercase">EN:</span><input type="text" v-model="langRow.name.en" :disabled="!canAction" maxlength="100" :placeholder="t('MenuMng.langmng_placeholder_lang_name')" class="form-control w-full text-xs" /></div>
+                      <div class="flex items-center gap-2"><span class="w-10 text-xs font-mono font-bold text-muted uppercase">DE:</span><input type="text" v-model="langRow.name.de" :disabled="!canAction" maxlength="100" :placeholder="t('MenuMng.langmng_placeholder_lang_name')" class="form-control w-full text-xs" /></div>
                     </div>
                   </td>
                   <td v-if="canAction" class="px-4 py-4 text-right whitespace-nowrap">
@@ -467,7 +479,7 @@ onUnmounted(() => {
                     <div class="flex items-start gap-2.5" :class="{ 'pl-4': Number(item.is_header) === 0 }">
                       <div :class="['w-8 h-8 rounded-md flex items-center justify-center shrink-0 mt-0.5', Number(item.is_header) === 1 ? 'bg-lightprimary text-primary' : 'bg-lightgray dark:bg-darkgray text-muted']"><i :class="Number(item.is_header) === 1 ? 'pi pi-bars text-xs' : 'pi pi-link text-xs'"></i></div>
                       <div class="min-w-0">
-                        <div class="font-bold text-xs text-ld truncate">{{ item.title_lang?.[(locale || 'tr').toLowerCase()] || item.title_lang?.tr || item.title }}</div>
+                        <div class="font-bold text-xs text-ld truncate">{{ item.title_lang?.[String(currentLang || 'tr').toLowerCase()] || item.title_lang?.tr || item.title }}</div>
                         <div class="text-xs font-mono text-muted truncate mt-0.5">{{ item.route_path || `— (${t('MenuMng.level_main_header')})` }}</div>
                       </div>
                     </div>

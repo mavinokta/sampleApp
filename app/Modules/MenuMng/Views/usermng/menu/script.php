@@ -16,7 +16,7 @@
  * @var array<string, mixed>|null        $controllerRoutesMap
  * @var list<array<string, mixed>>|null  $auditLogs
  */
-$jsonFlags     = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+$jsonFlags     = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
 $alpinePayload = [
     'canAction'           => ! empty($canAction),
     'canViewDetails'      => ! empty($canViewDetails) || ! empty($canAction),

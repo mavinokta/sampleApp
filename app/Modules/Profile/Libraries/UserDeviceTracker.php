@@ -20,6 +20,7 @@ final class UserDeviceTracker
 
     /** @var string In-memory `session_id()` captured before Shield `Session::logout()` regenerates the session ID */
     private static string $capturedSessionId = '';
+
     /**
      * Parses readable Browser, Operating System, and Icon metadata from a User-Agent string.
      *
@@ -29,43 +30,7 @@ final class UserDeviceTracker
      */
     public static function parseUserAgent(string $ua): array
     {
-        $browser = lang('Profile.device_web_browser');
-        if (stripos($ua, 'Edg/') !== false || stripos($ua, 'Edge/') !== false) {
-            $browser = 'Microsoft Edge';
-        } elseif (stripos($ua, 'OPR/') !== false || stripos($ua, 'Opera') !== false) {
-            $browser = 'Opera';
-        } elseif (stripos($ua, 'Brave') !== false) {
-            $browser = 'Brave';
-        } elseif (stripos($ua, 'Chrome/') !== false && stripos($ua, 'Chromium') === false) {
-            $browser = 'Google Chrome';
-        } elseif (stripos($ua, 'Firefox/') !== false) {
-            $browser = 'Mozilla Firefox';
-        } elseif (stripos($ua, 'Safari/') !== false && stripos($ua, 'Chrome/') === false) {
-            $browser = 'Apple Safari';
-        }
-
-        $os         = lang('Profile.device_desktop_os');
-        $deviceIcon = 'pi-desktop';
-        if (stripos($ua, 'Windows') !== false) {
-            $os = 'Windows';
-        } elseif (stripos($ua, 'iPhone') !== false || stripos($ua, 'iPad') !== false || stripos($ua, 'iOS') !== false) {
-            $os         = 'iOS';
-            $deviceIcon = 'pi-mobile';
-        } elseif (stripos($ua, 'Android') !== false) {
-            $os         = 'Android';
-            $deviceIcon = 'pi-mobile';
-        } elseif (stripos($ua, 'Mac OS X') !== false || stripos($ua, 'Macintosh') !== false) {
-            $os = 'macOS';
-        } elseif (stripos($ua, 'Linux') !== false) {
-            $os = 'Linux';
-        }
-
-        return [
-            'deviceName' => $browser . ' · ' . $os,
-            'deviceIcon' => $deviceIcon,
-            'browser'    => $browser,
-            'os'         => $os,
-        ];
+        return ProfileSecurityLifecycleLibrary::parseUserAgent($ua);
     }
 
     /**
@@ -391,6 +356,32 @@ final class UserDeviceTracker
     }
 
     /**
+     * Deletes a single session entry from the active storage backend (`FileHandler` or `DatabaseHandler`).
+     *
+     * @param string $sid       PHP session ID
+     * @param string $ipAddress Stored client IP address for `Session::$matchIP` matching
+     *
+     * @return void
+     */
+    private static function deleteSessionRecord(string $sid, string $ipAddress = ''): void
+    {
+        if ($sid === '') {
+            return;
+        }
+
+        if (self::isFileSessionDriver()) {
+            $sessFile = self::resolveSessionFilePath($sid, $ipAddress);
+            if ($sessFile !== null && is_file($sessFile)) {
+                @unlink($sessFile);
+            }
+
+            return;
+        }
+
+        ProfileSecurityLifecycleLibrary::deleteDatabaseSessionRecord($sid, $ipAddress);
+    }
+
+    /**
      * Resolves the filesystem path of a session file for `FileHandler` including optional `matchIP` hash prefix.
      *
      * @param string $sid       PHP session ID
@@ -460,19 +451,22 @@ final class UserDeviceTracker
             return [];
         }
 
-        self::verifyAndTouchCurrentDevice($userId, false);
-
-        $currentDeviceId = self::getOrCreateCurrentDeviceId();
-        $map             = self::getRawDeviceMap($userId);
-        $isFileDriver    = self::isFileSessionDriver();
-        $expiration      = (int) (config('Session')->expiration ?: 259200);
-        $minMtime        = time() - max($expiration, 86400);
+        $isSelfViewer    = ! is_cli() && function_exists('auth') && auth()->loggedIn() && (int) (auth()->id() ?? 0) === $userId;
+        $currentDeviceId = '';
+        if ($isSelfViewer) {
+            self::verifyAndTouchCurrentDevice($userId, false);
+            $currentDeviceId = self::getOrCreateCurrentDeviceId();
+        }
+        $map          = self::getRawDeviceMap($userId);
+        $isFileDriver = self::isFileSessionDriver();
+        $expiration   = (int) (config('Session')->expiration ?: 259200);
+        $minMtime     = time() - max($expiration, 86400);
 
         $activeList = [];
         $dirty      = false;
 
         foreach ($map as $devId => $info) {
-            $isCurrent = ($devId === $currentDeviceId);
+            $isCurrent = ($currentDeviceId !== '' && $devId === $currentDeviceId);
             $sid       = (string) ($info['sessionId'] ?? '');
             $devIp     = (string) ($info['ipAddress'] ?? '');
 
@@ -591,11 +585,10 @@ final class UserDeviceTracker
             return false;
         }
 
-        $sid      = (string) ($map[$targetDeviceId]['sessionId'] ?? '');
-        $devIp    = (string) ($map[$targetDeviceId]['ipAddress'] ?? '');
-        $sessFile = ($sid !== '' && $sid !== (string) session_id()) ? self::resolveSessionFilePath($sid, $devIp) : null;
-        if ($sessFile !== null && is_file($sessFile)) {
-            @unlink($sessFile);
+        $sid   = (string) ($map[$targetDeviceId]['sessionId'] ?? '');
+        $devIp = (string) ($map[$targetDeviceId]['ipAddress'] ?? '');
+        if ($sid !== '' && $sid !== (string) session_id()) {
+            self::deleteSessionRecord($sid, $devIp);
         }
         unset($map[$targetDeviceId]);
         self::saveRawDeviceMap($userId, $map);
@@ -608,20 +601,23 @@ final class UserDeviceTracker
     }
 
     /**
-     * Revokes all device sessions except the current device, deletes their session files, and clears Remember-Me tokens.
+     * Revokes device sessions, deletes their session records, and clears Remember-Me/PAT tokens.
      *
-     * @param int $userId Target Shield user ID
+     * @param int  $userId            Target Shield user ID
+     * @param bool $keepCurrentDevice When false (or when actor != target), revokes 100% of sessions including current
      *
      * @return int Total number of revoked device sessions
      */
-    public static function revokeAllOtherDevices(int $userId): int
+    public static function revokeAllOtherDevices(int $userId, bool $keepCurrentDevice = true): int
     {
         if ($userId <= 0) {
             return 0;
         }
 
-        $currentDeviceId = self::getOrCreateCurrentDeviceId();
-        $currentSessId   = (string) session_id();
+        $isSelfActor     = ! is_cli() && function_exists('auth') && auth()->loggedIn() && (int) (auth()->id() ?? 0) === $userId;
+        $preserveCurrent = $keepCurrentDevice && $isSelfActor;
+        $currentDeviceId = $preserveCurrent ? self::getOrCreateCurrentDeviceId() : '';
+        $currentSessId   = $preserveCurrent ? (string) session_id() : '';
         $map             = self::getRawDeviceMap($userId);
         $revoked         = self::getRevokedDeviceIds($userId);
         $sessSavePath    = rtrim((string) (config('Session')->savePath ?: (WRITEPATH . 'session')), '/\\');
@@ -629,14 +625,13 @@ final class UserDeviceTracker
         $revokedCount    = 0;
 
         foreach ($map as $devId => $info) {
-            if ($devId === $currentDeviceId) {
+            if ($preserveCurrent && $devId === $currentDeviceId) {
                 continue;
             }
-            $sid      = (string) ($info['sessionId'] ?? '');
-            $devIp    = (string) ($info['ipAddress'] ?? '');
-            $sessFile = ($sid !== '' && $sid !== $currentSessId) ? self::resolveSessionFilePath($sid, $devIp) : null;
-            if ($sessFile !== null && is_file($sessFile)) {
-                @unlink($sessFile);
+            $sid   = (string) ($info['sessionId'] ?? '');
+            $devIp = (string) ($info['ipAddress'] ?? '');
+            if ($sid !== '' && ($currentSessId === '' || $sid !== $currentSessId)) {
+                self::deleteSessionRecord($sid, $devIp);
             }
             $revoked[] = (string) $devId;
             unset($map[$devId]);

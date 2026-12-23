@@ -301,6 +301,7 @@ final class LegalPolicyAndTemplateLibrary
 
         try {
             service('settings')->set('LegalMng.' . $settingKey, $newValue);
+            self::clearCache();
         } catch (\Throwable $e) {
             log_message('error', '[LegalMng] Failed persisting policy toggle: ' . $e->getMessage());
 

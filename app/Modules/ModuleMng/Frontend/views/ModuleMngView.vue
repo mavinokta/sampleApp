@@ -549,7 +549,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="py-4 space-y-6 font-sans text-ld">
+  <div class="py-4 space-y-6 font-sans text-ld select-text">
     <PageBreadcrumb icon="pi pi-box" :pageTitle="t('ModuleMng.title')" :items="breadcrumbItems">
       <template #actions>
         <span v-if="!canAction" class="badge-warning" :title="t('ModuleMng.readonly_reason')">

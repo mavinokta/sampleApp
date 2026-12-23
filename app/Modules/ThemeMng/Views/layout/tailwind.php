@@ -55,8 +55,21 @@ $brandIconClass = (string) ($layoutVars['brandIconClass'] ?? 'pi pi-th-large');
         <?= $this->renderSection('content') ?>
 
         <!-- Dynamic Production Vue 3 SPA Assets from Vite Manifest -->
-        <?php $viteJs = (string) ($viteAssets['js'] ?? 'assets/index-CyxgTleD.js'); ?>
+        <?php $viteJs = (string) ($viteAssets['js'] ?? ''); ?>
+        <?php if ($viteJs !== ''): ?>
         <script <?= csp_script_nonce() ?> type="module" crossorigin src="<?= esc(base_url('/dist/' . $viteJs), 'attr') ?>"></script>
+        <?php else: ?>
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-lightgray dark:bg-dark p-6">
+            <div class="card max-w-md w-full p-6 text-center space-y-4">
+                <div class="section-icon-box-warning mx-auto"><i class="pi pi-exclamation-triangle text-base"></i></div>
+                <p class="text-sm font-semibold text-ld"><?= esc(lang('App.header.engine_html')) ?></p>
+                <a href="<?= esc(site_url('/switch-engine/html'), 'attr') ?>" class="btn text-xs">
+                    <i class="pi pi-code text-xs"></i>
+                    <span><?= esc(lang('App.header.engine_html')) ?></span>
+                </a>
+            </div>
+        </div>
+        <?php endif; ?>
     <?php else: ?>
 <body 
     x-data="{

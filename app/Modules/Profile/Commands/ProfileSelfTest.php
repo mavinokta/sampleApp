@@ -259,6 +259,8 @@ final class ProfileSelfTest extends BaseCommand
         $safeUser      = ProfileViewPayloadLibrary::buildSafeUserData((object) ['id' => 7, 'username' => 'jdoe', 'active' => true, 'password_hash' => 'secret', 'status_message' => 'banned note'], 'j@example.com');
         $oauthLib      = new GoogleOAuthLibrary();
         $badRetUrl     = $oauthLib->sanitizeSameOriginReturnUrl('https://evil.example/steal', site_url('profile'));
+        $bsRetUrl      = $oauthLib->sanitizeSameOriginReturnUrl('/\\evil.example/steal', site_url('profile'));
+        $logoutRetUrl  = $oauthLib->sanitizeSameOriginReturnUrl('/index.php/logout', site_url('profile'));
         $verSrc        = (string) file_get_contents(APPPATH . 'Modules/Profile/Models/UserEmailVerificationModel.php');
         $this->check(
             'CWE-200 notes masking, safe user projection, fail-closed RBAC & same-origin OAuth guard verified',
@@ -269,6 +271,8 @@ final class ProfileSelfTest extends BaseCommand
                 && ! array_key_exists('password_hash', $safeUser)
                 && ! array_key_exists('status_message', $safeUser)
                 && $badRetUrl === site_url('profile')
+                && $bsRetUrl === site_url('profile')
+                && $logoutRetUrl === site_url('profile')
                 && str_contains($secCtrlSrc, 'SUDO_REQUIRED')
                 && str_contains($secCtrlSrc, 'google_unlink_requires_password')
                 && str_contains($verSrc, 'hash_equals(')
@@ -278,6 +282,7 @@ final class ProfileSelfTest extends BaseCommand
         $httpJs   = (string) file_get_contents(APPPATH . 'Modules/Profile/Frontend/utils/profileHttp.js');
         $vueMod   = (string) file_get_contents(APPPATH . 'Modules/Profile/Frontend/views/UserProfileModals.vue');
         $vueMain  = (string) file_get_contents(APPPATH . 'Modules/Profile/Frontend/views/UserProfile.vue');
+        $vueSec   = (string) file_get_contents(APPPATH . 'Modules/Profile/Frontend/views/UserProfileSecurityPanel.vue');
         $htmlMod  = (string) file_get_contents(APPPATH . 'Modules/Profile/Views/profile/profile/modals.php');
         $htmlScp  = (string) file_get_contents(APPPATH . 'Modules/Profile/Views/profile/profile/script.php');
         $htmlHlp  = (string) file_get_contents(APPPATH . 'Modules/Profile/Views/profile/profile/helpers_script.php');
@@ -286,9 +291,15 @@ final class ProfileSelfTest extends BaseCommand
             str_contains($httpJs, 'createHttpClient')
                 && ! str_contains($httpJs, "from 'vue'")
                 && str_contains($vueMain, 'useToast')
+                && str_contains($vueMain, 'const canAction = ref(Boolean(src.canAction))')
+                && str_contains($vueMain, ':disabled="!canAction"')
+                && str_contains($vueMain, ':readonly="!canAction"')
                 && ! str_contains($vueMain, '<Message')
                 && str_contains($vueMod, 'sub-tab-bar')
+                && str_contains($vueMod, 'maxlength="72"')
                 && ! str_contains($vueMod, 'border-b-2')
+                && str_contains($vueSec, 'maxlength="72"')
+                && str_contains($vueSec, ':aria-label="pf.label"')
                 && str_contains($htmlMod, 'sub-tab-bar')
                 && str_contains($htmlScp, '__profileUiHelpers')
                 && str_contains($htmlHlp, '__syncCsrfTokenDom')
@@ -374,7 +385,15 @@ final class ProfileSelfTest extends BaseCommand
                 && str_contains($vueOut, "window.vueModule = 'profile'")
                 && str_contains($vueOut, '"canViewDetails":true');
 
-            $this->check('Runtime Dual-Engine DOM assertions (`TestResponse` HTML & Vue SSR bridge)', $htmlOk && $vueOk);
+            $failClosedMock = $viewMock;
+            unset($failClosedMock['canAction'], $failClosedMock['canViewDetails'], $failClosedMock['googleOAuthConfigured']);
+            Services::resetSingle('renderer');
+            $vueClosedOut = view('Modules\\Profile\\Views\\profile\\profile\\index', $failClosedMock + ['frontendEngine' => 'vue'], ['saveData' => false]);
+            $closedOk     = str_contains($vueClosedOut, '"canAction":false')
+                && str_contains($vueClosedOut, '"canViewDetails":false')
+                && str_contains($vueClosedOut, '"googleOAuthConfigured":false');
+
+            $this->check('Runtime Dual-Engine DOM assertions (`TestResponse` HTML & Vue SSR bridge + fail-closed RBAC)', $htmlOk && $vueOk && $closedOk);
         } catch (\Throwable $e) {
             $this->check('Runtime Dual-Engine DOM assertions (`TestResponse` HTML & Vue SSR bridge)', false, $e->getMessage());
         } finally {

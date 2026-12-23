@@ -310,9 +310,10 @@ final class LayoutViewData
         $showCookieBanner    = (bool) ($layoutHeadPayload['showCookieBanner'] ?? false);
         $bannerAnnouncements = is_array($layoutHeadPayload['bannerAnnouncements'] ?? null) ? $layoutHeadPayload['bannerAnnouncements'] : [];
 
-        $currentUri     = trim(uri_string(), '/');
-        $isPathActive   = static fn ($path): bool => self::isMenuPathActive($currentUri, (string) $path);
-        $activeGroupIdx = self::resolveActiveMenuGroupIndex($dynamicMenuGroups, $currentUri);
+        $currentUri      = trim(uri_string(), '/');
+        $bestMatchedPath = self::resolveBestMatchingMenuPath($dynamicMenuGroups, $currentUri);
+        $isPathActive    = static fn ($path): bool => self::isMenuPathActive($currentUri, (string) $path, $bestMatchedPath);
+        $activeGroupIdx  = self::resolveActiveMenuGroupIndex($dynamicMenuGroups, $currentUri, $bestMatchedPath);
 
         $hdrTheme = SidebarThemeLibrary::getHeaderBrandTheme($brandColor);
 
@@ -533,45 +534,121 @@ final class LayoutViewData
     /**
      * Checks whether a sidebar route path matches the current normalized request URI.
      *
-     * @param string $currentUri Normalized current URI without leading/trailing slashes
-     * @param string $menuPath   Candidate menu item path
+     * Determines whether a sidebar menu item path is active for the current URI using
+     * exact match or longest-prefix matching across the rendered menu tree.
+     *
+     * @param string      $currentUri      Normalized current URI without leading/trailing slashes
+     * @param string      $menuPath        Candidate menu item path
+     * @param string|null $bestMatchedPath Optional pre-computed longest matching menu path
      *
      * @return bool
      */
-    public static function isMenuPathActive(string $currentUri, string $menuPath): bool
+    public static function isMenuPathActive(string $currentUri, string $menuPath, ?string $bestMatchedPath = null): bool
     {
         $cleanPath = trim(ltrim($menuPath, '/'), '/');
+        if ($bestMatchedPath !== null) {
+            if ($cleanPath === $bestMatchedPath) {
+                return true;
+            }
+
+            return ($bestMatchedPath === '' && $cleanPath === 'dashboard')
+                || ($bestMatchedPath === 'dashboard' && $cleanPath === '');
+        }
+
         if ($currentUri === $cleanPath
             || ($currentUri === '' && $cleanPath === 'dashboard')
             || ($currentUri === 'dashboard' && $cleanPath === '')
         ) {
             return true;
         }
-        if ($cleanPath !== '' && preg_match('#^' . preg_quote($cleanPath, '#') . '/(add|edit|show|preview|logs|trash)(/|$)#i', $currentUri)) {
-            return true;
+
+        return $cleanPath !== '' && str_starts_with($currentUri, $cleanPath . '/');
+    }
+
+    /**
+     * Resolves the single best (exact or longest segment-prefix) matching menu path
+     * from the sidebar groups so child routes (`/medlax/sessions`, `/medlax/licenses`)
+     * keep their parent module menu item active without separate sidebar entries.
+     *
+     * @param list<array<string, mixed>> $groups     Normalized sidebar menu groups
+     * @param string                     $currentUri Normalized current URI
+     *
+     * @return string|null Best matching normalized menu path, or `null` when none match
+     */
+    public static function resolveBestMatchingMenuPath(array $groups, string $currentUri): ?string
+    {
+        $candidates = [];
+        foreach ($groups as $group) {
+            if (! empty($group['items']) && is_array($group['items'])) {
+                foreach ($group['items'] as $item) {
+                    $p = trim(ltrim((string) ($item['path'] ?? ''), '/'), '/');
+                    if ($p !== '' && $p !== '#') {
+                        $candidates[] = $p;
+                    }
+                }
+            } elseif (! empty($group['route_path'])) {
+                $p = trim(ltrim((string) $group['route_path'], '/'), '/');
+                if ($p !== '' && $p !== '#') {
+                    $candidates[] = $p;
+                }
+            }
         }
 
-        return false;
+        $best = null;
+        foreach ($candidates as $cand) {
+            if ($currentUri === $cand
+                || ($currentUri === '' && $cand === 'dashboard')
+                || ($currentUri === 'dashboard' && $cand === '')
+            ) {
+                return $cand;
+            }
+            if (str_starts_with($currentUri, $cand . '/')) {
+                if ($best === null || strlen($cand) > strlen($best)) {
+                    $best = $cand;
+                }
+            }
+        }
+
+        return $best;
+    }
+
+    /**
+     * Simple CI4 View Cell returning `'1'` when Google OAuth is configured and ready for Auth views.
+     *
+     * @return string `'1'` when configured, empty string otherwise
+     */
+    public static function renderGoogleOAuthReady(): string
+    {
+        try {
+            if (! class_exists(\Modules\Profile\Libraries\GoogleOAuthLibrary::class)) {
+                return '';
+            }
+
+            return (new \Modules\Profile\Libraries\GoogleOAuthLibrary())->isConfigured() ? '1' : '';
+        } catch (Throwable $e) {
+            return '';
+        }
     }
 
     /**
      * Finds the array index of the sidebar group containing the active route.
      *
-     * @param list<array<string, mixed>> $groups     Normalized sidebar menu groups
-     * @param string                     $currentUri Normalized current URI
+     * @param list<array<string, mixed>> $groups          Normalized sidebar menu groups
+     * @param string                     $currentUri      Normalized current URI
+     * @param string|null                $bestMatchedPath Optional pre-computed longest matching menu path
      *
      * @return int Zero-based active group index, or `-1` when no item matches
      */
-    protected static function resolveActiveMenuGroupIndex(array $groups, string $currentUri): int
+    protected static function resolveActiveMenuGroupIndex(array $groups, string $currentUri, ?string $bestMatchedPath = null): int
     {
         foreach ($groups as $gIndex => $group) {
             if (! empty($group['items'])) {
                 foreach ($group['items'] as $item) {
-                    if (self::isMenuPathActive($currentUri, (string) ($item['path'] ?? ''))) {
+                    if (self::isMenuPathActive($currentUri, (string) ($item['path'] ?? ''), $bestMatchedPath)) {
                         return (int) $gIndex;
                     }
                 }
-            } elseif (! empty($group['route_path']) && self::isMenuPathActive($currentUri, (string) $group['route_path'])) {
+            } elseif (! empty($group['route_path']) && self::isMenuPathActive($currentUri, (string) $group['route_path'], $bestMatchedPath)) {
                 return (int) $gIndex;
             }
         }

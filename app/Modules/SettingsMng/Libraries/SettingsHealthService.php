@@ -56,6 +56,7 @@ final class SettingsHealthService
             ],
         ];
     }
+
     /**
      * Returns database driver, version, and table count metrics for the System Settings health panel.
      *

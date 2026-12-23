@@ -8,7 +8,7 @@
 import { computed } from 'vue'
 import { useI18n } from '@/composables/useI18n'
 import { toSafeHref } from '@/utils/formatters'
-import { withAppBasePath } from '@/utils/globalCsrf'
+import { normalizeAppPathname, withAppBasePath } from '@/utils/globalCsrf'
 
 const { t } = useI18n()
 
@@ -41,7 +41,21 @@ const hasLeadingHomeItem = computed(() => {
     return false
   }
   const firstUrl = String(props.items[0]?.url || '').trim()
-  return firstUrl === '/' || firstUrl === '/dashboard'
+  if (!firstUrl) {
+    return false
+  }
+  try {
+    const origin = typeof window !== 'undefined' && window.location ? window.location.origin : 'http://localhost'
+    const parsed = new URL(firstUrl, origin)
+    if (parsed.origin !== origin) {
+      return false
+    }
+    const normalized = normalizeAppPathname(parsed.pathname).replace(/\/+$/, '') || '/'
+    return normalized === '/' || normalized === '/dashboard'
+  } catch {
+    const normalized = normalizeAppPathname(firstUrl).replace(/\/+$/, '') || '/'
+    return normalized === '/' || normalized === '/dashboard'
+  }
 })
 
 /** @type {import('vue').ComputedRef<string>} Sanitized home breadcrumb target URL */

@@ -21,7 +21,7 @@ const { showToast } = useToast()
 const STORAGE_KEY = 'ci4_cookie_consent_v2'
 
 const siteCfg = window.__SITE_SETTINGS__ || {}
-const siteFooter = ref(siteCfg.siteFooter || `© ${new Date().getFullYear()} ${siteCfg.siteTitle || 'Platform'}`)
+const siteFooter = ref(siteCfg.siteFooter || `© ${new Date().getFullYear()} ${siteCfg.siteTitle || t('App.fallback_brand.title')}`)
 const legalFooterLinks = ref(Array.isArray(siteCfg.legalFooterLinks) ? siteCfg.legalFooterLinks : [])
 const cookiePolicyHref = computed(() => {
   const direct = toSafeHref(siteCfg.cookiePolicyUrl, false)
@@ -140,12 +140,22 @@ const bannerIconClass = (type) => {
 const isBannerDismissing = (bannerId) => Boolean(dismissingBannerIds.value[String(bannerId)])
 
 /**
- * Checks whether a banner link points to an external HTTP(S) URL.
+ * Checks whether a banner link points to a cross-origin external HTTP(S) URL.
  *
  * @param {string|null|undefined} rawUrl Candidate banner link
- * @returns {boolean} True when external HTTP(S) URL
+ * @returns {boolean} True when target is an external origin HTTP(S) URL
  */
-const isExternalBannerLink = (rawUrl) => /^https?:\/\//i.test(String(rawUrl || '').trim())
+const isExternalBannerLink = (rawUrl) => {
+  const clean = String(rawUrl || '').trim()
+  if (!/^https?:\/\//i.test(clean) || typeof window === 'undefined' || !window.location) {
+    return false
+  }
+  try {
+    return new URL(clean, window.location.origin).origin !== window.location.origin
+  } catch {
+    return false
+  }
+}
 
 /**
  * Dismisses a pinned announcement banner with double-click protection, awaiting server confirmation

@@ -56,25 +56,23 @@ final class ModuleViewPayloadLibrary
             'canViewDetails'    => $canViewDetails,
             'canAction'         => $canAction,
             'isSuperadmin'      => $isSuperadmin,
-            'canAccessAuditMng' => $canViewDetails && self::canAccessAuditMng($user),
-            'canAccessMenuMng'  => $canViewDetails && self::canAccessModule($user, 'menumng', 'menu.access'),
-            'canAccessRoleMng'  => $canViewDetails && self::canAccessModule($user, 'rolemng', 'rolemng.access'),
-            'canAccessUserMng'  => $canViewDetails && self::canAccessModule($user, 'usermng', 'usermng.access'),
+            'canAccessAuditMng' => $canViewDetails && self::isModuleAvailableForHost('auditmng') && method_exists($user, 'can') && $user->can('auditmng.access') === true,
+            'canAccessMenuMng'  => $canViewDetails && self::isModuleAvailableForHost('menumng') && method_exists($user, 'can') && $user->can('menu.access') === true,
+            'canAccessRoleMng'  => $canViewDetails && self::isModuleAvailableForHost('rolemng') && method_exists($user, 'can') && $user->can('rolemng.access') === true,
+            'canAccessUserMng'  => $canViewDetails && self::isModuleAvailableForHost('usermng') && method_exists($user, 'can') && $user->can('usermng.access') === true,
         ];
     }
 
     /**
-     * Determines whether the active operator may navigate from ModuleMng to a sibling core module.
+     * Checks whether a sibling module is installed and allowed on the active host profile.
      *
-     * @param object|null $user       Active Shield user entity
-     * @param string      $moduleKey  Target sibling module key
-     * @param string      $permission Required Shield permission key
+     * @param string $moduleKey Target sibling module key
      *
      * @return bool
      */
-    public static function canAccessModule(?object $user, string $moduleKey, string $permission): bool
+    private static function isModuleAvailableForHost(string $moduleKey): bool
     {
-        if ($user === null || ! ModuleManager::isInstalled($moduleKey)) {
+        if (! ModuleManager::isInstalled($moduleKey)) {
             return false;
         }
 
@@ -84,19 +82,7 @@ final class ModuleViewPayloadLibrary
             return false;
         }
 
-        return method_exists($user, 'can') && $user->can($permission) === true;
-    }
-
-    /**
-     * Determines whether the active operator may navigate from ModuleMng to the AuditMng center.
-     *
-     * @param object|null $user Active Shield user entity
-     *
-     * @return bool
-     */
-    public static function canAccessAuditMng(?object $user): bool
-    {
-        return self::canAccessModule($user, 'auditmng', 'auditmng.access');
+        return true;
     }
 
     /**

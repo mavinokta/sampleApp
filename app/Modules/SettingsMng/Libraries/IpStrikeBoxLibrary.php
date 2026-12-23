@@ -283,7 +283,8 @@ final class IpStrikeBoxLibrary
         ];
 
         try {
-            $cache = cache();
+            $alreadyBlocked = self::isBlocked($ip) !== null;
+            $cache          = cache();
             $cache->save(self::BAN_KEY_PREFIX . $hash, $entry, $ttl);
 
             $index = $cache->get(self::BAN_INDEX_KEY);
@@ -294,6 +295,10 @@ final class IpStrikeBoxLibrary
                 $index = array_slice($index, -self::MAX_INDEXED_BANS, null, true);
             }
             $cache->save(self::BAN_INDEX_KEY, $index, 86400);
+
+            if ($alreadyBlocked) {
+                return;
+            }
 
             if (service('throttler')->check('ip_ban_log_' . $hash, 1, MINUTE)) {
                 log_message('error', '[IpStrikeBox] Auto-banned ip={ip} reason={reason} strikes={strikes} path="{path}" ttl={ttl}s', [

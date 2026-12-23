@@ -88,11 +88,21 @@ export function hydrateUserListStateFromWindow(t) {
     window.vueSummary = null
   }
 
-  let initialPerms = { canAction: true, canView: true, canRoles: true, canManageRoles: true }
+  let initialPerms = { canAction: false, canView: false, canRoles: false, canManageRoles: false }
   if (usermngMemoryCache.perms) {
-    initialPerms = { ...usermngMemoryCache.perms }
+    initialPerms = {
+      canAction: Boolean(usermngMemoryCache.perms.canAction),
+      canView: Boolean(usermngMemoryCache.perms.canView),
+      canRoles: Boolean(usermngMemoryCache.perms.canRoles),
+      canManageRoles: Boolean(usermngMemoryCache.perms.canManageRoles)
+    }
   } else if (typeof window !== 'undefined' && window.vuePerms) {
-    initialPerms = { ...window.vuePerms }
+    initialPerms = {
+      canAction: Boolean(window.vuePerms.canAction),
+      canView: Boolean(window.vuePerms.canView),
+      canRoles: Boolean(window.vuePerms.canRoles),
+      canManageRoles: Boolean(window.vuePerms.canManageRoles)
+    }
     window.vuePerms = null
   }
 
@@ -132,11 +142,11 @@ export function applyUserListRevalidatePayload(data, refs) {
     usermngMemoryCache.summary = { ...data.summary }
   }
   if (data.canAction !== undefined || data.canView !== undefined || data.canRoles !== undefined || data.canManageRoles !== undefined) {
-    refs.canAction.value = data.canAction !== false
-    refs.canView.value = data.canView !== false
-    refs.canRoles.value = data.canRoles !== false
+    refs.canAction.value = Boolean(data.canAction)
+    refs.canView.value = Boolean(data.canView)
+    refs.canRoles.value = Boolean(data.canRoles)
     refs.canManageRoles.value = data.canManageRoles !== undefined
-      ? data.canManageRoles !== false
+      ? Boolean(data.canManageRoles)
       : refs.canRoles.value
     usermngMemoryCache.perms = {
       canAction: refs.canAction.value,
@@ -190,7 +200,7 @@ export function syncUserMngDetailMemoryCache(uid, refs) {
     shieldCategoryMeta: refs.shieldCategoryMeta.value,
     moduleProfileTabs: refs.moduleProfileTabs.value,
     auditHistory: refs.auditHistory.value,
-    canEditUser: refs.user.value?.can_edit !== false
+    canEditUser: Boolean(refs.user.value?.can_edit)
   }
   if (Array.isArray(usermngMemoryCache.users)) {
     const idx = usermngMemoryCache.users.findIndex((u) => Number(u.id) === uid)
@@ -224,10 +234,11 @@ export function applyUserMngDetailApiPayload(uid, refs, data) {
     return
   }
   if (data.user) {
+    const resolvedCanEdit = data.canEditUser !== undefined ? Boolean(data.canEditUser) : Boolean(data.user.can_edit)
     refs.user.value = {
       ...data.user,
-      can_edit: data.canEditUser !== undefined ? Boolean(data.canEditUser) : data.user.can_edit !== false,
-      is_readonly: data.canEditUser !== undefined ? !data.canEditUser : Boolean(data.user.is_readonly)
+      can_edit: resolvedCanEdit,
+      is_readonly: data.canEditUser !== undefined ? !resolvedCanEdit : (data.user.is_readonly !== undefined ? Boolean(data.user.is_readonly) : !resolvedCanEdit)
     }
   }
   if (data.profile) {

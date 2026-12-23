@@ -17,7 +17,7 @@
 $regSiteTitle         = (string) ($siteTitle ?? (setting('Site.siteTitle') ?: lang('App.fallback_brand.title')));
 $allowReg             = (bool) (setting('Site.allowRegistration') ?? setting('Auth.allowRegistration') ?? true);
 $allowGoogleLogin     = (bool) (setting('Site.allowGoogleLogin') ?? setting('Auth.allowGoogleLogin') ?? true);
-$showGoogleRegister   = $allowReg && $allowGoogleLogin && (new \Modules\Profile\Libraries\GoogleOAuthLibrary())->isConfigured();
+$showGoogleRegister   = $allowReg && $allowGoogleLogin && trim((string) view_cell('Modules\ThemeMng\Libraries\LayoutViewData::renderGoogleOAuthReady')) === '1';
 $loginHref            = (string) ($loginHref ?? url_to('login'));
 $authRegisterFormHtml = (string) ($authRegisterFormHtml ?? view_cell('Modules\ThemeMng\Libraries\LayoutViewData::renderRegisterExtra', ['siteTitle' => $regSiteTitle]));
 ?>

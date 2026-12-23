@@ -231,7 +231,9 @@ $faviconDataUri = (string) ($faviconDataUri ?? '');
                 ev,
                 delEl.getAttribute('data-confirm-delete-url') || '',
                 delEl.getAttribute('data-confirm-delete-title') || window.__DELETE_MODAL_DEFAULTS__.title,
-                delEl.getAttribute('data-confirm-delete-desc') || window.__DELETE_MODAL_DEFAULTS__.message
+                delEl.getAttribute('data-confirm-delete-desc') || window.__DELETE_MODAL_DEFAULTS__.message,
+                delEl.getAttribute('data-confirm-delete-method') || 'POST',
+                delEl.getAttribute('data-confirm-delete-item') || ''
             );
         }
     });

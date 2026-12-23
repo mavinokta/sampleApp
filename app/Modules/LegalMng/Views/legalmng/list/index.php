@@ -206,7 +206,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                                         <span class="w-7 h-7 rounded-lg bg-lightprimary text-primary flex items-center justify-center shrink-0"><i class="pi pi-file-edit text-xs"></i></span>
                                         <div>
                                             <div class="font-bold text-ld font-mono" x-text="row.slug"></div>
-                                            <a :href="row.publicUrl || ('/legal/' + row.slug)" target="_blank" rel="noopener noreferrer" class="text-xs text-primary hover:underline font-mono inline-flex items-center gap-1">
+                                            <a :href="row.publicUrl || ('<?= esc(site_url('legal/'), 'js') ?>' + encodeURIComponent(row.slug))" target="_blank" rel="noopener noreferrer" class="text-xs text-primary hover:underline font-mono inline-flex items-center gap-1">
                                                 <span x-text="'/legal/' + row.slug"></span>
                                                 <i class="pi pi-external-link text-xs"></i>
                                             </a>
@@ -260,7 +260,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                                 <td class="px-4 py-3 text-right whitespace-nowrap">
                                     <div class="table-actions">
                                         <a
-                                            :href="row.publicUrl || ('/legal/' + row.slug)"
+                                            :href="row.publicUrl || ('<?= esc(site_url('legal/'), 'js') ?>' + encodeURIComponent(row.slug))"
                                             target="_blank"
                                             rel="noopener noreferrer"
                                             class="btn-action-view"
@@ -383,7 +383,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
 
                     <div>
                         <label class="form-label text-xs"><?= esc(lang('LegalMng.sudo_password_label')) ?></label>
-                        <input x-model="sudoPassword" @keydown.enter.prevent="submitSudo()" type="password" autocomplete="current-password" placeholder="<?= esc(lang('LegalMng.sudo_password_placeholder'), 'attr') ?>" class="form-control text-xs" />
+                        <input x-model="sudoPassword" @keydown.enter.prevent="submitSudo()" type="password" maxlength="72" autocomplete="current-password" placeholder="<?= esc(lang('LegalMng.sudo_password_placeholder'), 'attr') ?>" class="form-control text-xs" />
                     </div>
 
                     <div class="form-actions">

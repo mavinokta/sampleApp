@@ -29,7 +29,7 @@
             defaultEngine: 'html',
             defaultLanguage: 'tr',
             supportedEngines: ['html', 'vue'],
-            supportedLanguages: ['tr', 'en'],
+            supportedLanguages: ['tr', 'en', 'de'],
             langFlagUriMap: {},
             landingBadges: {},
             landingLabels: {},
@@ -204,7 +204,7 @@
                     this.defaultEngine = p.defaultEngine || 'html';
                     this.defaultLanguage = p.defaultLanguage || 'tr';
                     this.supportedEngines = Array.isArray(p.supportedEngines) ? [...p.supportedEngines] : ['html', 'vue'];
-                    this.supportedLanguages = Array.isArray(p.supportedLanguages) ? [...p.supportedLanguages] : ['tr', 'en'];
+                    this.supportedLanguages = Array.isArray(p.supportedLanguages) ? [...p.supportedLanguages] : ['tr', 'en', 'de'];
                     this.langFlagUriMap = (p.langFlagUriMap && typeof p.langFlagUriMap === 'object') ? p.langFlagUriMap : {};
                     this.landingBadges = p.landingBadges || {};
                     this.landingLabels = p.landingLabels || {};
@@ -336,7 +336,7 @@
                 this.defaultEngine = p.defaultEngine || 'html';
                 this.defaultLanguage = p.defaultLanguage || 'tr';
                 this.supportedEngines = Array.isArray(p.supportedEngines) ? [...p.supportedEngines] : ['html', 'vue'];
-                this.supportedLanguages = Array.isArray(p.supportedLanguages) ? [...p.supportedLanguages] : ['tr', 'en'];
+                this.supportedLanguages = Array.isArray(p.supportedLanguages) ? [...p.supportedLanguages] : ['tr', 'en', 'de'];
                 this.allowEngineSwitch = Boolean(p.allowEngineSwitch);
                 this.allowLanguageSwitch = Boolean(p.allowLanguageSwitch);
                 this.allowThemeSwitch = Boolean(p.allowThemeSwitch);
@@ -408,20 +408,44 @@
             },
 
             /**
-             * Synchronizes rotated CSRF token headers or JSON fields into state and `<meta>`.
+             * Returns true when an HTTP 403 JSON payload is an RBAC or business denial rather than a stale CSRF error.
+             *
+             * @param {Object|null} d Parsed JSON payload
+             * @returns {boolean} True when retry must be skipped
+             */
+            isPermissionOrBusiness403(d) {
+                if (!d || typeof d !== 'object') {
+                    return false;
+                }
+                if (d.error_code === 'FORBIDDEN' || d.code === 'FORBIDDEN' || d.forbidden === true) {
+                    return true;
+                }
+                if (d.success === false || d.status === 'error') {
+                    const msg = String(d.message || d.error || '');
+                    return !/csrf|disallowed|securityexception/i.test(msg);
+                }
+                return false;
+            },
+
+            /**
+             * Synchronizes rotated CSRF token headers or JSON fields into state, `<meta>`, and hidden form inputs.
              *
              * @param {Response|null} res Fetch response instance
              * @param {Object|null}   [d=null] Parsed JSON body
              * @returns {void}
              */
             syncCsrfToken(res, d = null) {
-                const meta = document.querySelector(`meta[name="${this.csrfHeader}"]`);
-                const headerToken = res ? (res.headers.get('X-CSRF-TOKEN') || res.headers.get('x-csrf-token')) : '';
+                const headerToken = res ? (res.headers.get(this.csrfHeader) || res.headers.get('X-CSRF-TOKEN') || res.headers.get('x-csrf-token')) : '';
                 const nextToken = headerToken || (d && (d.csrfHash || d.csrfToken || d.hash)) || '';
                 if (nextToken) {
                     this.csrfHash = nextToken;
-                    if (meta) {
-                        meta.setAttribute('content', nextToken);
+                    if (typeof window.__syncCsrfTokenDom === 'function') {
+                        window.__syncCsrfTokenDom(nextToken);
+                    } else {
+                        const meta = document.querySelector(`meta[name="${this.csrfHeader}"]`);
+                        if (meta) {
+                            meta.setAttribute('content', nextToken);
+                        }
                     }
                 }
             },
@@ -489,7 +513,7 @@
                     this.syncCsrfToken(res);
                     const d = await res.json().catch(() => ({}));
                     this.syncCsrfToken(null, d);
-                    if (res.status === 403 && retryOn403 && d?.error_code !== 'FORBIDDEN' && await this.refreshCsrfToken()) {
+                    if (res.status === 403 && retryOn403 && !this.isPermissionOrBusiness403(d) && await this.refreshCsrfToken()) {
                         this.isClearingCache = false;
                         return await this.clearSystemCache(false);
                     }
@@ -538,7 +562,7 @@
                     this.syncCsrfToken(res);
                     const d = await res.json().catch(() => ({}));
                     this.syncCsrfToken(null, d);
-                    if (res.status === 403 && retryOn403 && d?.error_code !== 'FORBIDDEN' && await this.refreshCsrfToken()) {
+                    if (res.status === 403 && retryOn403 && !this.isPermissionOrBusiness403(d) && await this.refreshCsrfToken()) {
                         this.isSavingLanding = false;
                         return await this.saveLandingTheme(themeKey, false);
                     }

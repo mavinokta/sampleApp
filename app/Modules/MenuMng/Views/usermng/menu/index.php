@@ -43,7 +43,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
     </h1>
     <nav class="mt-1">
      <ol class="breadcrumb">
-      <li><a href="<?= site_url('/dashboard') ?>" class="breadcrumb-link inline-flex items-center gap-1.5"><i class="pi pi-home text-xs"></i><span><?= esc(lang('App.home')) ?></span></a></li>
+      <li><a href="<?= esc(site_url('/dashboard'), 'attr') ?>" class="breadcrumb-link inline-flex items-center gap-1.5"><i class="pi pi-home text-xs"></i><span><?= esc(lang('App.home')) ?></span></a></li>
       <li class="text-muted">/</li>
       <li><span><?= esc(lang('MenuMng.manifest.menu_header')) ?></span></li>
       <li class="text-muted">/</li>
@@ -56,7 +56,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
      <i class="pi pi-lock text-xs"></i>
      <span><?= esc(lang('MenuMng.readonly_badge')) ?></span>
     </span>
-    <a href="<?= site_url('/menulangmng') ?>" class="btn">
+    <a href="<?= esc(site_url('/menulangmng'), 'attr') ?>" class="btn">
      <i class="pi pi-globe text-xs"></i>
      <span><?= esc(lang('MenuMng.menu_lang_mng_btn')) ?></span>
     </a>

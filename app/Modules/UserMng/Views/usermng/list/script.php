@@ -45,7 +45,7 @@ $initialSearch = (string) ($search ?? ($dataLike['q'] ?? ''));
                  */
                 applyKpiFilter(mode) {
                     if (mode === 'all') {
-                        window.location.href = '<?= site_url('/usermng/reset') ?>';
+                        window.location.href = '<?= esc(site_url('/usermng/reset'), 'js') ?>';
                         return;
                     }
                     if (this.$refs.kpiActiveInput && this.$refs.kpiDirectInput && this.$refs.kpiFilterForm) {

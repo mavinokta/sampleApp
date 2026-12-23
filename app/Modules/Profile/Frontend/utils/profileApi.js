@@ -189,12 +189,12 @@ export function syncProfileMemoryCache(refs) {
     activeDevices: refs.activeDevices.value,
     rememberTokenCount: refs.rememberTokenCount.value,
     marketingConsent: refs.marketingConsent.value,
-    canAction: refs.canAction ? refs.canAction.value : true,
-    canViewDetails: refs.canViewDetails ? refs.canViewDetails.value : true,
+    canAction: refs.canAction ? Boolean(refs.canAction.value) : false,
+    canViewDetails: refs.canViewDetails ? Boolean(refs.canViewDetails.value) : false,
     isSuperAdmin: refs.isSuperAdmin.value,
     isMagicLogin: refs.isMagicLogin ? refs.isMagicLogin.value : false,
     hasLocalPassword: refs.hasLocalPassword ? refs.hasLocalPassword.value : true,
-    googleOAuthConfigured: refs.googleOAuthConfigured ? refs.googleOAuthConfigured.value : true,
+    googleOAuthConfigured: refs.googleOAuthConfigured ? Boolean(refs.googleOAuthConfigured.value) : false,
     pendingVerifyToken: refs.pendingVerifyToken ? refs.pendingVerifyToken.value : ''
   }
 }
@@ -376,7 +376,7 @@ export function applyProfileModuleTabSaved(refs, payload) {
  * Resolves the localized gender option label.
  *
  * @param {Record<string, any>|null} opt        Gender option item
- * @param {string}                   localeCode Active locale (`tr` or `en`)
+ * @param {string}                   localeCode Active locale (`tr`, `en`, or `de`)
  * @returns {string}
  */
 export function resolveProfileGenderLabel(opt, localeCode = 'tr') {
@@ -384,7 +384,7 @@ export function resolveProfileGenderLabel(opt, localeCode = 'tr') {
     return ''
   }
   if (typeof opt.name === 'object' && opt.name !== null) {
-    return opt.name[localeCode] || opt.name.tr || opt.name.en || opt.code
+    return opt.name[localeCode] || opt.name.tr || opt.name.en || opt.name.de || opt.code
   }
   return opt.name || opt.code
 }

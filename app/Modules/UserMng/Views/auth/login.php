@@ -21,7 +21,7 @@ $allowMagicLinkLogins = (bool) ($allowMagicLinkLogins ?? (setting('Auth.allowMag
 $allowRemembering     = (bool) ($allowRemembering ?? ($sessionConfig['allowRemembering'] ?? false));
 $allowReg             = (bool) ($allowReg ?? (setting('Site.allowRegistration') ?? setting('Auth.allowRegistration') ?? true));
 $allowGoogleLogin     = (bool) (setting('Site.allowGoogleLogin') ?? setting('Auth.allowGoogleLogin') ?? true);
-$showGoogleLogin      = $allowGoogleLogin && (new \Modules\Profile\Libraries\GoogleOAuthLibrary())->isConfigured();
+$showGoogleLogin      = $allowGoogleLogin && trim((string) view_cell('Modules\ThemeMng\Libraries\LayoutViewData::renderGoogleOAuthReady')) === '1';
 $forgotHref           = (string) ($forgotHref ?? url_to('magic-link'));
 $registerHref         = (string) ($registerHref ?? url_to('register'));
 ?>

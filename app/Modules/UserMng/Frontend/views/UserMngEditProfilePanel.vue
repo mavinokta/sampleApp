@@ -30,10 +30,10 @@ const props = defineProps({
 
 const emit = defineEmits(['update:userActive', 'country-change', 'image-change', 'submit'])
 
-const { t, locale } = useI18n()
+const { t, currentLang } = useI18n()
 
 const resolvedAvatarSrc = computed(() => props.avatarPreviewUrl || props.avatarDisplayUrl || '')
-const getGenderLabel = (opt) => resolveUserMngGenderLabel(opt, (locale && locale.value) || 'tr')
+const getGenderLabel = (opt) => resolveUserMngGenderLabel(opt, currentLang.value || 'tr')
 
 /**
  * Toggles the user's active account flag when permitted.

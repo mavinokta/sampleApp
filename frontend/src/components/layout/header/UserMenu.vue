@@ -6,7 +6,7 @@
  */
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from '@/composables/useI18n'
-import { toSafeHref } from '@/utils/formatters'
+import { resolveBcp47Locale, toSafeHref } from '@/utils/formatters'
 import { submitPostNavigation, withAppBasePath } from '@/utils/globalCsrf'
 
 const { t, currentLang } = useI18n()
@@ -28,8 +28,7 @@ const userInitial = computed(() => {
   if (!ch) {
     return 'A'
   }
-  const locale = currentLang.value === 'en' ? 'en-US' : 'tr-TR'
-  return ch.toLocaleUpperCase(locale)
+  return ch.toLocaleUpperCase(resolveBcp47Locale(currentLang.value))
 })
 
 /** @type {import('vue').ComputedRef<Array<Record<string, any>>>} Modular user-menu shortcut items with a valid URL */

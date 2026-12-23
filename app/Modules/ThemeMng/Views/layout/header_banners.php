@@ -310,12 +310,14 @@ function headerBannersController(rootEl) {
         handleAuthRedirect(res, data) {
             const target = data && typeof data.redirect === 'string' ? data.redirect.trim() : '';
             if (res.status === 401) {
-                window.location.assign(target || '/login');
+                window.location.assign(target || '<?= esc(site_url('/login'), 'js') ?>');
                 return true;
             }
             if (res.redirected && res.url) {
                 try {
-                    const p = new URL(res.url, window.location.origin).pathname;
+                    const rawPath = new URL(res.url, window.location.origin).pathname;
+                    const bp = String((window.__SITE_SETTINGS__ && window.__SITE_SETTINGS__.basePath) || '');
+                    const p = (bp && rawPath.startsWith(bp + '/')) ? rawPath.slice(bp.length) : rawPath;
                     if (p === '/login' || p.startsWith('/login/') || p.startsWith('/auth/a/')) {
                         window.location.assign(res.url);
                         return true;

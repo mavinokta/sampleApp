@@ -343,22 +343,22 @@ final class ModuleUserTabsLibrary
             && class_exists(\Modules\SettingsMng\Libraries\HostProfileLibrary::class)
             && ! \Modules\SettingsMng\Libraries\HostProfileLibrary::isModuleAllowedForHost($foundModKey)
         ) {
-            return ['success' => false, 'message' => lang('RoleMng.no_permission')];
+            return ['success' => false, 'forbidden' => true, 'message' => lang('RoleMng.no_permission')];
         }
 
         $actor = (function_exists('auth') && auth()->loggedIn()) ? auth()->user() : null;
         if (! ($actor instanceof \CodeIgniter\Shield\Entities\User)) {
-            return ['success' => false, 'message' => lang('RoleMng.no_permission')];
+            return ['success' => false, 'forbidden' => true, 'message' => lang('RoleMng.no_permission')];
         }
 
         $targetUser = ModuleAddTabsLibrary::resolveShieldUserById($userId);
 
         if ($targetUser !== null && $targetUser->inGroup('superadmin') && ! $actor->inGroup('superadmin')) {
-            return ['success' => false, 'message' => lang('UserMng.edit_denied')];
+            return ['success' => false, 'forbidden' => true, 'message' => lang('UserMng.edit_denied')];
         }
 
         if (! ModuleAddTabsLibrary::checkUserModuleTabPermission($targetUser, $foundMod, $foundTab, 'access')) {
-            return ['success' => false, 'message' => lang('RoleMng.no_permission')];
+            return ['success' => false, 'forbidden' => true, 'message' => lang('RoleMng.no_permission')];
         }
 
         if ($scope === 'usermng') {
@@ -368,7 +368,7 @@ final class ModuleUserTabsLibrary
             }
         } else {
             $isOwnProfile    = ((int) $actor->id === $userId) && $actor->can('profile.action');
-            $isAdminOverride = $actor->can('usermng.action');
+            $isAdminOverride = $actor->can('usermng.action') && ModuleAddTabsLibrary::checkUserModuleTabPermission($actor, $foundMod, $foundTab, 'access');
             if (! $isOwnProfile && ! $isAdminOverride) {
                 return ['success' => false, 'forbidden' => true, 'message' => lang('ModuleMng.unauthorized')];
             }

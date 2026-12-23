@@ -142,7 +142,7 @@ final class LegalRenderer
             $policies      = $model->getPolicySettings();
             $showMarketing = ! empty($policies['showMarketingConsent']);
             $locale        = self::resolveLocale((string) ($payload['activeLang'] ?? ''));
-            $loc           = $locale === 'en' ? 'en' : 'tr';
+            $loc           = in_array($locale, ['tr', 'en', 'de'], true) ? $locale : 'tr';
             $siteTitle     = (string) ($payload['siteTitle'] ?? '');
             $registerPages = ! empty($policies['requireRegisterConsent'])
                 ? $model->getRegisterConsentPages($locale, $siteTitle)
@@ -305,7 +305,7 @@ HTML;
             $model       = new LegalPageModel();
             $policies    = $model->getPolicySettings();
             $locale      = self::resolveLocale((string) ($payload['activeLang'] ?? ''));
-            $loc         = $locale === 'en' ? 'en' : 'tr';
+            $loc         = in_array($locale, ['tr', 'en', 'de'], true) ? $locale : 'tr';
             $siteTitle   = (string) ($payload['siteTitle'] ?? '');
             $pages       = $model->getLightweightLinks($locale, $siteTitle);
             $footerPages = array_values(array_filter($pages, static fn (array $p): bool => $p['showInFooter']));
@@ -359,7 +359,7 @@ HTML;
             $model       = new LegalPageModel();
             $policies    = $model->getPolicySettings();
             $locale      = self::resolveLocale();
-            $loc         = $locale === 'en' ? 'en' : 'tr';
+            $loc         = in_array($locale, ['tr', 'en', 'de'], true) ? $locale : 'tr';
             $activeLand  = is_array($payload['activeLanding'] ?? null) ? $payload['activeLanding'] : [];
             $siteTitle   = (string) ($activeLand['siteTitle'] ?? '');
             $pages       = $model->getLightweightLinks($locale, $siteTitle);

@@ -29,7 +29,7 @@ for (const path in moduleProfileTabModules) {
   moduleProfileTabMap[compName] = defineAsyncComponent(moduleProfileTabModules[path])
 }
 
-const { t, locale } = useI18n()
+const { t, currentLang } = useI18n()
 
 /**
  * Resolves the edited Shield user ID from URL pathname or hydrated SSR payload.
@@ -69,8 +69,8 @@ const userActiveBool = computed({
 
 const passwordResetTick = ref(0)
 const isSelf = computed(() => Boolean(user.value?.is_self))
-const isReadOnly = computed(() => user.value?.can_edit === false || user.value?.is_readonly === true)
-const canManagePermissions = computed(() => !isReadOnly.value && user.value?.can_manage_permissions !== false)
+const isReadOnly = computed(() => !Boolean(user.value?.can_edit) || user.value?.is_readonly === true)
+const canManagePermissions = computed(() => !isReadOnly.value && Boolean(user.value?.can_manage_permissions))
 if (activeTab.value === 'permissions' && !canManagePermissions.value) {
   activeTab.value = 'profile'
 }
@@ -101,7 +101,7 @@ const moduleProfileTabs = ref((initialSource.moduleProfileTabs || []).map((tab) 
 const avatarDisplayUrl = computed(() => profile.value.profileThumbUrl || profile.value.profileImageUrl || (profile.value.image ? `/uploads/profile/${profile.value.image}` : ''))
 const resolvedHeaderAvatarUrl = computed(() => avatarPreviewUrl.value || avatarDisplayUrl.value)
 const userInitials = computed(() =>
-  resolveUserInitials(profile.value.first_name, profile.value.last_name, user.value.username, (locale && locale.value) || 'tr')
+  resolveUserInitials(profile.value.first_name, profile.value.last_name, user.value.username, currentLang.value || 'tr')
 )
 
 const tabs = computed(() => {

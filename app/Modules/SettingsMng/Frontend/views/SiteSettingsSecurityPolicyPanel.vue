@@ -7,6 +7,7 @@
 import { ref, reactive, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from '@/composables/useI18n'
 import { navigateTo } from '@/composables/usePageRouter'
+import { withAppBasePath } from '@/utils/globalCsrf'
 import settingsHttp from '../utils/settingsHttp'
 import { SETTINGS_API } from '../utils/settingsApi'
 
@@ -221,7 +222,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscapeKey))
             <p class="text-xs text-muted mt-0.5">{{ t('Settings.sec_policy.subtitle') }}</p>
           </div>
         </div>
-        <a v-if="canAccessAuditMng" href="/auditmng" @click.prevent="navigateTo('/auditmng')" class="btn-outline-sm shrink-0">
+        <a v-if="canAccessAuditMng" :href="withAppBasePath('/auditmng')" @click.prevent="navigateTo('/auditmng')" class="btn-outline-sm shrink-0">
           <i class="pi pi-shield text-primary text-xs"></i>
           <span>{{ t('Settings.sec_policy.manage_audit_btn') }}</span>
         </a>
@@ -391,7 +392,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscapeKey))
           <form @submit.prevent="handleSudoSubmit" class="space-y-4">
             <div>
               <label for="vue-settings-sec-sudo-pwd" class="form-label">{{ t('Settings.sec_policy.sudo_password_label') }}</label>
-              <input id="vue-settings-sec-sudo-pwd" type="password" v-model="sudoPassword" autocomplete="current-password" class="form-control text-sm" required />
+              <input id="vue-settings-sec-sudo-pwd" type="password" maxlength="72" v-model="sudoPassword" autocomplete="current-password" class="form-control text-sm" required />
               <p v-if="sudoError" class="form-error mt-1">{{ sudoError }}</p>
             </div>
             <div class="form-actions">

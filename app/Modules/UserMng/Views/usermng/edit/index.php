@@ -42,7 +42,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
  <?= $this->include("Modules\\UserMng\\Views\\{$viewFolder}\\{$subViewFolder}\\content"); ?>
 <?php else: ?>
  <?php
- $jsonFlags      = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+ $jsonFlags      = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
  $uId            = (int) ($user->id ?? 0);
  $uIsSelf        = ! empty($user->is_self) || ($uId > 0 && $uId === (int) (auth()->id() ?? 0));
  $isReadOnly     = isset($canEditUser) ? ! (bool) $canEditUser : ! empty($user->is_readonly);
@@ -269,7 +269,12 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
         <div class="space-y-1">
          <label class="form-label text-xs"><?= esc(lang('UserMng.gender')) ?></label>
          <?php
-         $curGenderLoc = lang('UserMng.gender_male') === 'Male' ? 'en' : 'tr';
+         $curGenderLoc = strtolower((string) ($activeLang ?? ''));
+         if ($curGenderLoc === '') {
+             $curGenderLoc = lang('UserMng.gender_male') === 'Male'
+                 ? 'en'
+                 : (lang('UserMng.gender_male') === lang('UserMng.gender_male', [], 'de') ? 'de' : 'tr');
+         }
          $genderOpts   = is_array($yxlOptions['gender'] ?? null) ? $yxlOptions['gender'] : [];
          ?>
          <select name="gender" class="form-select text-xs" <?= $isReadOnly ? 'disabled' : '' ?>>

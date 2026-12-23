@@ -73,7 +73,7 @@ $authRegisterFormHtml = (string) ($authRegisterFormHtml ?? view_cell('Modules\Th
                         id="google_email"
                         value="<?= esc($email, 'attr') ?>"
                         readonly
-                        class="form-control pl-10 py-2.5 text-sm bg-lightgray dark:bg-darkmuted opacity-85"
+                        class="form-control pl-10 py-2.5 text-sm bg-lightgray dark:bg-darkgray/40 opacity-85"
                     >
                 </div>
                 <?php if ($fullName !== '') : ?>

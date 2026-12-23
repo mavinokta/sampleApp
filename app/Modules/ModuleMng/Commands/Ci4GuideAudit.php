@@ -381,10 +381,24 @@ final class Ci4GuideAudit extends BaseCommand
         if (str_contains($coreAuthSrc, 'legacyMap') || str_contains($coreAuthSrc, 'rolemng.') || str_contains($coreAuthSrc, 'usermng.')) {
             $shieldViolations[] = 'app/Config/AuthGroups.php içinde modüle özel izin adı bulundu';
         }
-        foreach (glob($modulesDir . '/*/Controllers/*.php') ?: [] as $file) {
-            $codeOnly = $this->stripComments((string) file_get_contents($file));
-            if (preg_match('/function\s+(canAccess\w*|canAction\w*|has\w*Access)\s*\(/i', $codeOnly, $m)) {
-                $shieldViolations[] = str_replace(APPPATH, 'app/', $file) . " ({$m[1]})";
+        $rbacScanDirs = ['Controllers', 'Models', 'Libraries', 'Services', 'Handlers', 'Filters'];
+        foreach ($modules as $mod) {
+            foreach ($rbacScanDirs as $subDir) {
+                $dirPath = $modulesDir . '/' . $mod . '/' . $subDir;
+                if (! is_dir($dirPath)) {
+                    continue;
+                }
+                $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dirPath, \FilesystemIterator::SKIP_DOTS));
+                foreach ($it as $f) {
+                    if (! $f->isFile() || $f->getExtension() !== 'php') {
+                        continue;
+                    }
+                    $file     = $f->getPathname();
+                    $codeOnly = $this->stripComments((string) file_get_contents($file));
+                    if (preg_match('/function\s+(canAccess\w*|canAction\w*|has\w*Access)\s*\(/i', $codeOnly, $m)) {
+                        $shieldViolations[] = str_replace(APPPATH, 'app/', $file) . " ({$m[1]})";
+                    }
+                }
             }
         }
         $shieldViolations = array_merge(

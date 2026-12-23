@@ -51,9 +51,9 @@ import {
   syncPrimaryFromTitleLang,
   syncTitleLangFromPrimary
 } from '../utils/menumngTree'
-import { menumngFetchJson, syncMenuMngCsrf } from '../utils/menumngHttp'
+import { isMenuMngCancel, menumngFetchJson, syncMenuMngCsrf } from '../utils/menumngHttp'
 
-const { t, locale } = useI18n()
+const { t, currentLang } = useI18n()
 const { addToast: pushToast } = useToast()
 const { navigateTo } = usePageRouter()
 
@@ -63,7 +63,7 @@ syncMenuMngCsrf(initData)
 if (typeof window !== 'undefined') {
   window.vueData = null
 }
-const seed = resolveInitialMenuState(initData, appMemoryCache[CACHE_KEY] || {})
+const seed = resolveInitialMenuState(initData, appMemoryCache.get(CACHE_KEY) || {})
 
 const canAction = ref(seed.canAction)
 const canViewDetails = ref(seed.canViewDetails)
@@ -107,11 +107,11 @@ const deleteModalState = ref({ isOpen: false, title: t('MenuMng.delete_modal_tit
 
 /** Persists active payload into `appMemoryCache`. @returns {void} */
 const saveToMemoryCache = () => {
-  appMemoryCache[CACHE_KEY] = {
+  appMemoryCache.set(CACHE_KEY, {
     canAction: canAction.value, canViewDetails: canViewDetails.value, menuTree: menuTree.value, headers: headers.value,
     languages: languages.value, allPermissions: allPermissions.value, availableIcons: rawAvailableIcons.value,
     controllerRoutesMap: controllerRoutesMap.value, auditLogs: auditLogs.value
-  }
+  })
 }
 
 if (menuTree.value.length) {
@@ -149,18 +149,26 @@ const setActiveTab = (tab) => {
   }
 }
 
+let fetchStateController = null
+
 /** Refreshes state in background without overwriting active unsaved edits. @returns {Promise<void>} */
 const fetchMenuState = async () => {
+  if (fetchStateController) {
+    fetchStateController.abort()
+  }
+  fetchStateController = new AbortController()
   try {
-    const { data } = await menumngFetchJson(MENUMNG_API.state)
+    const { data } = await menumngFetchJson(MENUMNG_API.state, { signal: fetchStateController.signal })
     syncFetchedStateToRefs({
       canAction, canViewDetails, menuTree, headers, languages, allPermissions, rawAvailableIcons, controllerRoutesMap, auditLogs
     }, data, isEditorDirty.value)
     if (data?.success) {
       saveToMemoryCache()
     }
-  } catch {
-    // Silent background SWR refresh
+  } catch (err) {
+    if (!isMenuMngCancel(err)) {
+      // Silent background SWR refresh
+    }
   }
 }
 
@@ -247,10 +255,10 @@ const saveReorder = async () => {
 }
 
 /** Synchronizes primary title into active locale slot. @returns {void} */
-const onPrimaryTitleInput = () => syncTitleLangFromPrimary(activeForm.value, locale?.value || 'tr')
+const onPrimaryTitleInput = () => syncTitleLangFromPrimary(activeForm.value, currentLang.value || 'tr')
 
 /** Synchronizes localized title back into primary title field. @param {string} code @returns {void} */
-const onLangTitleInput = (code) => syncPrimaryFromTitleLang(activeForm.value, code, locale?.value || 'tr')
+const onLangTitleInput = (code) => syncPrimaryFromTitleLang(activeForm.value, code, currentLang.value || 'tr')
 
 /** Applies a fresh editor form state and resets the dirty baseline snapshot. @param {Record<string, any>} nextForm @returns {void} */
 const applyEditorFormState = (nextForm) => {
@@ -456,6 +464,9 @@ onMounted(() => {
   window.addEventListener('beforeunload', handleBeforeUnload)
 })
 onUnmounted(() => {
+  if (fetchStateController) {
+    fetchStateController.abort()
+  }
   window.removeEventListener('popstate', handlePopState)
   window.removeEventListener('beforeunload', handleBeforeUnload)
 })
@@ -663,6 +674,6 @@ onUnmounted(() => {
       @cancel-discard="cancelDiscardChanges"
     />
 
-    <ConfirmDeleteModal v-model:isOpen="deleteModalState.isOpen" :title="deleteModalState.title" :message="deleteModalState.itemTitle" @confirm="executeDelete" />
+    <ConfirmDeleteModal v-model:isOpen="deleteModalState.isOpen" :title="deleteModalState.title" :itemTitle="deleteModalState.itemTitle" @confirm="executeDelete" />
   </div>
 </template>

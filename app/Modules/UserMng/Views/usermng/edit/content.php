@@ -25,7 +25,7 @@
  * @var bool|null                         $canEditUser
  * @var string|null                       $csrfHeaderName
  */
-$jsonFlags    = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+$jsonFlags    = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
 $flashSuccess = (string) (session()->getFlashdata('status') ?? session()->getFlashdata('success') ?? '');
 $flashError   = (string) (session()->getFlashdata('error') ?? '');
 $flashErrors  = session()->getFlashdata('errors');

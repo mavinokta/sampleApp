@@ -8,6 +8,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from '@/composables/useI18n'
 import { useToast } from '@/composables/useToast'
 import { toSafeHref } from '@/utils/formatters'
+import { withAppBasePath } from '@/utils/globalCsrf'
 import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
 import LegalMngModals from './LegalMngModals.vue'
 import { legalmngFetchJson, isLegalMngCancel } from '../utils/legalmngHttp'
@@ -36,7 +37,7 @@ const companyImprint = ref(seed.companyImprint || createEmptyImprint())
 const imprintForm = ref({ ...companyImprint.value })
 const canAction = ref(Boolean(seed.canAction ?? false))
 const canView = ref(Boolean(seed.canView ?? canAction.value))
-const canHostPreview = ref(Boolean(seed.canHostPreview ?? true))
+const canHostPreview = ref(Boolean(seed.canHostPreview))
 
 const searchQuery = ref('')
 const showModal = ref(false)
@@ -483,7 +484,7 @@ onUnmounted(() => {
           <i class="pi pi-eye text-xs"></i> {{ t('LegalMng.readonly_badge') }}
         </span>
 
-        <a v-if="canHostPreview" href="/preview-page/register" target="_blank" rel="noopener noreferrer" class="btn-outline">
+        <a v-if="canHostPreview" :href="withAppBasePath('/preview-page/register')" target="_blank" rel="noopener noreferrer" class="btn-outline">
           <i class="pi pi-external-link text-xs"></i>
           <span>{{ t('LegalMng.btn_preview_register') }}</span>
         </a>

@@ -231,6 +231,7 @@ const emit = defineEmits([
             @input="emit('update:sudoPassword', $event.target.value)"
             @keydown.enter.prevent="emit('confirm-sudo')"
             type="password"
+            maxlength="72"
             autocomplete="current-password"
             :placeholder="t('LegalMng.sudo_password_placeholder')"
             class="form-control text-xs"

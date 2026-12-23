@@ -162,6 +162,7 @@ const emit = defineEmits([
             <input
               type="password"
               v-model="sudoModal.password"
+              maxlength="72"
               :placeholder="t('ModuleMng.sudo_password_ph')"
               autocomplete="current-password"
               required

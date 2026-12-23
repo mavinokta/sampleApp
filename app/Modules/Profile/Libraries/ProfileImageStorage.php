@@ -25,25 +25,53 @@ use CodeIgniter\HTTP\Files\UploadedFile;
  */
 final class ProfileImageStorage
 {
-    /** Relative upload directory for original profile avatars under `public/` */
+    /**
+     * Relative upload directory for original profile avatars under `public/`.
+     *
+     * @var string
+     */
     public const UPLOAD_SUBDIR = 'uploads/profile';
 
-    /** Relative directory for generated WebP thumbnails under `public/` */
+    /**
+     * Relative directory for generated WebP thumbnails under `public/`.
+     *
+     * @var string
+     */
     public const THUMB_SUBDIR = 'uploads/profile/thumbs';
 
-    /** Maximum pixel width/height for optimized original profile avatars */
+    /**
+     * Maximum pixel width/height for optimized original profile avatars.
+     *
+     * @var int
+     */
     public const MAX_DIMENSION = 1024;
 
-    /** Compression quality (`0-100`) for optimized original profile avatars */
+    /**
+     * Compression quality (`0-100`) for optimized original profile avatars.
+     *
+     * @var int
+     */
     public const IMAGE_QUALITY = 85;
 
-    /** Maximum pixel width/height for generated WebP thumbnails */
+    /**
+     * Maximum pixel width/height for generated WebP thumbnails.
+     *
+     * @var int
+     */
     public const THUMB_SIZE = 256;
 
-    /** Compression quality (`0-100`) for generated WebP thumbnails */
+    /**
+     * Compression quality (`0-100`) for generated WebP thumbnails.
+     *
+     * @var int
+     */
     public const THUMB_QUALITY = 82;
 
-    /** Maximum allowed upload size in bytes (`2 MB`) */
+    /**
+     * Maximum allowed upload size in bytes (`2 MB`).
+     *
+     * @var int
+     */
     public const MAX_BYTES = 2097152;
 
     /**

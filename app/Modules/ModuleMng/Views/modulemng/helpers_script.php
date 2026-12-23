@@ -17,7 +17,7 @@
  * @var bool|null                        $canViewDetails
  * @var bool|null                        $isSuperadmin
  */
-$jsonFlags        = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT;
+$jsonFlags        = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
 $tabKeys          = array_values(array_filter(array_map(static fn ($t): string => (string) ($t['key'] ?? ''), $moduleSettingsTabs ?? [])));
 $initialHashes    = [];
 $initialTabValues = [];
@@ -166,6 +166,26 @@ $badgeLabels = [
     };
 
     /**
+     * Resolves role group badge utility classes for ModuleMng modals and matrix rows.
+     *
+     * @param {string}  groupName Role group identifier
+     * @param {boolean} [isMatrix=false] True when rendered inside the preset matrix card
+     * @returns {string} TailwindAdmin badge utility class list
+     */
+    window.modulemngRoleBadgeCls = function(groupName, isMatrix) {
+        if (groupName === 'superadmin') {
+            return 'bg-lightsecondary text-secondary border-secondary/30';
+        }
+        if (groupName === 'admin') {
+            return 'bg-lightprimary text-primary border-primary/20';
+        }
+        if (isMatrix) {
+            return 'bg-lightsuccess dark:bg-darksuccess text-successemphasis dark:text-success border-success/30';
+        }
+        return 'bg-lightgray dark:bg-darkgray text-ld border-ld';
+    };
+
+    /**
      * Synchronize CSRF token name and hash from JSON payloads or HTTP response headers.
      *
      * @param {Object|null} data Response payload containing optional `csrfName`/`csrfHash`
@@ -179,10 +199,14 @@ $badgeLabels = [
         const nextHash = headerHash || (data && typeof data === 'object' ? (data.csrfHash || data.csrfToken || data.hash) : '') || '';
         if (nextHash) {
             window.modulemngCsrfHash = nextHash;
-            const hdrName = window.modulemngCsrfHeader || 'X-CSRF-TOKEN';
-            const metaEl = document.querySelector('meta[name="' + hdrName + '"]') || document.querySelector('meta[name="X-CSRF-TOKEN"]');
-            if (metaEl) {
-                metaEl.setAttribute('content', nextHash);
+            if (typeof window.__syncCsrfTokenDom === 'function') {
+                window.__syncCsrfTokenDom(nextHash);
+            } else {
+                const hdrName = window.modulemngCsrfHeader || 'X-CSRF-TOKEN';
+                const metaEl = document.querySelector('meta[name="' + hdrName + '"]') || document.querySelector('meta[name="X-CSRF-TOKEN"]');
+                if (metaEl) {
+                    metaEl.setAttribute('content', nextHash);
+                }
             }
             document.querySelectorAll('input[name="' + window.modulemngCsrfName + '"]').forEach(function(inp) {
                 inp.value = nextHash;
@@ -253,12 +277,25 @@ $badgeLabels = [
             }
             const rotatedHeader = res.headers.get(hdrName) || res.headers.get(hdrName.toLowerCase()) || '';
             return res.json().catch(function() { return {}; }).then(function(data) {
-                if (res.status === 403 && retryOn403 && data?.error_code !== 'FORBIDDEN') {
+                const isForbidden403 = Boolean(
+                    data && (
+                        data.error_code === 'FORBIDDEN'
+                        || data.code === 'FORBIDDEN'
+                        || data.forbidden === true
+                        || ((data.success === false || data.status === 'error')
+                            && !/csrf|disallowed|securityexception/i.test(String(data.message || data.error || '')))
+                    )
+                );
+                if (res.status === 403 && retryOn403 && !isForbidden403) {
                     return fetch('<?= esc(site_url('/modulemng/csrf'), 'js') ?>', {
                         headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
                     })
                     .then(function(r) { return r.json().catch(function() { return {}; }); })
                     .then(function(csrfData) {
+                        const freshHash = (csrfData && (csrfData.csrfHash || csrfData.csrfToken || csrfData.hash)) || '';
+                        if (!freshHash) {
+                            return data;
+                        }
                         window.syncModuleMngCsrf(csrfData, '');
                         return window.modulemngPostJson(url, payload, false, onRetrySuccess);
                     });

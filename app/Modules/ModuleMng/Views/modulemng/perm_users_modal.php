@@ -51,11 +51,11 @@ $canAccessUserMng = ! empty($canAccessUserMng);
        <div class="page-header gap-2.5 p-3 rounded-md bg-lightgray/70 dark:bg-darkgray/50 border border-ld hover:border-success/40 transition">
         <div class="flex items-center gap-2.5 flex-wrap min-w-0">
          <div class="section-icon-box-success shrink-0"><i class="pi pi-user text-xs"></i></div>
-         <div class="flex items-center gap-2 flex-wrap min-w-0" x-data="{ userBadgeCls: (g) => { if (g === 'superadmin') { return 'bg-lightsecondary text-secondary border-secondary/30'; } if (g === 'admin') { return 'bg-lightprimary text-primary border-primary/20'; } return 'bg-lightgray dark:bg-darkgray text-ld border-ld'; } }">
+         <div class="flex items-center gap-2 flex-wrap min-w-0">
           <span class="text-xs font-bold text-ld" x-text="uItem.fullName"></span>
           <span class="text-xs font-mono text-muted" x-text="'@' + uItem.username"></span>
           <template x-for="(gName, gIdx) in (uItem.groups || [])" :key="gIdx">
-           <span :class="userBadgeCls(gName)" class="px-2 py-0.5 rounded text-xs font-mono font-bold border" x-text="'@' + gName"></span>
+           <span :class="window.modulemngRoleBadgeCls(gName, false)" class="px-2 py-0.5 rounded text-xs font-mono font-bold border" x-text="'@' + gName"></span>
           </template>
          </div>
         </div>

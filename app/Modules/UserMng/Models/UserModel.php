@@ -315,8 +315,8 @@ final class UserModel extends ShieldUserModel
     public function getGenderOptions(): array
     {
         return [
-            ['code' => 'male', 'name' => ['tr' => lang('UserMng.gender_male', [], 'tr'), 'en' => lang('UserMng.gender_male', [], 'en')]],
-            ['code' => 'female', 'name' => ['tr' => lang('UserMng.gender_female', [], 'tr'), 'en' => lang('UserMng.gender_female', [], 'en')]],
+            ['code' => 'male', 'name' => ['tr' => lang('UserMng.gender_male', [], 'tr'), 'en' => lang('UserMng.gender_male', [], 'en'), 'de' => lang('UserMng.gender_male', [], 'de')]],
+            ['code' => 'female', 'name' => ['tr' => lang('UserMng.gender_female', [], 'tr'), 'en' => lang('UserMng.gender_female', [], 'en'), 'de' => lang('UserMng.gender_female', [], 'de')]],
         ];
     }
 

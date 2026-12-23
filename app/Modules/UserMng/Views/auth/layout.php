@@ -29,8 +29,13 @@ $fullTitle            = $pageTitle !== '' ? $pageTitle . ' - ' . $authSiteTitle 
     class="h-full"
     x-data="{
         darkMode: document.documentElement.classList.contains('dark'),
+        allowThemeSwitch: <?= json_encode($authAllowThemeSwitch, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
         toggleTheme() {
+            if (!this.allowThemeSwitch) {
+                return;
+            }
             this.darkMode = !this.darkMode;
+            document.documentElement.classList.toggle('dark', this.darkMode);
             localStorage.setItem('theme', this.darkMode ? 'dark' : 'light');
         }
     }"
@@ -100,6 +105,8 @@ $fullTitle            = $pageTitle !== '' ? $pageTitle . ' - ' . $authSiteTitle 
                         $langTitle = lang('UserMng.auth_page.switch_to_en');
                     } elseif ($lCode === 'tr') {
                         $langTitle = lang('UserMng.auth_page.switch_to_tr');
+                    } elseif ($lCode === 'de') {
+                        $langTitle = 'Deutsch';
                     } else {
                         $langTitle = $langLabel;
                     }

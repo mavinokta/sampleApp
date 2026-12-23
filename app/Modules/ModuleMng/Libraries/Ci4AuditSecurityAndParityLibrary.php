@@ -426,6 +426,9 @@ final class Ci4AuditSecurityAndParityLibrary
                     if (preg_match('/\blocation\.reload\s*\(/', $stripped)) {
                         $failures[] = "{$relPath}: Rule 9 gereği Vue/JS içinde 'location.reload()' yasaktır; reaktif state güncellemesi kullanılmalıdır";
                     }
+                    if (in_array($mod, ModuleManager::REQUIRED_CORE_MODULES, true) && preg_match('/\bappMemoryCache\s*\[/', $stripped)) {
+                        $failures[] = "{$relPath}: Çekirdek modülde 'appMemoryCache[...]' köşeli parantez erişimi yasaktır; 'appMemoryCache.get()/set()' kullanılmalıdır (FE-02)";
+                    }
                     $failures = array_merge($failures, self::checkUiIconsAndSwal($relPath, $stripped, $validPrimeIcons));
                     if ($ext === 'js') {
                         $failures = array_merge($failures, self::checkJsRuntimeHygiene($relPath, $stripped));
@@ -523,6 +526,8 @@ final class Ci4AuditSecurityAndParityLibrary
                     $failures[] = "{$relPath}: Çekirdek layout bileşenleri sayfa verisini ('window.vueData') okuyamaz; yalnız 'window.__SITE_SETTINGS__' kullanılmalıdır (FE-02)";
                 }
 
+                $failures = array_merge($failures, self::checkJsRuntimeHygiene($relPath, $cleanSrc));
+
                 if ($ext !== 'vue') {
                     continue;
                 }
@@ -530,23 +535,15 @@ final class Ci4AuditSecurityAndParityLibrary
                 if (! str_starts_with(ltrim($src), '<script')) {
                     $failures[] = "{$relPath}: Çekirdek Vue bileşeninde '<script setup>' veya '<script>' ilk etiket olmalıdır";
                 }
-                if (preg_match('/\b(?:bg|text|border|ring)-(?:slate|gray|zinc|neutral|stone|emerald|rose|sky|indigo|violet|purple|amber|blue|teal|cyan)-[0-9]/', $cleanSrc)) {
-                    $failures[] = "{$relPath}: Çekirdek Vue bileşeninde eski Tailwind renk sınıfı yasaktır; TailwindAdmin semantic token'ları kullanılmalıdır";
-                }
                 if (preg_match('/\bv-html\s*=/i', $cleanSrc)) {
                     $failures[] = "{$relPath}: Çekirdek Vue bileşeninde XSS riski nedeniyle 'v-html' yasaktır (FE-06)";
                 }
-                if (preg_match('/<style\b/i', $cleanSrc)) {
-                    $failures[] = "{$relPath}: Çekirdek Vue bileşeninde özel '<style>' bloğu yasaktır (Kural 10)";
-                }
-                if (preg_match('/\bstyle\s*=\s*[\'"][^\'"]+[\'"]/i', $cleanSrc)) {
-                    $failures[] = "{$relPath}: Çekirdek Vue bileşeninde satır içi 'style=\"...\"' yasaktır (Kural 10)";
-                }
-                if (preg_match('/\bselect-none\b/', $cleanSrc)) {
-                    $failures[] = "{$relPath}: Çekirdek Vue bileşeninde 'select-none' yasaktır (Kural 11)";
-                }
 
-                $failures = array_merge($failures, self::checkUiIconsAndSwal($relPath, $cleanSrc, $validPrimeIcons));
+                $failures = array_merge(
+                    $failures,
+                    self::checkDesignSystemStandards($relPath, $cleanSrc),
+                    self::checkUiIconsAndSwal($relPath, $cleanSrc, $validPrimeIcons)
+                );
             }
         }
 

@@ -27,7 +27,7 @@ const openGroups = ref({})
 const siteCfg = ref(typeof window !== 'undefined' ? (window.__SITE_SETTINGS__ || {}) : {})
 
 /**
- * Checks whether a sidebar route path matches the current location.
+ * Checks whether a sidebar route path matches the best active path for the current location.
  *
  * @param {string} path Candidate menu path
  * @returns {boolean} True when the route is active
@@ -36,22 +36,15 @@ const isActive = (path) => {
   if (path === null || path === undefined || path === '#') {
     return false
   }
-  const currentPath = normalizeAppPathname(reactiveCurrentPath.value || window.location.pathname).replace(/\/$/, '')
   const checkPath = normalizeAppPathname(String(path)).replace(/\/$/, '')
-
-  if (currentPath === checkPath) {
+  const matched = bestMatchedPath.value
+  if (matched === null) {
+    return false
+  }
+  if (checkPath === matched) {
     return true
   }
-  if ((currentPath === '' || currentPath === '/dashboard') && (checkPath === '' || checkPath === '/dashboard')) {
-    return true
-  }
-  if (checkPath !== '' && currentPath.startsWith(checkPath + '/')) {
-    const rest = currentPath.slice(checkPath.length + 1)
-    if (/^(add|edit|show|preview|logs|trash)(\/|$)/i.test(rest)) {
-      return true
-    }
-  }
-  return false
+  return (matched === '' || matched === '/dashboard') && (checkPath === '' || checkPath === '/dashboard')
 }
 
 /**
@@ -68,7 +61,7 @@ const isGroupActive = (group) => {
 }
 
 /**
- * Resolves a localized label from a `title_lang` dictionary with fallback.
+ * Resolves a localized label from a `title_lang` dictionary with trilingual fallback.
  *
  * @param {Record<string, string>|null|undefined} titleLang Localized titles map
  * @param {string} fallback Default title when translation is absent
@@ -77,9 +70,12 @@ const isGroupActive = (group) => {
 const resolveMenuLabel = (titleLang, fallback) => {
   const loc = String(currentLang.value || 'tr').toLowerCase()
   if (titleLang && typeof titleLang === 'object') {
-    const val = String(titleLang[loc] || '').trim()
-    if (val !== '') {
-      return val
+    const candidates = [titleLang[loc], titleLang.tr, titleLang.en, titleLang.de]
+    for (const candidate of candidates) {
+      const val = String(candidate || '').trim()
+      if (val !== '') {
+        return val
+      }
     }
   }
   return fallback
@@ -143,6 +139,48 @@ const normalizeMenuGroups = (groups) => {
 
 const rawMenuGroups = ref(normalizeMenuGroups(window.__MENU_GROUPS__ || []))
 const formattedMenuGroups = computed(() => rawMenuGroups.value)
+
+/**
+ * Resolves the exact or longest segment-prefix matching menu path so module sub-routes
+ * (e.g. `/medlax/sessions`, `/medlax/licenses`) keep their parent module menu item active.
+ */
+const bestMatchedPath = computed(() => {
+  const currentPath = normalizeAppPathname(reactiveCurrentPath.value || window.location.pathname).replace(/\/$/, '')
+  const candidates = []
+  formattedMenuGroups.value.forEach((group) => {
+    if (group.items && group.items.length > 0) {
+      group.items.forEach((item) => {
+        if (item.path && item.path !== '#') {
+          candidates.push(normalizeAppPathname(String(item.path)).replace(/\/$/, ''))
+        }
+        if (item.subItems && item.subItems.length > 0) {
+          item.subItems.forEach((sub) => {
+            if (sub.path && sub.path !== '#') {
+              candidates.push(normalizeAppPathname(String(sub.path)).replace(/\/$/, ''))
+            }
+          })
+        }
+      })
+    } else if (group.route_path && group.route_path !== '#') {
+      candidates.push(normalizeAppPathname(String(group.route_path)).replace(/\/$/, ''))
+    }
+  })
+
+  let best = null
+  for (const cand of candidates) {
+    if (currentPath === cand
+      || ((currentPath === '' || currentPath === '/dashboard') && (cand === '' || cand === '/dashboard'))
+    ) {
+      return cand
+    }
+    if (cand !== '' && currentPath.startsWith(cand + '/')) {
+      if (best === null || cand.length > best.length) {
+        best = cand
+      }
+    }
+  }
+  return best
+})
 
 /**
  * Expands the accordion group matching the currently active route.

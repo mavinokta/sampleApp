@@ -97,7 +97,7 @@ $footerPages          = array_values(array_filter(
                     </div>
                 <?php endif; ?>
                 <?php if ($landAllowThemeSwitch): ?>
-                    <button type="button" @click="darkMode = !darkMode; localStorage.setItem('theme', darkMode ? 'dark' : 'light')" aria-label="<?= esc(lang('App.header.toggle_theme'), 'attr') ?>" class="btn-outline p-2">
+                    <button type="button" @click="darkMode = !darkMode; document.documentElement.classList.toggle('dark', darkMode); localStorage.setItem('theme', darkMode ? 'dark' : 'light')" aria-label="<?= esc(lang('App.header.toggle_theme'), 'attr') ?>" class="btn-outline p-2">
                         <i class="pi text-xs" :class="darkMode ? 'pi-sun' : 'pi-moon'"></i>
                     </button>
                 <?php endif; ?>

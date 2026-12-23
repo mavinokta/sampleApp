@@ -33,7 +33,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
  <?= $this->include('Modules\SettingsMng\Views\settings\content'); ?>
 <?php else: ?>
  <?php
-  $jsonFlags          = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE;
+  $jsonFlags          = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE;
   $firstLandingKey    = (string) ($landingOptions[0]['key'] ?? 'login_only');
   $hasViewDetails     = ! empty($canViewDetails);
   $hasAction          = ! empty($canAction);
@@ -45,9 +45,10 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
   $langOptions = ! empty($availableLanguages) && is_array($availableLanguages) ? $availableLanguages : [
    ['code' => 'tr', 'label' => 'Türkçe', 'flag' => '🇹🇷', 'flagSvg' => '', 'flagDataUri' => ''],
    ['code' => 'en', 'label' => 'English', 'flag' => '🇬🇧', 'flagSvg' => '', 'flagDataUri' => ''],
+   ['code' => 'de', 'label' => 'Deutsch', 'flag' => '🇩🇪', 'flagSvg' => '', 'flagDataUri' => ''],
   ];
   $rawOldEngines   = $hasOldInput && is_array(old('supportedEngines')) ? (array) old('supportedEngines') : (array) ($settings['supportedEngines'] ?? ['html', 'vue']);
-  $rawOldLangs     = $hasOldInput && is_array(old('supportedLanguages')) ? (array) old('supportedLanguages') : (array) ($settings['supportedLanguages'] ?? ['tr', 'en']);
+  $rawOldLangs     = $hasOldInput && is_array(old('supportedLanguages')) ? (array) old('supportedLanguages') : (array) ($settings['supportedLanguages'] ?? ['tr', 'en', 'de']);
   $alpinePayload   = [
    'selectedLanding'     => (string) ($settings['defaultLandingTheme'] ?? $firstLandingKey),
    'selectedColorTheme'  => (string) old('defaultColorTheme', (string) ($settings['defaultColorTheme'] ?? 'Blue_Theme')),
@@ -115,7 +116,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
     </h1>
     <nav class="mt-1">
      <ol class="breadcrumb">
-      <li><a href="<?= site_url('/dashboard') ?>" class="breadcrumb-link"><?= esc(lang('Settings.breadcrumb_home')) ?></a></li>
+      <li><a href="<?= esc(site_url('/dashboard'), 'attr') ?>" class="breadcrumb-link"><?= esc(lang('Settings.breadcrumb_home')) ?></a></li>
       <li class="text-muted">/</li>
       <li><span class="text-muted"><?= esc(lang('Settings.breadcrumb_parent')) ?></span></li>
       <li class="text-muted">/</li>
@@ -189,7 +190,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
   </nav>
 
   <!-- Core Settings Form -->
-  <form x-ref="settingsForm" action="<?= site_url('/settings/save') ?>" method="post" @input="markDirty()" @change="markDirty()" @submit="handleFormSubmit($event)">
+  <form x-ref="settingsForm" action="<?= esc(site_url('/settings/save'), 'attr') ?>" method="post" @input="markDirty()" @change="markDirty()" @submit="handleFormSubmit($event)">
    <?= csrf_field() ?>
    <input type="hidden" name="active_tab" :value="activeTab">
    <input type="hidden" name="expected_snapshot_hash" :value="settingsHash">
@@ -318,7 +319,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
      <i class="pi pi-undo text-xs"></i>
      <span><?= esc(lang('Settings.btn_reset')) ?></span>
     </button>
-    <a x-show="!isDirty" href="<?= site_url('/dashboard') ?>" class="btn-outline text-xs font-semibold">
+    <a x-show="!isDirty" href="<?= esc(site_url('/dashboard'), 'attr') ?>" class="btn-outline text-xs font-semibold">
      <i class="pi pi-arrow-left text-xs"></i>
      <span><?= esc(lang('Settings.cancel_btn')) ?></span>
     </a>

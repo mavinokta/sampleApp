@@ -393,7 +393,7 @@ final class ModuleManager
     public static function installModule(string $moduleKey): array
     {
         $res = ModuleLifecycleLibrary::installModule($moduleKey);
-        self::isModuleFolderEnabled('sample');
+        self::$enabledLookupCache = ModuleDiscoveryLibrary::warmEnabledLookupCache(self::REQUIRED_CORE_MODULES);
 
         return $res;
     }
@@ -407,7 +407,7 @@ final class ModuleManager
     public static function updateModule(string $moduleKey): array
     {
         $res = ModuleLifecycleLibrary::updateModule($moduleKey);
-        self::isModuleFolderEnabled('sample');
+        self::$enabledLookupCache = ModuleDiscoveryLibrary::warmEnabledLookupCache(self::REQUIRED_CORE_MODULES);
 
         return $res;
     }
@@ -434,7 +434,7 @@ final class ModuleManager
     public static function setModuleEnabled(string $moduleKey, bool $enabled): array
     {
         $res = ModuleLifecycleLibrary::setModuleEnabled($moduleKey, $enabled);
-        self::isModuleFolderEnabled('sample');
+        self::$enabledLookupCache = ModuleDiscoveryLibrary::warmEnabledLookupCache(self::REQUIRED_CORE_MODULES);
 
         return $res;
     }
@@ -449,7 +449,7 @@ final class ModuleManager
     public static function uninstallModule(string $moduleKey, bool $purgeData = false): array
     {
         $res = ModuleLifecycleLibrary::uninstallModule($moduleKey, $purgeData);
-        self::isModuleFolderEnabled('sample');
+        self::$enabledLookupCache = ModuleDiscoveryLibrary::warmEnabledLookupCache(self::REQUIRED_CORE_MODULES);
 
         return $res;
     }
@@ -478,7 +478,7 @@ final class ModuleManager
     public static function syncModuleSetup(string $moduleKey, string $scope = 'all', bool $runMigrations = true): array
     {
         $res = ModuleSyncSetupLibrary::syncModuleSetup($moduleKey, $scope, $runMigrations);
-        self::isModuleFolderEnabled('sample');
+        self::$enabledLookupCache = ModuleDiscoveryLibrary::warmEnabledLookupCache(self::REQUIRED_CORE_MODULES);
 
         return $res;
     }

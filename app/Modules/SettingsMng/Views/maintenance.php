@@ -62,7 +62,7 @@ $sitePhone = (string) ($publicCtx['sitePhone'] ?? '');
             </a>
 
             <a 
-                href="<?= site_url('login') ?>" 
+                href="<?= esc(site_url('login'), 'attr') ?>" 
                 class="w-full sm:w-auto btn text-xs gap-2 cursor-pointer"
             >
                 <i class="pi pi-shield text-xs"></i>

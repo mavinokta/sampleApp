@@ -29,7 +29,7 @@
  * @var bool|null                   $googleOAuthConfigured
  * @var string|null                 $pendingVerifyToken
  */
-$jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
+$jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE;
 $csrfPayload = [
     'tokenName'  => csrf_token(),
     'headerName' => csrf_header(),
@@ -68,12 +68,12 @@ if ($flashError === null && ! empty($flashErrors)) {
         'activeDevices'         => $activeDevices ?? [],
         'rememberTokenCount'    => $rememberTokenCount ?? 0,
         'marketingConsent'      => $marketingConsent ?? false,
-        'canAction'             => $canAction ?? true,
-        'canViewDetails'        => $canViewDetails ?? true,
-        'isSuperAdmin'          => $isSuperAdmin ?? false,
-        'isMagicLogin'          => $isMagicLogin ?? false,
+        'canAction'             => ! empty($canAction),
+        'canViewDetails'        => ! empty($canViewDetails),
+        'isSuperAdmin'          => ! empty($isSuperAdmin),
+        'isMagicLogin'          => ! empty($isMagicLogin),
         'hasLocalPassword'      => $hasLocalPassword ?? true,
-        'googleOAuthConfigured' => $googleOAuthConfigured ?? true,
+        'googleOAuthConfigured' => ! empty($googleOAuthConfigured),
         'pendingVerifyToken'    => $pendingVerifyToken ?? '',
         'flash'                 => [
             'success' => $flashSuccess !== null ? (string) $flashSuccess : '',

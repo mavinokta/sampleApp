@@ -415,8 +415,18 @@ final class Ci4AuditBackendLayersLibrary
                                 if ($rc->getDeclaringClass()->getName() !== $ref->getName()) {
                                     continue;
                                 }
-                                if ($rc->getDocComment() === false) {
-                                    $failures[] = "{$relPath}: '{$rc->getName()}' sabiti için PHPDoc eksik";
+                                $cDoc = $rc->getDocComment();
+                                if ($cDoc === false || ! str_contains($cDoc, '@var')) {
+                                    $failures[] = "{$relPath}: '{$rc->getName()}' sabiti için @var içeren PHPDoc eksik";
+                                }
+                            }
+                            foreach ($ref->getProperties() as $rpProp) {
+                                if ($rpProp->getDeclaringClass()->getName() !== $ref->getName()) {
+                                    continue;
+                                }
+                                $pDoc = $rpProp->getDocComment();
+                                if ($pDoc === false || ! str_contains($pDoc, '@var')) {
+                                    $failures[] = "{$relPath}: '\${$rpProp->getName()}' özelliği için @var içeren PHPDoc eksik";
                                 }
                             }
 

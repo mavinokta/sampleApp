@@ -210,7 +210,7 @@ $tabThemeValue      = (string) ($selectedThemeValue ?? ($tabSettings['defaultThe
          <i class="pi pi-sparkles text-secondary text-xs"></i>
          <span class="text-xs font-medium" x-text="landingBadges[selectedLanding] || '<?= esc(lang('Settings.landing_custom'), 'js') ?>'"></span>
         </div>
-        <a x-show="selectedLanding !== 'login_only'" :href="'<?= site_url('/landing?theme=') ?>' + encodeURIComponent(selectedLanding)" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1">
+        <a x-show="selectedLanding !== 'login_only'" :href="'<?= esc(site_url('/landing?theme='), 'js') ?>' + encodeURIComponent(selectedLanding)" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1">
          <span><?= esc(lang('Settings.preview_btn')) ?></span>
          <i class="pi pi-external-link text-xs"></i>
         </a>

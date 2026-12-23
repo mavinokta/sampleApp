@@ -16,11 +16,11 @@
 <script <?= csp_script_nonce() ?>>
     window.vueComponent = 'LegalView';
     window.__LEGAL_PUBLIC_STATE__ = <?= json_encode([
-        'siteTitle'   => $siteTitle ?? 'Platform',
+        'siteTitle'   => $siteTitle ?? lang('App.fallback_brand.title'),
         'activeLang'  => $activeLang ?? 'tr',
         'pages'       => $pages ?? [],
         'currentPage' => $currentPage ?? null,
         'canManage'   => $canManage ?? false,
-    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;
+    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
 </script>
 <div id="vue-page-data" data-component="LegalView" class="hidden"></div>

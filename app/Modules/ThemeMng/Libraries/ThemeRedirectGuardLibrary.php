@@ -178,8 +178,14 @@ final class ThemeRedirectGuardLibrary
             return site_url($cleanRel) . ($query !== '' ? '?' . $query : '');
         }
 
-        $prefix   = $basePath !== '' ? $basePath : '';
-        $pathPart = $cleanRel !== '' ? $prefix . '/' . $cleanRel : ($prefix !== '' ? $prefix . '/' : '/');
+        $prefix = $basePath !== '' ? $basePath : '';
+        if ($cleanRel !== '') {
+            $pathPart = $prefix . '/' . $cleanRel;
+        } elseif ($prefix !== '') {
+            $pathPart = $prefix . '/';
+        } else {
+            $pathPart = '/';
+        }
         $portPart = $targetHasPort ? ':' . $targetPort : '';
 
         return $scheme . '://' . $targetHost . $portPart . $pathPart . ($query !== '' ? '?' . $query : '');

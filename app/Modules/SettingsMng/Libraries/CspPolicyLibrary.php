@@ -48,16 +48,16 @@ final class CspPolicyLibrary
     }
 
     /**
-     * Persists a validated CSP enforcement mode in CodeIgniter Settings.
+     * Persists a validated CSP enforcement mode in CodeIgniter Settings (`enforce` or `report_only`).
      *
-     * @param string $mode Candidate CSP mode (`enforce`, `report_only`, or `off`)
+     * @param string $mode Candidate CSP mode (`enforce` or `report_only`)
      *
      * @return string Saved normalized mode
      */
     public static function setMode(string $mode): string
     {
-        $clean = in_array($mode, [self::MODE_ENFORCE, self::MODE_REPORT_ONLY, self::MODE_OFF], true)
-            ? $mode
+        $clean = ($mode === self::MODE_REPORT_ONLY)
+            ? self::MODE_REPORT_ONLY
             : self::MODE_ENFORCE;
 
         service('settings')->set(self::SETTING_KEY, $clean);
@@ -97,6 +97,8 @@ final class CspPolicyLibrary
             $connectSrc .= ' ' . implode(' ', $extraOrigins);
         }
 
+        $reportUri = function_exists('site_url') ? site_url('csp-report') : '/csp-report';
+
         return [
             'default-src'     => "'none'",
             'base-uri'        => "'self'",
@@ -113,7 +115,7 @@ final class CspPolicyLibrary
             'child-src'       => "'self' blob:",
             'manifest-src'    => "'self'",
             'connect-src'     => $connectSrc,
-            'report-uri'      => '/csp-report',
+            'report-uri'      => $reportUri,
         ];
     }
 

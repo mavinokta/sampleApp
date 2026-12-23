@@ -23,7 +23,7 @@ const siteSettings = ref(window.__SITE_SETTINGS__ || {
   allowEngineSwitch: true,
   allowLanguageSwitch: true,
   allowThemeSwitch: true,
-  supportedLanguages: ['tr', 'en'],
+  supportedLanguages: ['tr', 'en', 'de'],
   supportedEngines: ['html', 'vue']
 })
 
@@ -46,11 +46,11 @@ const getLangLabel = (lItem) => {
     return ''
   }
   const names = lItem.name && typeof lItem.name === 'object' ? lItem.name : {}
-  return names[currentLang.value] || names.tr || names.en || String(lItem.code || '').toUpperCase()
+  return names[currentLang.value] || names.tr || names.en || names.de || String(lItem.code || '').toUpperCase()
 }
 
 const activeHeaderLanguages = computed(() => {
-  const rawSup = Array.isArray(siteSettings.value.supportedLanguages) ? siteSettings.value.supportedLanguages : ['tr', 'en']
+  const rawSup = Array.isArray(siteSettings.value.supportedLanguages) ? siteSettings.value.supportedLanguages : ['tr', 'en', 'de']
   const supCodes = [...new Set(rawSup.map((c) => String(c || '').trim().toLowerCase()).filter(Boolean))]
   const menuLangs = Array.isArray(siteSettings.value.menuLanguages) ? siteSettings.value.menuLanguages : []
   const byCode = {}

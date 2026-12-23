@@ -449,6 +449,9 @@ export function setupGlobalCsrf() {
 
   // 1. Configure global Axios same-origin CSRF & XHR interceptors
   axios.interceptors.request.use((config) => {
+    if (!config.baseURL && typeof config.url === 'string' && config.url.startsWith('/') && !config.url.startsWith('//')) {
+      config.url = withAppBasePath(config.url)
+    }
     if (!isSameOriginUrl(config.url, config.baseURL)) {
       return config
     }
@@ -528,12 +531,16 @@ export function setupGlobalCsrf() {
   window.__rawFetch = rawFetch
 
   window.fetch = async (input, init = {}) => {
-    const rawUrl = typeof input === 'string' || input instanceof URL ? String(input) : (input?.url || '')
+    let resolvedInput = input
+    if (typeof input === 'string' && input.startsWith('/') && !input.startsWith('//')) {
+      resolvedInput = withAppBasePath(input)
+    }
+    const rawUrl = typeof resolvedInput === 'string' || resolvedInput instanceof URL ? String(resolvedInput) : (resolvedInput?.url || '')
     if (!isSameOriginUrl(rawUrl)) {
-      return rawFetch(input, init)
+      return rawFetch(resolvedInput, init)
     }
 
-    const method = String(init?.method || (typeof input === 'object' && input?.method) || 'GET').toLowerCase()
+    const method = String(init?.method || (typeof resolvedInput === 'object' && resolvedInput?.method) || 'GET').toLowerCase()
     const isUnsafe = !SAFE_METHODS.has(method)
 
     /**
@@ -543,7 +550,7 @@ export function setupGlobalCsrf() {
      * @returns {Headers} Prepared request headers
      */
     const buildHeaders = (tokenOverride = '') => {
-      const headers = new Headers(init?.headers || (typeof input === 'object' ? input?.headers : undefined) || {})
+      const headers = new Headers(init?.headers || (typeof resolvedInput === 'object' ? resolvedInput?.headers : undefined) || {})
       if (!headers.has('X-Requested-With')) {
         headers.set('X-Requested-With', 'XMLHttpRequest')
       }
@@ -564,7 +571,7 @@ export function setupGlobalCsrf() {
       headers: buildHeaders()
     }
 
-    let response = await rawFetch(input, firstInit)
+    let response = await rawFetch(resolvedInput, firstInit)
 
     const headerToken = readHeaderCaseInsensitive(response.headers, getCsrfHeaderName())
     if (headerToken) {
@@ -584,7 +591,7 @@ export function setupGlobalCsrf() {
         const freshToken = await refreshCsrfToken()
         if (freshToken) {
           const nextBody = updateRequestBodyCsrfToken(init?.body, freshToken)
-          response = await rawFetch(input, {
+          response = await rawFetch(resolvedInput, {
             ...init,
             body: nextBody,
             __csrfRetried: true,

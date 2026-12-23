@@ -9,7 +9,7 @@
  * @var array<string, mixed>|null $groups
  * @var string|null               $csrfHeaderName
  */
-$jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+$jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
 $firstGroupKey = (is_array($groups ?? null) && $groups !== []) ? (string) array_key_first($groups) : 'user';
 $flashError = session()->getFlashdata('error');
 $flashErrors = session()->getFlashdata('errors');

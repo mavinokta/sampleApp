@@ -66,15 +66,15 @@ final class ProfileViewPayloadLibrary
     }
 
     /**
-     * Returns localized gender options in `{code, name}` format for TR/EN forms.
+     * Returns localized gender options in `{code, name}` format for TR/EN/DE forms.
      *
      * @return list<array<string, mixed>>
      */
     public function getGenderOptions(): array
     {
         return [
-            ['code' => 'male', 'name' => ['tr' => lang('Profile.gender_male', [], 'tr'), 'en' => lang('Profile.gender_male', [], 'en')]],
-            ['code' => 'female', 'name' => ['tr' => lang('Profile.gender_female', [], 'tr'), 'en' => lang('Profile.gender_female', [], 'en')]],
+            ['code' => 'male', 'name' => ['tr' => lang('Profile.gender_male', [], 'tr'), 'en' => lang('Profile.gender_male', [], 'en'), 'de' => lang('Profile.gender_male', [], 'de')]],
+            ['code' => 'female', 'name' => ['tr' => lang('Profile.gender_female', [], 'tr'), 'en' => lang('Profile.gender_female', [], 'en'), 'de' => lang('Profile.gender_female', [], 'de')]],
         ];
     }
 

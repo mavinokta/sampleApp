@@ -51,7 +51,7 @@ const emit = defineEmits([
   'lang-title-input'
 ])
 
-const { t, locale } = useI18n()
+const { t, currentLang } = useI18n()
 const { navigateTo } = usePageRouter()
 
 const showTitleLangs = ref(false)
@@ -91,7 +91,7 @@ const formattedPermissions = computed(() =>
  * @param {Record<string, any>} lang Language descriptor
  * @returns {string} Localized language label
  */
-const getLangLabel = (lang) => resolveMenuLangLabel(lang, locale?.value || 'tr')
+const getLangLabel = (lang) => resolveMenuLangLabel(lang, currentLang.value || 'tr')
 
 /**
  * Switches the form between root header and sub-link level.

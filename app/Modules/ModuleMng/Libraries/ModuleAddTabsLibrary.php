@@ -91,6 +91,7 @@ final class ModuleAddTabsLibrary
     ): bool {
         return ModuleUserTabsLibrary::checkUserModuleTabPermission($user, $mod, $tabDef, $mode);
     }
+
     /**
      * Dynamically build the list of available Landing Page options from enabled modules
      * plus the standard "login_only" option.
@@ -160,7 +161,11 @@ final class ModuleAddTabsLibrary
 
         $explicitPreviewTheme = $configuredTheme;
         $queryTheme           = ($req !== null && method_exists($req, 'getGet')) ? $req->getGet('theme') : null;
-        if ($explicitPreviewTheme === null && is_string($queryTheme) && trim($queryTheme) !== '') {
+        $rawUriPath           = function_exists('uri_string') ? strtolower(trim((string) uri_string(), '/')) : '';
+        $isAllowedThemeRoute  = $rawUriPath === 'landing'
+            || str_starts_with($rawUriPath, 'landing/')
+            || str_starts_with($rawUriPath, 'preview-page');
+        if ($explicitPreviewTheme === null && $isAllowedThemeRoute && is_string($queryTheme) && trim($queryTheme) !== '') {
             $candKey         = strtolower(trim($queryTheme));
             $allowQueryTheme = true;
 

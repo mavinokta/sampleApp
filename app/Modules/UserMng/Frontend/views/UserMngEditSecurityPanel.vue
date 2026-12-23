@@ -160,7 +160,7 @@ const submitForm = () => {
         <div v-if="isSelf" class="space-y-1">
           <label class="form-label text-xs">{{ t('UserMng.security.current_password') }} <span class="text-error">*</span></label>
           <div class="relative">
-            <input :type="showCurrentPassword ? 'text' : 'password'" name="currentPassword" v-model="currentPassword" autocomplete="current-password" placeholder="••••••••" class="form-control pr-9" required />
+            <input :type="showCurrentPassword ? 'text' : 'password'" name="currentPassword" v-model="currentPassword" maxlength="72" autocomplete="current-password" placeholder="••••••••" class="form-control pr-9" required />
             <button type="button" @click="showCurrentPassword = !showCurrentPassword" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ld cursor-pointer p-1" :title="showCurrentPassword ? t('UserMng.hide_password') : t('UserMng.show_password')" :aria-label="showCurrentPassword ? t('UserMng.hide_password') : t('UserMng.show_password')">
               <i :class="showCurrentPassword ? 'pi pi-eye-slash' : 'pi pi-eye'" class="text-xs"></i>
             </button>

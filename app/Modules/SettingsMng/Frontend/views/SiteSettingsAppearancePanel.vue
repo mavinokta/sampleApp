@@ -7,6 +7,7 @@
 import { computed } from 'vue'
 import { useI18n } from '@/composables/useI18n'
 import { getLangFlagDataUri } from '@/utils/langFlags'
+import { withAppBasePath } from '@/utils/globalCsrf'
 
 const props = defineProps({
   form: {
@@ -336,7 +337,7 @@ const toggleSupportedLanguage = (langCode) => {
                   </div>
                   <a
                     v-if="form.defaultLandingTheme !== 'login_only'"
-                    :href="`/landing?theme=${encodeURIComponent(form.defaultLandingTheme)}`"
+                    :href="withAppBasePath(`/landing?theme=${encodeURIComponent(form.defaultLandingTheme)}`)"
                     target="_blank"
                     rel="noopener noreferrer"
                     class="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1"

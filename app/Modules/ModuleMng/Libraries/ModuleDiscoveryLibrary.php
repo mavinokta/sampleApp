@@ -184,6 +184,30 @@ final class ModuleDiscoveryLibrary
     }
 
     /**
+     * Rebuilds and atomically persists `writable/cache/enabled_modules_map.php` from `systemmodules`.
+     *
+     * @param list<string> $coreModules Mandatory core module folder names
+     *
+     * @return array<string, bool>|null Rebuilt lookup map, or null if database is unavailable
+     */
+    public static function warmEnabledLookupCache(array $coreModules): ?array
+    {
+        try {
+            $db = \Config\Database::connect();
+            if (! $db->tableExists('systemmodules')) {
+                return null;
+            }
+            $rows   = $db->table('systemmodules')->get()->getResultArray();
+            $lookup = self::buildEnabledLookupFromRows($rows, $coreModules);
+            self::writeEnabledLookupCacheFile($lookup);
+
+            return $lookup;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /**
      * Resolves the currently active, sanitized language locale code from the Language service.
      *
      * @return string Normalized active locale code (for example `tr`, `en`, or `de`)

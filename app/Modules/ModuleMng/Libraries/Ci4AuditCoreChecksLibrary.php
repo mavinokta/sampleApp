@@ -455,6 +455,11 @@ final class Ci4AuditCoreChecksLibrary
                         $viewViolations,
                         Ci4AuditSecurityAndParityLibrary::auditViewEscapingStandards($rel, $src)
                     );
+                    if (in_array($mod, ['ThemeMng', 'UserMng', 'RoleMng', 'Profile', 'LegalMng', 'MenuMng', 'ModuleMng', 'SettingsMng'], true)
+                        && preg_match('/<\?=\s*(site_url|base_url|url_to)\s*\(/', $code)
+                    ) {
+                        $viewViolations[] = "{$rel} (Çekirdek View içinde esc() olmadan ham site_url()/base_url()/url_to() çıktısı yasak — VW-03)";
+                    }
                 }
             }
         }

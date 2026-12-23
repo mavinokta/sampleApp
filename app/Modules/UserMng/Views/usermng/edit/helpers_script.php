@@ -118,6 +118,77 @@
             },
 
             /**
+             * Mirrors `CodeIgniter\Shield\Authorization\PermissionMatcher::matches()` for client-side preview badges.
+             *
+             * @param {string}   permission Requested permission name
+             * @param {string[]} grants     Shield matrix grant rules
+             * @returns {boolean} True when any grant matches the permission
+             */
+            matchesShieldPermission(permission, grants) {
+                if (typeof permission !== 'string' || permission === '' || permission.startsWith('*')) {
+                    return false;
+                }
+                const splitIfValid = (val) => {
+                    if (typeof val !== 'string' || val === '' || val.startsWith('*')) {
+                        return null;
+                    }
+                    const segs = val.split('.');
+                    for (const s of segs) {
+                        if (s === '' || (s !== '*' && s.includes('*'))) {
+                            return null;
+                        }
+                    }
+                    return segs;
+                };
+                const permSegs = splitIfValid(permission);
+                if (!permSegs) {
+                    return false;
+                }
+                for (const grant of (Array.isArray(grants) ? grants : [])) {
+                    if (typeof grant !== 'string' || grant === '') {
+                        continue;
+                    }
+                    if (grant === permission || grant === '*') {
+                        return true;
+                    }
+                    if (!grant.includes('*')) {
+                        continue;
+                    }
+                    const grantSegs = splitIfValid(grant);
+                    if (!grantSegs) {
+                        continue;
+                    }
+                    if (grantSegs[grantSegs.length - 1] === '*') {
+                        const prefixLen = grantSegs.length - 1;
+                        if (permSegs.length > prefixLen) {
+                            let ok = true;
+                            for (let i = 0; i < prefixLen; i++) {
+                                if (grantSegs[i] !== '*' && grantSegs[i] !== permSegs[i]) {
+                                    ok = false;
+                                    break;
+                                }
+                            }
+                            if (ok) {
+                                return true;
+                            }
+                        }
+                    } else if (permSegs.length === grantSegs.length) {
+                        let ok = true;
+                        for (let i = 0; i < grantSegs.length; i++) {
+                            if (grantSegs[i] !== '*' && grantSegs[i] !== permSegs[i]) {
+                                ok = false;
+                                break;
+                            }
+                        }
+                        if (ok) {
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            },
+
+            /**
              * Returns the list of group titles that grant the given permission.
              *
              * @param {string}              permName        Permission key
@@ -132,18 +203,8 @@
                 for (const gKey of (userGroups || [])) {
                     const gInfo = (allGroups && allGroups[gKey]) || (shieldAllGroups && shieldAllGroups[gKey]) || {};
                     const matrixPerms = (shieldMatrix && shieldMatrix[gKey]) || [];
-                    for (const rule of matrixPerms) {
-                        if (rule === permName || rule === '*') {
-                            groups.push(gInfo.title || gKey);
-                            break;
-                        }
-                        if (typeof rule === 'string' && rule.endsWith('.*')) {
-                            const prefix = rule.slice(0, -2);
-                            if (permName === prefix || permName.startsWith(prefix + '.')) {
-                                groups.push(gInfo.title || gKey);
-                                break;
-                            }
-                        }
+                    if (this.matchesShieldPermission(permName, matrixPerms)) {
+                        groups.push(gInfo.title || gKey);
                     }
                 }
                 return groups;
@@ -165,23 +226,13 @@
                 if (rules.includes('*')) {
                     return allPermissionNames.length;
                 }
-                const matched = new Set();
+                let count = 0;
                 allPermissionNames.forEach((pName) => {
-                    for (const rule of rules) {
-                        if (rule === pName || rule === '*') {
-                            matched.add(pName);
-                            break;
-                        }
-                        if (typeof rule === 'string' && rule.endsWith('.*')) {
-                            const prefix = rule.slice(0, -2);
-                            if (pName === prefix || pName.startsWith(prefix + '.')) {
-                                matched.add(pName);
-                                break;
-                            }
-                        }
+                    if (this.matchesShieldPermission(pName, rules)) {
+                        count++;
                     }
                 });
-                return matched.size;
+                return count;
             },
 
             /**

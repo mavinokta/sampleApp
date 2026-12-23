@@ -160,7 +160,11 @@ final class GoogleOAuthLibrary
     public function sanitizeSameOriginReturnUrl(string $candidateUrl, string $fallbackUrl): string
     {
         $candidate = trim($candidateUrl);
-        if ($candidate === '' || str_starts_with($candidate, '//') || preg_match('/[\r\n\0]/', $candidate)) {
+        if (
+            $candidate === ''
+            || str_starts_with($candidate, '//')
+            || preg_match('/[\x00-\x1f\x7f\\\\]/', $candidate) === 1
+        ) {
             return $fallbackUrl;
         }
 
@@ -169,13 +173,50 @@ final class GoogleOAuthLibrary
             return $fallbackUrl;
         }
 
+        $rawPath = (string) ($parsedCandidate['path'] ?? '');
+        $decoded = $rawPath;
+        for ($i = 0; $i < 3; $i++) {
+            $next = rawurldecode($decoded);
+            if ($next === $decoded) {
+                break;
+            }
+            $decoded = $next;
+        }
+        if (
+            preg_match('/[\x00-\x1f\x7f\\\\]/', $decoded) === 1
+            || preg_match('#(?:^|/)\.\.?(?:/|$)#', $decoded) === 1
+        ) {
+            return $fallbackUrl;
+        }
+
+        $baseParts = parse_url(site_url('/'));
+        $basePath  = rtrim((string) ($baseParts['path'] ?? ''), '/');
+        if ($basePath !== '' && $decoded !== '' && $decoded !== $basePath && ! str_starts_with($decoded, $basePath . '/')) {
+            return $fallbackUrl;
+        }
+
+        $relPath = $basePath !== '' ? substr($decoded, strlen($basePath)) : $decoded;
+        $relPath = ltrim($relPath, '/');
+        while (preg_match('#^index\.php(?:/|$)#i', $relPath) === 1) {
+            $relPath = ltrim(substr($relPath, 9), '/');
+        }
+        $lowerRel = strtolower(trim($relPath, '/'));
+        if (
+            $lowerRel === 'logout'
+            || str_starts_with($lowerRel, 'logout/')
+            || $lowerRel === 'verify-magic-link'
+            || str_starts_with($lowerRel, 'auth/a/handle')
+            || str_starts_with($lowerRel, 'auth/a/verify')
+        ) {
+            return $fallbackUrl;
+        }
+
         if (isset($parsedCandidate['host'])) {
-            $baseParts = parse_url(site_url('/'));
-            $baseHost  = strtolower((string) ($baseParts['host'] ?? ''));
-            $candHost  = strtolower((string) $parsedCandidate['host']);
-            $basePort  = $baseParts['port'] ?? null;
-            $candPort  = $parsedCandidate['port'] ?? null;
-            $scheme    = strtolower((string) ($parsedCandidate['scheme'] ?? ''));
+            $baseHost = strtolower((string) ($baseParts['host'] ?? ''));
+            $candHost = strtolower((string) $parsedCandidate['host']);
+            $basePort = $baseParts['port'] ?? null;
+            $candPort = $parsedCandidate['port'] ?? null;
+            $scheme   = strtolower((string) ($parsedCandidate['scheme'] ?? ''));
 
             if ($candHost === '' || $candHost !== $baseHost || $candPort !== $basePort || ! in_array($scheme, ['http', 'https'], true)) {
                 return $fallbackUrl;
@@ -235,7 +276,9 @@ final class GoogleOAuthLibrary
             throw new \RuntimeException('Failed to retrieve Google user info');
         }
 
-        if (array_key_exists('email_verified', $userInfo) && empty($userInfo['email_verified'])) {
+        $emailVerified = ($userInfo['email_verified'] ?? false) === true
+            || strtolower((string) ($userInfo['email_verified'] ?? '')) === 'true';
+        if (! $emailVerified) {
             throw new \RuntimeException('Unverified Google email address');
         }
 

@@ -22,7 +22,8 @@ foreach (($userMenuTabs ?? []) as $uTab) {
 $canSwitchEngine = ! empty($siteAllowEngineSwitch) && count($siteSupportedEngines ?? []) > 1;
 $rawDisplayUser  = (string) ($currentUsername ?: lang('App.header.system_admin'));
 $firstCharRaw    = mb_substr($rawDisplayUser, 0, 1, 'UTF-8');
-$firstCharFixed  = ($activeLang ?? 'tr') === 'en' ? $firstCharRaw : str_replace(['i', 'ı'], ['İ', 'I'], $firstCharRaw);
+$activeLangKey   = strtolower((string) ($activeLang ?? 'tr'));
+$firstCharFixed  = in_array($activeLangKey, ['tr', 'az'], true) ? str_replace(['i', 'ı'], ['İ', 'I'], $firstCharRaw) : $firstCharRaw;
 $userInitial     = mb_strtoupper($firstCharFixed, 'UTF-8');
 ?>
 <!-- User Profile Dropdown -->

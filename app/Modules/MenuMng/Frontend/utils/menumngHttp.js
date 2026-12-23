@@ -4,7 +4,7 @@
  * Wraps the core `createHttpClient` instance so all MenuMng & MenuLangMng AJAX requests
  * inherit 401/2FA auto-redirect, RBAC 403 non-retry protection, CSRF rotation sync, and DOM input sync.
  */
-import { createHttpClient } from '@/utils/httpClient'
+import { createHttpClient, isRequestCancel } from '@/utils/httpClient'
 import { writeCsrfTokenToDom } from '@/utils/globalCsrf'
 
 const menumngHttp = createHttpClient({
@@ -44,15 +44,16 @@ export function syncMenuMngCsrf(data) {
  * Performs an AJAX request through the shared CSRF-aware Axios client and normalizes the response envelope.
  *
  * @param {string} url Request target URL
- * @param {{ method?: string, body?: Record<string, any>|FormData|null }} [options={}] Request options
+ * @param {{ method?: string, body?: Record<string, any>|FormData|null, signal?: AbortSignal }} [options={}] Request options
  * @returns {Promise<{ ok: boolean, status: number, data: Record<string, any> }>} Normalized response envelope
  */
-export async function menumngFetchJson(url, { method = 'GET', body = null } = {}) {
+export async function menumngFetchJson(url, { method = 'GET', body = null, signal } = {}) {
   try {
     const upperMethod = String(method || 'GET').toUpperCase()
     const requestConfig = {
       url,
-      method: upperMethod
+      method: upperMethod,
+      signal
     }
     if (upperMethod !== 'GET' && upperMethod !== 'HEAD' && body !== null && body !== undefined) {
       requestConfig.data = body
@@ -68,6 +69,9 @@ export async function menumngFetchJson(url, { method = 'GET', body = null } = {}
       data
     }
   } catch (err) {
+    if (isRequestCancel(err)) {
+      throw err
+    }
     const response = err?.response
     const data = response?.data && typeof response.data === 'object' ? response.data : {}
     syncMenuMngCsrf(data)
@@ -79,5 +83,13 @@ export async function menumngFetchJson(url, { method = 'GET', body = null } = {}
     }
   }
 }
+
+/**
+ * Checks whether an Axios error resulted from a cancelled request (`AbortController`).
+ *
+ * @param {unknown} err Caught error value
+ * @returns {boolean} True when the request was intentionally aborted
+ */
+export const isMenuMngCancel = isRequestCancel
 
 export default menumngHttp

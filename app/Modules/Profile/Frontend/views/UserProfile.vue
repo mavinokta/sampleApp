@@ -9,6 +9,7 @@ import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
 import ZeroBuildHtmlFallback from '@/components/common/ZeroBuildHtmlFallback.vue'
 import { useI18n } from '@/composables/useI18n'
 import { useToast } from '@/composables/useToast'
+import { resolveBcp47Locale } from '@/utils/formatters'
 import profileHttp, { isProfileCancel } from '../utils/profileHttp'
 import {
   profileStateCache,
@@ -29,7 +30,7 @@ for (const path in moduleProfileTabModules) {
   moduleProfileTabMap[path.split('/').pop().replace(/\.vue$/, '')] = defineAsyncComponent(moduleProfileTabModules[path])
 }
 
-const { t, locale } = useI18n()
+const { t, currentLang } = useI18n()
 const { showToast } = useToast()
 const src = profileStateCache.data || (typeof window !== 'undefined' ? window.vueData : {}) || {}
 const initialFlash = src.flash || null
@@ -53,12 +54,12 @@ const loginHistory = ref(src.loginHistory || [])
 const activeDevices = ref(src.activeDevices || [])
 const rememberTokenCount = ref(Number(src.rememberTokenCount || 0))
 const marketingConsent = ref(Boolean(src.marketingConsent))
-const canAction = ref(src.canAction !== undefined ? Boolean(src.canAction) : true)
-const canViewDetails = ref(src.canViewDetails !== undefined ? Boolean(src.canViewDetails) : true)
+const canAction = ref(Boolean(src.canAction))
+const canViewDetails = ref(Boolean(src.canViewDetails))
 const isSuperAdmin = ref(Boolean(src.isSuperAdmin))
 const isMagicLogin = ref(Boolean(src.isMagicLogin))
 const hasLocalPassword = ref(src.hasLocalPassword !== undefined ? Boolean(src.hasLocalPassword) : true)
-const googleOAuthConfigured = ref(src.googleOAuthConfigured !== undefined ? Boolean(src.googleOAuthConfigured) : true)
+const googleOAuthConfigured = ref(Boolean(src.googleOAuthConfigured))
 const pendingVerifyToken = ref(
   src.pendingVerifyToken
   || (typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('verify_token') || '') : '')
@@ -138,10 +139,10 @@ const confirmModalState = ref({ isOpen: false, title: '', description: '', onCon
 const avatarDisplayUrl = computed(() => profile.value.profileThumbUrl || profile.value.profileImageUrl || (profile.value.image ? `/uploads/profile/${profile.value.image}` : null))
 const userInitials = computed(() => {
   const base = profile.value.first_name || user.value.username || user.value.email || 'P'
-  return base.charAt(0).toLocaleUpperCase((locale && locale.value) === 'en' ? 'en-US' : 'tr-TR')
+  return base.charAt(0).toLocaleUpperCase(resolveBcp47Locale(currentLang.value))
 })
 const displayName = computed(() => `${profile.value.first_name || ''} ${profile.value.last_name || ''}`.trim() || user.value.username || t('Profile.user_fallback'))
-const getGenderLabel = (opt) => resolveProfileGenderLabel(opt, (locale && locale.value) || 'tr')
+const getGenderLabel = (opt) => resolveProfileGenderLabel(opt, currentLang.value || 'tr')
 
 const tabs = computed(() => {
   const baseTabs = [{ id: 'profile', name: t('Profile.profile_page.tab_profile'), icon: 'pi pi-user' }]
@@ -369,7 +370,9 @@ onUnmounted(() => {
       </form>
 
       <!-- Dynamic Module Profile Tab -->
-      <component v-else-if="activeModuleTab && resolveProfileTabComponent(activeModuleTab.vueComponent)" :is="resolveProfileTabComponent(activeModuleTab.vueComponent)" :key="activeModuleTab.key" :tab="activeModuleTab" :user="user" :profile="profile" scope="profile" @saved="onModuleTabSaved" @error="onModuleTabError" />
+      <fieldset v-else-if="activeModuleTab && resolveProfileTabComponent(activeModuleTab.vueComponent)" :disabled="!canAction" class="border-0 p-0 m-0 min-w-0">
+        <component :is="resolveProfileTabComponent(activeModuleTab.vueComponent)" :key="activeModuleTab.key" :tab="activeModuleTab" :user="user" :profile="profile" :readonly="!canAction" scope="profile" @saved="onModuleTabSaved" @error="onModuleTabError" />
+      </fieldset>
       <ZeroBuildHtmlFallback v-else-if="activeModuleTab && activeModuleTab.fallbackHtml" :viewName="activeModuleTab.view || activeModuleTab.vueComponent || activeModuleTab.key" :html="activeModuleTab.fallbackHtml" />
 
       <form v-else-if="activeModuleTab" @submit.prevent="submitModuleTab(activeModuleTab)" @input="markModuleTabDirty(activeModuleTab.key)" class="space-y-6">

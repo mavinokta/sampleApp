@@ -89,8 +89,8 @@ $canAccessUserMng = ! empty($canAccessUserMng);
       <div class="space-y-2">
        <template x-for="(mRow, mIdx) in editModal.capabilities.matrixList" :key="mIdx">
         <div class="p-2.5 rounded-md bg-white dark:bg-dark border border-ld flex items-start justify-between gap-3">
-         <div class="flex flex-col items-start gap-1 min-w-0" x-data="{ badgeCls: (g) => { if (g === 'superadmin') { return 'bg-lightsecondary text-secondary border-secondary/30'; } if (g === 'admin') { return 'bg-lightprimary text-primary border-primary/20'; } return 'bg-lightsuccess dark:bg-darksuccess text-successemphasis dark:text-success border-success/30'; } }">
-          <span :class="badgeCls(mRow.group)" class="px-2 py-0.5 rounded text-xs font-mono font-bold border" x-text="'@' + mRow.group"></span>
+         <div class="flex flex-col items-start gap-1 min-w-0">
+          <span :class="window.modulemngRoleBadgeCls(mRow.group, true)" class="px-2 py-0.5 rounded text-xs font-mono font-bold border" x-text="'@' + mRow.group"></span>
           <span class="text-xs font-semibold text-ld" x-text="mRow.title"></span>
           <template x-if="mRow.isCustomGroup"><span class="badge-warning whitespace-nowrap"><?= esc(lang('ModuleMng.module_role_badge')) ?></span></template>
           <template x-if="mRow.isDbModified"><span class="badge-secondary whitespace-nowrap" title="<?= esc(lang('ModuleMng.db_custom_hint'), 'attr') ?>"><?= esc(lang('ModuleMng.db_custom_badge')) ?></span></template>

@@ -7,6 +7,7 @@
 import { useI18n } from '@/composables/useI18n'
 import { navigateTo } from '@/composables/usePageRouter'
 import { formatDateTR, auditBadgeClass } from '@/utils/formatters'
+import { withAppBasePath } from '@/utils/globalCsrf'
 
 defineProps({
   auditHistory: {
@@ -37,7 +38,7 @@ const { t } = useI18n()
         </div>
         <a
           v-if="canAccessAuditMng"
-          href="/auditmng"
+          :href="withAppBasePath('/auditmng')"
           @click.prevent="navigateTo('/auditmng')"
           class="btn-outline-sm shrink-0"
         >

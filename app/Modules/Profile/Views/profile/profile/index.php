@@ -63,7 +63,7 @@ if ($uEmail === '' && is_object($user ?? null)) {
 }
 $pFirstCharBase = $pFirstName ?: ($uEmail ?: 'P');
 $pInitials      = mb_strtoupper(mb_substr($pFirstCharBase, 0, 1, 'UTF-8'), 'UTF-8');
-$canAct         = ! isset($canAction) || (bool) $canAction;
+$canAct         = ! empty($canAction);
 $successMsg     = session()->getFlashdata('status') ?? session()->getFlashdata('success') ?? session()->getFlashdata('message');
 $errorMsg       = session()->getFlashdata('error') ?? (session()->getFlashdata('errors') ? implode(' ', (array) session()->getFlashdata('errors')) : null);
 
@@ -254,7 +254,9 @@ foreach ($flashMessages as $fm): if ($fm['msg']): ?>
  <!-- Dynamic Module Profile Tabs -->
  <?php foreach (($moduleProfileTabs ?? []) as $mTab): if (! empty($mTab['view'])): ?>
  <div x-show="activeTab === '<?= esc((string) $mTab['key'], 'js') ?>'" x-cloak>
-  <?= $this->setData(['mTab' => $mTab, 'tabData' => $mTab['data'] ?? [], 'user' => $user ?? null, 'profile' => $profile ?? null, 'targetUserId' => (int) (is_object($user) ? ($user->id ?? 0) : ($user['id'] ?? 0)), 'scope' => 'profile'])->include((string) $mTab['view']) ?>
+  <fieldset <?= ! $canAct ? 'disabled' : '' ?> class="border-0 p-0 m-0 min-w-0">
+   <?= $this->setData(['mTab' => $mTab, 'tabData' => $mTab['data'] ?? [], 'user' => $user ?? null, 'profile' => $profile ?? null, 'targetUserId' => (int) (is_object($user) ? ($user->id ?? 0) : ($user['id'] ?? 0)), 'scope' => 'profile', 'isReadOnly' => ! $canAct])->include((string) $mTab['view']) ?>
+  </fieldset>
  </div>
  <?php endif; endforeach; ?>
 

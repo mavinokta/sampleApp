@@ -398,8 +398,16 @@ final class MenuMngSelfTest extends BaseCommand
             $htmlLang  = (string) file_get_contents($baseDir . 'Views/usermng/menulang/index.php');
             $combined  = $vueSrc . $langVue . $panelVue . $htmlIndex . $htmlLang;
             $frontendOk = str_contains($httpSrc, 'createHttpClient')
-                && str_contains($vueSrc, 'appMemoryCache')
-                && str_contains($langVue, 'appMemoryCache')
+                && str_contains($httpSrc, 'isRequestCancel')
+                && str_contains($vueSrc, 'appMemoryCache.get(')
+                && str_contains($vueSrc, 'appMemoryCache.set(')
+                && ! str_contains($vueSrc, 'appMemoryCache[')
+                && str_contains($vueSrc, 'AbortController')
+                && str_contains($vueSrc, ':itemTitle="deleteModalState.itemTitle"')
+                && str_contains($langVue, 'appMemoryCache.get(')
+                && str_contains($langVue, 'appMemoryCache.set(')
+                && ! str_contains($langVue, 'appMemoryCache[')
+                && str_contains($langVue, 'AbortController')
                 && ! str_contains($combined, 'btn-light-' . 'primary')
                 && ! str_contains($combined, 'select-' . 'none')
                 && ! preg_match('/\sstyle\s*=\s*["\']/i', $combined)
@@ -478,7 +486,8 @@ final class MenuMngSelfTest extends BaseCommand
                 && str_contains($menuHtml, 'sub-tab-bar')
                 && str_contains($menuHtml, 'x-teleport="body"')
                 && str_contains($menuHtml, 'select-text')
-                && str_contains($langHtml, 'menuLangMngState()');
+                && str_contains($langHtml, 'menuLangMngState()')
+                && str_contains($langHtml, 'lRow.name.de');
 
             $session->set('frontend_engine', 'vue');
             $menuVue = view('Modules\MenuMng\Views\usermng\menu\index', array_merge($menuViewData, ['frontendEngine' => 'vue']), ['saveData' => false]);

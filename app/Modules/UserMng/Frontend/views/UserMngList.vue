@@ -11,6 +11,8 @@ import ConfirmDeleteModal from '@/components/common/ConfirmDeleteModal.vue'
 import { useI18n } from '@/composables/useI18n'
 import { useToast } from '@/composables/useToast'
 import { navigateTo } from '@/composables/usePageRouter'
+import { resolveBcp47Locale } from '@/utils/formatters'
+import { withAppBasePath } from '@/utils/globalCsrf'
 import usermngHttp, { isUserMngCancel } from '../utils/usermngHttp'
 import {
   USERMNG_API, usermngMemoryCache, hydrateUserListStateFromWindow,
@@ -28,13 +30,13 @@ const groups = ref(hydrated.groups)
 const summary = ref(hydrated.summary)
 
 const initialPerms = hydrated.perms
-const canAction = ref(initialPerms.canAction !== false)
-const canView = ref(initialPerms.canView !== false)
-const canRoles = ref(initialPerms.canRoles !== false)
+const canAction = ref(Boolean(initialPerms.canAction))
+const canView = ref(Boolean(initialPerms.canView))
+const canRoles = ref(Boolean(initialPerms.canRoles))
 const canManageRoles = ref(
   initialPerms.canManageRoles !== undefined
-    ? initialPerms.canManageRoles !== false
-    : initialPerms.canRoles !== false
+    ? Boolean(initialPerms.canManageRoles)
+    : Boolean(initialPerms.canRoles)
 )
 /**
  * Checks whether the current actor can manage actions for a given user row.
@@ -42,7 +44,7 @@ const canManageRoles = ref(
  * @param {Record<string, any>|null} user Target user row
  * @returns {boolean}
  */
-const canManageRow = (user) => Boolean(canAction.value && user?.can_manage !== false)
+const canManageRow = (user) => Boolean(canAction.value && Boolean(user?.can_manage))
 
 /**
  * Checks whether the current actor has read-only detail access for a given user row.
@@ -372,11 +374,11 @@ const handleDeleteConfirm = async () => {
           <i class="pi pi-download text-xs"></i>
           <span>{{ t('UserMng.csv_excel') }}</span>
         </a>
-        <a v-if="canRoles" href="/rolemng" @click.prevent="navigateTo('/rolemng')" class="btn-outline">
+        <a v-if="canRoles" :href="withAppBasePath('/rolemng')" @click.prevent="navigateTo('/rolemng')" class="btn-outline">
           <i class="pi pi-shield text-xs"></i>
           <span>{{ t('UserMng.permission_title') }}</span>
         </a>
-        <a v-if="canAction" href="/usermng/add" @click.prevent="navigateTo('/usermng/add')" class="btn">
+        <a v-if="canAction" :href="withAppBasePath('/usermng/add')" @click.prevent="navigateTo('/usermng/add')" class="btn">
           <i class="pi pi-user-plus text-xs"></i>
           <span>{{ t('UserMng.new_user') }}</span>
         </a>
@@ -553,14 +555,14 @@ const handleDeleteConfirm = async () => {
                   <a v-if="canManageRow(user) || canViewRow(user)" :href="USERMNG_API.editPage(user.id)" @click.prevent="navigateTo(USERMNG_API.editPage(user.id))" class="flex items-center gap-2 min-w-0 hover:text-primary transition-colors">
                     <div class="w-7 h-7 rounded-full overflow-hidden bg-lightprimary text-primary font-bold text-xs flex items-center justify-center border border-primary/25 shrink-0">
                       <img v-if="getUserAvatar(user)" :src="getUserAvatar(user)" :alt="user.username" class="w-full h-full object-cover" />
-                      <span v-else>{{ (user.username || 'U').charAt(0).toLocaleUpperCase(currentLang === 'en' ? 'en-US' : 'tr-TR') }}</span>
+                      <span v-else>{{ (user.username || 'U').charAt(0).toLocaleUpperCase(resolveBcp47Locale(currentLang)) }}</span>
                     </div>
                     <span class="truncate" :title="user.username">{{ user.username }}</span>
                   </a>
                   <template v-else>
                     <div class="w-7 h-7 rounded-full overflow-hidden bg-lightprimary text-primary font-bold text-xs flex items-center justify-center border border-primary/25 shrink-0">
                       <img v-if="getUserAvatar(user)" :src="getUserAvatar(user)" :alt="user.username" class="w-full h-full object-cover" />
-                      <span v-else>{{ (user.username || 'U').charAt(0).toLocaleUpperCase(currentLang === 'en' ? 'en-US' : 'tr-TR') }}</span>
+                      <span v-else>{{ (user.username || 'U').charAt(0).toLocaleUpperCase(resolveBcp47Locale(currentLang)) }}</span>
                     </div>
                     <span class="truncate" :title="user.username">{{ user.username }}</span>
                   </template>

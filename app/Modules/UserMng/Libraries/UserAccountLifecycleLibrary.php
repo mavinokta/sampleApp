@@ -160,7 +160,7 @@ final class UserAccountLifecycleLibrary
 
         if (class_exists(UserDeviceTracker::class)) {
             try {
-                UserDeviceTracker::revokeAllOtherDevices($userId);
+                UserDeviceTracker::revokeAllOtherDevices($userId, false);
             } catch (\Throwable $e) {
                 log_message('warning', 'Device revocation skipped for user #' . $userId . ': ' . $e->getMessage());
             }

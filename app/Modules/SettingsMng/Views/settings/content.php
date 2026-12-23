@@ -27,7 +27,7 @@
  * @var string|null                   $currentHost
  * @var list<array<string, string>>   $optionalModules
  */
-$jsonFlags = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE;
+$jsonFlags = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE;
 $csrfPayload = [
     'tokenName'  => csrf_token(),
     'headerName' => csrf_header(),

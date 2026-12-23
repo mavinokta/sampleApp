@@ -22,7 +22,7 @@
                 </div>
             </div>
             <?php if (! empty($canAccessAuditMng)): ?>
-            <a href="<?= site_url('/auditmng') ?>" class="btn-outline-sm shrink-0">
+            <a href="<?= esc(site_url('/auditmng'), 'attr') ?>" class="btn-outline-sm shrink-0">
                 <i class="pi pi-shield text-primary text-xs"></i>
                 <span><?= esc(lang('Settings.sec_policy.manage_audit_btn')) ?></span>
             </a>
@@ -211,7 +211,7 @@
                 <div @keydown.enter.prevent="submitSecuritySudo()" class="space-y-4">
                     <div>
                         <label for="settings-sec-sudo-pwd" class="form-label"><?= esc(lang('Settings.sec_policy.sudo_password_label')) ?></label>
-                        <input id="settings-sec-sudo-pwd" type="password" x-model="secSudoPassword" autocomplete="current-password" class="form-control text-sm">
+                        <input id="settings-sec-sudo-pwd" type="password" maxlength="72" x-model="secSudoPassword" autocomplete="current-password" class="form-control text-sm">
                         <p x-show="secSudoError !== ''" x-cloak class="form-error mt-1" x-text="secSudoError"></p>
                     </div>
                     <div class="form-actions">

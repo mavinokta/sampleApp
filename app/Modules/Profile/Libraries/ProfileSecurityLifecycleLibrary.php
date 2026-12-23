@@ -166,4 +166,90 @@ final class ProfileSecurityLifecycleLibrary
 
         return null;
     }
+
+    /**
+     * Deletes a single session row from `DatabaseHandler` storage (`ci_sessions`) when configured.
+     *
+     * @param string $sid       PHP session ID
+     * @param string $ipAddress Stored client IP address for `Session::$matchIP` matching
+     *
+     * @return void
+     */
+    public static function deleteDatabaseSessionRecord(string $sid, string $ipAddress = ''): void
+    {
+        if ($sid === '') {
+            return;
+        }
+
+        $sessConfig = config('Session');
+        $driver     = (string) ($sessConfig->driver ?? \CodeIgniter\Session\Handlers\FileHandler::class);
+        if (! is_a($driver, \CodeIgniter\Session\Handlers\DatabaseHandler::class, true)) {
+            return;
+        }
+
+        $table = (string) ($sessConfig->savePath ?? '');
+        if ($table === '') {
+            return;
+        }
+
+        try {
+            $cookieName = (string) ($sessConfig->cookieName ?: 'ci_session');
+            $db         = \Config\Database::connect($sessConfig->DBGroup ?? null);
+            $builder    = $db->table($table)->where('id', $cookieName . ':' . $sid);
+            if ((bool) ($sessConfig->matchIP ?? false) && $ipAddress !== '') {
+                $builder->where('ip_address', $ipAddress);
+            }
+            $builder->delete();
+        } catch (\Throwable $e) {
+            log_message('warning', 'Database session cleanup skipped: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Parses readable Browser, Operating System, and Icon metadata from a User-Agent string.
+     *
+     * @param string $ua Raw HTTP `User-Agent` header value
+     *
+     * @return array{deviceName: string, deviceIcon: string, browser: string, os: string}
+     */
+    public static function parseUserAgent(string $ua): array
+    {
+        $browser = lang('Profile.device_web_browser');
+        if (stripos($ua, 'Edg/') !== false || stripos($ua, 'Edge/') !== false) {
+            $browser = 'Microsoft Edge';
+        } elseif (stripos($ua, 'OPR/') !== false || stripos($ua, 'Opera') !== false) {
+            $browser = 'Opera';
+        } elseif (stripos($ua, 'Brave') !== false) {
+            $browser = 'Brave';
+        } elseif (stripos($ua, 'Chrome/') !== false && stripos($ua, 'Chromium') === false) {
+            $browser = 'Google Chrome';
+        } elseif (stripos($ua, 'Firefox/') !== false) {
+            $browser = 'Mozilla Firefox';
+        } elseif (stripos($ua, 'Safari/') !== false && stripos($ua, 'Chrome/') === false) {
+            $browser = 'Apple Safari';
+        }
+
+        $os         = lang('Profile.device_desktop_os');
+        $deviceIcon = 'pi-desktop';
+        if (stripos($ua, 'Windows') !== false) {
+            $os = 'Windows';
+        } elseif (stripos($ua, 'iPhone') !== false || stripos($ua, 'iPad') !== false || stripos($ua, 'iOS') !== false) {
+            $os         = 'iOS';
+            $deviceIcon = 'pi-mobile';
+        } elseif (stripos($ua, 'Android') !== false) {
+            $os         = 'Android';
+            $deviceIcon = 'pi-mobile';
+        } elseif (stripos($ua, 'Mac OS X') !== false || stripos($ua, 'Macintosh') !== false) {
+            $os = 'macOS';
+        } elseif (stripos($ua, 'Linux') !== false) {
+            $os = 'Linux';
+        }
+
+        return [
+            'deviceName' => $browser . ' · ' . $os,
+            'deviceIcon' => $deviceIcon,
+            'browser'    => $browser,
+            'os'         => $os,
+        ];
+    }
 }

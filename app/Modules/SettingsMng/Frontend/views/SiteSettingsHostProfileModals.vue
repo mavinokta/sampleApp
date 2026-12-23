@@ -192,6 +192,7 @@ const { t } = useI18n()
             <input
               id="vue-settings-hosts-sudo-pwd"
               type="password"
+              maxlength="72"
               :value="sudoPassword"
               @input="emit('update:sudoPassword', $event.target.value)"
               autocomplete="current-password"

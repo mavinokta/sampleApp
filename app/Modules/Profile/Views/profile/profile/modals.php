@@ -110,7 +110,7 @@
    <form @submit.prevent="submitSudoConfirmation()" class="space-y-4">
     <div class="space-y-1.5">
      <label class="form-label text-xs"><?= esc(lang('Profile.sudo_password_label')) ?> <span class="text-error">*</span></label>
-     <input type="password" x-model="sudoPasswordInput" maxlength="255" class="form-control" required />
+     <input type="password" x-model="sudoPasswordInput" maxlength="72" class="form-control" required />
     </div>
     <div class="form-actions pt-2 border-t border-ld">
      <button type="button" @click="isSudoModalOpen = false" class="btn-outline text-xs"><?= esc(lang('App.action.cancel')) ?></button>

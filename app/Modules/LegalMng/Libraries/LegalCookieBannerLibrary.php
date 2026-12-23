@@ -103,7 +103,8 @@ final class LegalCookieBannerLibrary
             return '';
         }
 
-        $loc               = strtolower(trim($locale)) === 'en' ? 'en' : 'tr';
+        $normLocale        = strtolower(trim($locale));
+        $loc               = in_array($normLocale, ['tr', 'en', 'de'], true) ? $normLocale : 'tr';
         $cookieTitle       = esc(lang('LegalMng.cookie_banner_title', [], $loc));
         $cookieText        = esc(lang('LegalMng.cookie_banner_text', [], $loc));
         $btnAcceptAll      = esc(lang('LegalMng.cookie_btn_accept_all', [], $loc));
