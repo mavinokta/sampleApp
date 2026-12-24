@@ -44,18 +44,17 @@ const props = defineProps({
 /**
  * Checks whether the current operator can disable or uninstall protected modules.
  *
- * @param {string} modKey Target module key
+ * @param {Record<string, any>} mod Target module object
  * @returns {boolean} True when action is permitted
  */
-function canControlProtected(modKey) {
+function canControlProtected(mod) {
   if (!props.canAction) {
     return false
   }
   if (props.isSuperadmin) {
     return true
   }
-  const norm = String(modKey || '').toLowerCase()
-  return norm !== 'auditmng' && norm !== 'taskqueuemng'
+  return !Boolean(mod?.protectedLifecycle)
 }
 
 const emit = defineEmits([
@@ -172,7 +171,7 @@ const emit = defineEmits([
                   <span v-else-if="mod.installed === false" class="badge-warning">{{ t('ModuleMng.uninstalled_badge') }}</span>
                   <template v-else>
                     <button
-                      v-if="!mod.isCore && canAction && (!mod.enabled || canControlProtected(mod.key))"
+                      v-if="!mod.isCore && canAction && (!mod.enabled || canControlProtected(mod))"
                       type="button"
                       :disabled="busyKey === 'toggle:' + mod.key"
                       @click.stop="emit('toggle-status', mod.key, !mod.enabled)"
@@ -217,7 +216,7 @@ const emit = defineEmits([
                       <span>{{ t('ModuleMng.manage_edit_btn') }}</span>
                     </button>
                     <button
-                      v-if="canAction && !mod.isCore && !mod.enabled && canControlProtected(mod.key)"
+                      v-if="canAction && !mod.isCore && !mod.enabled && canControlProtected(mod)"
                       type="button"
                       :disabled="busyKey === 'uninstall:' + mod.key"
                       @click.stop="emit('open-uninstall', mod.key)"

@@ -134,7 +134,7 @@ final class HostProfileValidatorLibrary
     {
         $out = [];
         foreach (ModuleManager::getInstalledModules() as $modKey => $mod) {
-            if (! empty($mod['isCore']) || in_array((string) $modKey, HostProfileLibrary::ADMIN_MODULE_KEYS, true)) {
+            if (! empty($mod['isCore']) || HostProfileLibrary::isAdminScopedModule((string) $modKey)) {
                 continue;
             }
             $out[] = [

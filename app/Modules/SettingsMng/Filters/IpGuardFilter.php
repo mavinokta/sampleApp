@@ -8,10 +8,10 @@ use CodeIgniter\Filters\FilterInterface;
 use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
-use Modules\SettingsMng\Libraries\HostProfileLibrary;
+use Modules\ModuleMng\Libraries\ModuleDiscoveryLibrary;
 use Modules\SettingsMng\Libraries\IpStrikeBoxLibrary;
 use Modules\SettingsMng\Libraries\SecurityPolicyLibrary;
-use Modules\SettingsMng\Libraries\SettingsStateLibrary;
+use Modules\SettingsMng\Services\RequestContext;
 
 /**
  * IpGuardFilter — Global Auto-Ban Gate, GET Flood Ceiling & Security Response Tracker.
@@ -91,14 +91,11 @@ final class IpGuardFilter implements FilterInterface
         }
 
         $ip   = (string) ($request->getIPAddress() ?: '127.0.0.1');
-        $path = HostProfileLibrary::normalizeRoutePath($request->getUri()->getPath());
+        $path = RequestContext::current()->normalizedPath($request);
 
         $ban = IpStrikeBoxLibrary::isBlocked($ip);
         if ($ban !== null) {
-            $isRecoveryPath       = str_starts_with($path, 'auditmng')
-                || str_starts_with($path, 'settings')
-                || str_starts_with($path, 'login')
-                || str_starts_with($path, 'logout');
+            $isRecoveryPath       = $this->isRecoveryPath($path);
             $isSuperAdminRecovery = $isRecoveryPath && IpStrikeBoxLibrary::isCurrentActorExemptSuperadmin();
 
             if (! $isSuperAdminRecovery) {
@@ -177,11 +174,34 @@ final class IpGuardFilter implements FilterInterface
         }
 
         $ip     = (string) ($request->getIPAddress() ?: '127.0.0.1');
-        $norm   = HostProfileLibrary::normalizeRoutePath($request->getUri()->getPath());
+        $norm   = RequestContext::current()->normalizedPath($request);
         $path   = '/' . $norm;
         $reason = $statusCode === 403 ? 'http_403' : 'http_404';
 
         IpStrikeBoxLibrary::recordStrike($ip, $reason, $path);
+    }
+
+    /**
+     * Checks whether the normalized path is a superadmin IP-ban recovery endpoint
+     * (core `settings`/`login`/`logout` or an active module's `banRecoveryPrefixes`).
+     *
+     * @param string $path Normalized lowercase route path without leading slash
+     *
+     * @return bool
+     */
+    private function isRecoveryPath(string $path): bool
+    {
+        if (str_starts_with($path, 'settings') || str_starts_with($path, 'login') || str_starts_with($path, 'logout')) {
+            return true;
+        }
+
+        foreach (ModuleDiscoveryLibrary::getActiveManifestPrefixes('banRecoveryPrefixes') as $prefix) {
+            if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -211,7 +231,8 @@ final class IpGuardFilter implements FilterInterface
      */
     private function buildTooManyRequestsResponse(RequestInterface $request, int $retryAfter, bool $isAutoBan): ResponseInterface
     {
-        SettingsStateLibrary::syncRuntimeLocale($request);
+        $ctx = RequestContext::current();
+        $ctx->syncLocale($request);
 
         $minutes = max(1, (int) ceil($retryAfter / 60));
         $message = $isAutoBan
@@ -223,15 +244,7 @@ final class IpGuardFilter implements FilterInterface
             ->setStatusCode(429)
             ->setHeader('Retry-After', (string) $retryAfter);
 
-        $normPath  = HostProfileLibrary::normalizeRoutePath($request->getUri()->getPath());
-        $wantsJson = ($request instanceof IncomingRequest) && (
-            $request->isAJAX()
-            || str_contains(strtolower($request->getHeaderLine('Accept')), 'application/json')
-            || str_starts_with($normPath, 'api/')
-            || str_contains('/' . $normPath . '/', '/api/')
-        );
-
-        if ($wantsJson) {
+        if ($ctx->wantsJson($request)) {
             return $response->setJSON([
                 'status'     => 'error',
                 'success'    => false,

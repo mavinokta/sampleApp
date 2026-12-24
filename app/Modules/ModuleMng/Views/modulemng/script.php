@@ -156,8 +156,8 @@ $connErrJs = json_encode(lang('ModuleMng.conn_error'), $jsonFlags);
                 if (this.isSuperadmin) {
                     return true;
                 }
-                const norm = String(modKey || '').toLowerCase();
-                return norm !== 'auditmng' && norm !== 'taskqueuemng';
+                const mod = this.getModule(modKey);
+                return !Boolean(mod && mod.protectedLifecycle);
             },
 
             /**

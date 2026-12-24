@@ -345,7 +345,7 @@ final class ModuleMngController extends WebBaseController
 
         $purgeData     = ModuleMngValidation::parseLooseBool($purgeFlag);
         $normalizedKey = strtolower(trim($moduleKey));
-        if (($purgeData || in_array($normalizedKey, ['auditmng', 'taskqueuemng'], true)) && ! $flags['isSuperadmin']) {
+        if (($purgeData || \Modules\ModuleMng\Libraries\ModuleDiscoveryLibrary::isProtectedLifecycleModule($normalizedKey)) && ! $flags['isSuperadmin']) {
             return $this->forbiddenJson();
         }
 
@@ -492,7 +492,7 @@ final class ModuleMngController extends WebBaseController
             return $this->respondValidationFailure('ModuleMng.status_failed');
         }
 
-        if (! $enabled && in_array(strtolower(trim($moduleKey)), ['auditmng', 'taskqueuemng'], true)) {
+        if (! $enabled && \Modules\ModuleMng\Libraries\ModuleDiscoveryLibrary::isProtectedLifecycleModule($moduleKey)) {
             if (! $flags['isSuperadmin']) {
                 return $this->respondPermissionDenied('/modulemng');
             }

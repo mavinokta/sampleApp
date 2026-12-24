@@ -6,11 +6,9 @@ namespace Modules\SettingsMng\Filters;
 
 use CodeIgniter\Events\Events;
 use CodeIgniter\Filters\FilterInterface;
-use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
-use Modules\SettingsMng\Libraries\HostProfileLibrary;
-use Modules\SettingsMng\Libraries\SettingsStateLibrary;
+use Modules\SettingsMng\Services\RequestContext;
 
 /**
  * Official CodeIgniter 4 Throttler Rate-Limiting Filter (`libraries/throttler.html`).
@@ -71,11 +69,12 @@ final class ThrottleFilter implements FilterInterface
         $throttler = service('throttler');
 
         if ($throttler->check($bucketKey, $capacity, $seconds) === false) {
-            SettingsStateLibrary::syncRuntimeLocale($request);
+            $ctx = RequestContext::current();
+            $ctx->syncLocale($request);
 
             $retryAfter = max(1, (int) $throttler->getTokentime());
             $message    = lang('Settings.throttle.too_many_requests');
-            $normPath   = HostProfileLibrary::normalizeRoutePath($request->getUri()->getPath());
+            $normPath   = $ctx->normalizedPath($request);
 
             try {
                 Events::trigger('security.throttle_exceeded', [
@@ -94,14 +93,7 @@ final class ThrottleFilter implements FilterInterface
                 ->setStatusCode(429)
                 ->setHeader('Retry-After', (string) $retryAfter);
 
-            $wantsJson = ($request instanceof IncomingRequest) && (
-                $request->isAJAX()
-                || str_contains(strtolower($request->getHeaderLine('Accept')), 'application/json')
-                || str_starts_with($normPath, 'api/')
-                || str_contains('/' . $normPath . '/', '/api/')
-            );
-
-            if ($wantsJson) {
+            if ($ctx->wantsJson($request)) {
                 return $response->setJSON([
                     'status'     => 'error',
                     'success'    => false,

@@ -10,6 +10,7 @@ use Modules\MenuMng\Models\MenuModel;
 use Modules\ModuleMng\Libraries\ModuleManager;
 use Modules\ModuleMng\Models\SystemActivityLogModel;
 use Modules\SettingsMng\Libraries\HostProfileLibrary;
+use Modules\SettingsMng\Services\RequestContext;
 use Modules\UserMng\Models\UserModel;
 
 /**
@@ -141,27 +142,7 @@ final class RoleAccessPolicyLibrary
      */
     public static function normalizeRelativeAppPath(string $rawUriPath): string
     {
-        $decoded = $rawUriPath;
-        for ($i = 0; $i < 3; $i++) {
-            $next = rawurldecode($decoded);
-            if ($next === $decoded) {
-                break;
-            }
-            $decoded = $next;
-        }
-
-        $basePath = rtrim((string) (parse_url(site_url('/'), PHP_URL_PATH) ?? ''), '/');
-        $normPath = '/' . ltrim($decoded, '/');
-        if ($basePath !== '' && ($normPath === $basePath || str_starts_with($normPath, $basePath . '/'))) {
-            $normPath = substr($normPath, strlen($basePath)) ?: '/';
-        }
-
-        $rel = ltrim($normPath, '/');
-        while ($rel === 'index.php' || str_starts_with($rel, 'index.php/')) {
-            $rel = ltrim(substr($rel, strlen('index.php')), '/');
-        }
-
-        return trim($rel, '/');
+        return RequestContext::normalizePathString($rawUriPath);
     }
 
     /**

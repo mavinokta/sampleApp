@@ -11,6 +11,7 @@ use CodeIgniter\HTTP\ResponseInterface;
 use Modules\ModuleMng\Libraries\ModuleManager;
 use Modules\ModuleMng\Models\SystemActivityLogModel;
 use Modules\SettingsMng\Libraries\HostProfileLibrary;
+use Modules\SettingsMng\Services\RequestContext;
 use Modules\ThemeMng\Libraries\BrandFaviconSvgLibrary;
 use Modules\ThemeMng\Libraries\LayoutViewData;
 use Modules\ThemeMng\Libraries\ThemeRedirectGuardLibrary;
@@ -251,13 +252,7 @@ final class Home extends WebBaseController
     {
         $this->response->setStatusCode(404);
 
-        $normPath  = HostProfileLibrary::normalizeRoutePath((string) $this->request->getUri()->getPath());
-        $wantsJson = $this->request->isAJAX()
-            || str_contains(strtolower($this->request->getHeaderLine('Accept')), 'application/json')
-            || str_starts_with($normPath, 'api/')
-            || str_contains('/' . $normPath . '/', '/api/');
-
-        if ($wantsJson) {
+        if (RequestContext::current()->wantsJson($this->request)) {
             return $this->response->setJSON([
                 'status'     => 'error',
                 'success'    => false,

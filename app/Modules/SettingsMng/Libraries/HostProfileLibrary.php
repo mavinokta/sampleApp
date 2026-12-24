@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\SettingsMng\Libraries;
 
 use Modules\ModuleMng\Libraries\ModuleManager;
+use Modules\SettingsMng\Services\RequestContext;
 use Modules\ThemeMng\Libraries\LayoutViewData;
 
 /**
@@ -19,6 +20,7 @@ final class HostProfileLibrary
 {
     /**
      * Core administrative module keys controlled by the per-host `allowAdmin` flag.
+     * Optional administrative modules declare `'hostAdminScoped' => true` in `Config/Module.php`.
      *
      * @var list<string>
      */
@@ -29,8 +31,6 @@ final class HostProfileLibrary
         'menumng',
         'settingsmng',
         'legalmng',
-        'auditmng',
-        'taskqueuemng',
     ];
 
     /**
@@ -155,38 +155,7 @@ final class HostProfileLibrary
      */
     public static function normalizeRoutePath(string $rawPath): string
     {
-        $decoded = $rawPath;
-        for ($i = 0; $i < 3; $i++) {
-            $next = rawurldecode($decoded);
-            if ($next === $decoded) {
-                break;
-            }
-            $decoded = $next;
-        }
-
-        $clean = str_replace('\\', '/', $decoded);
-        $clean = (string) preg_replace('#/+#', '/', $clean);
-        $clean = strtolower(trim($clean, '/'));
-
-        while ($clean === 'index.php' || str_starts_with($clean, 'index.php/')) {
-            $clean = $clean === 'index.php' ? '' : ltrim(substr($clean, strlen('index.php/')), '/');
-        }
-
-        try {
-            $baseUrl  = function_exists('config') ? (string) (config('App')->baseURL ?? '') : '';
-            $basePath = strtolower(trim((string) (parse_url($baseUrl, PHP_URL_PATH) ?? ''), '/'));
-            if ($basePath !== '' && ($clean === $basePath || str_starts_with($clean, $basePath . '/'))) {
-                $clean = $clean === $basePath ? '' : ltrim(substr($clean, strlen($basePath)), '/');
-            }
-        } catch (\Throwable $e) {
-            // Preserve normalized path when App config is unavailable
-        }
-
-        while ($clean === 'index.php' || str_starts_with($clean, 'index.php/')) {
-            $clean = $clean === 'index.php' ? '' : ltrim(substr($clean, strlen('index.php/')), '/');
-        }
-
-        return $clean;
+        return RequestContext::normalizePathString($rawPath);
     }
 
     /**
@@ -295,20 +264,7 @@ final class HostProfileLibrary
      */
     public static function getCurrentHost(): string
     {
-        try {
-            $req     = function_exists('service') ? service('request') : null;
-            $rawHost = ($req !== null && method_exists($req, 'getServer')) ? (string) $req->getServer('HTTP_HOST') : '';
-            $norm    = self::normalizeHost($rawHost);
-            if ($norm !== '') {
-                return $norm;
-            }
-        } catch (\Throwable $e) {
-            // Fall back to App baseURL below
-        }
-
-        $baseUrl = (string) (config('App')->baseURL ?? '');
-
-        return self::normalizeHost($baseUrl);
+        return RequestContext::current()->host();
     }
 
     /**
@@ -428,6 +384,34 @@ final class HostProfileLibrary
     }
 
     /**
+     * Checks whether a module key is governed by the per-host `allowAdmin` flag
+     * (either one of the core admin modules or declaring `hostAdminScoped => true` in `Config/Module.php`).
+     *
+     * @param string $moduleKey Lowercase module key
+     *
+     * @return bool
+     */
+    public static function isAdminScopedModule(string $moduleKey): bool
+    {
+        $key = strtolower(trim($moduleKey));
+        if ($key === '') {
+            return false;
+        }
+
+        if (in_array($key, self::ADMIN_MODULE_KEYS, true)) {
+            return true;
+        }
+
+        try {
+            $all = ModuleManager::getAllDiscoveredModules();
+
+            return ! empty($all[$key]['hostAdminScoped']);
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    /**
      * Checks whether a given module key is allowed on the current (or supplied) host.
      *
      * @param string      $moduleKey Lowercase module key
@@ -442,7 +426,7 @@ final class HostProfileLibrary
             return true;
         }
 
-        if (in_array($key, self::ADMIN_MODULE_KEYS, true)) {
+        if (self::isAdminScopedModule($key)) {
             return ! empty($profile['allowAdmin']);
         }
 

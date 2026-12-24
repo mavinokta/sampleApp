@@ -8,6 +8,7 @@ use ArrayObject;
 use CodeIgniter\Events\Events;
 use Modules\MenuMng\Models\MenuModel;
 use Modules\ModuleMng\Libraries\ModuleManager;
+use Modules\SettingsMng\Services\RequestContext;
 use Throwable;
 
 /**
@@ -101,6 +102,16 @@ final class LayoutViewData
     }
 
     /**
+     * Reports whether the current request is executing inside a hybrid HTML fallback override.
+     *
+     * @return bool
+     */
+    public static function isHybridFallbackActive(): bool
+    {
+        return self::$hybridHadSessionKey !== null;
+    }
+
+    /**
      * Resolves the active frontend engine (`html` or `vue`) honoring hybrid fallback and Site Settings policies.
      *
      * @param string|null $override Optional explicit engine override
@@ -109,50 +120,7 @@ final class LayoutViewData
      */
     public static function resolveActiveEngine(?string $override = null): string
     {
-        if (self::$hybridHadSessionKey !== null) {
-            return 'html';
-        }
-
-        $defaultEngine = 'html';
-        $allowSwitch   = true;
-        $supported     = ['html', 'vue'];
-        try {
-            $rawDefault    = strtolower(trim((string) (setting('Site.defaultEngine') ?? 'html')));
-            $defaultEngine = in_array($rawDefault, ['html', 'vue'], true) ? $rawDefault : 'html';
-            $allowSwitch   = (bool) (setting('Site.allowEngineSwitch') ?? true);
-            $rawSup        = (array) (setting('Site.supportedEngines') ?? ['html', 'vue']);
-            $cleanSup      = array_values(array_unique(array_filter(
-                array_map(static fn ($e): string => strtolower(trim((string) $e)), $rawSup),
-                static fn (string $e): bool => in_array($e, ['html', 'vue'], true)
-            )));
-            $supported     = $cleanSup !== [] ? $cleanSup : [$defaultEngine];
-            if (! in_array($defaultEngine, $supported, true)) {
-                $defaultEngine = $supported[0];
-            }
-        } catch (Throwable $e) {
-            // Preserve safe defaults when Settings storage is unavailable
-        }
-
-        if (! $allowSwitch) {
-            return $defaultEngine;
-        }
-
-        $rawCandidate = '';
-        if ($override !== null && trim($override) !== '') {
-            $rawCandidate = $override;
-        } else {
-            try {
-                if (is_cli() || session_status() === PHP_SESSION_ACTIVE || (function_exists('auth') && auth()->loggedIn())) {
-                    $rawCandidate = (string) (session()->get('frontend_engine') ?? '');
-                }
-            } catch (Throwable $e) {
-                $rawCandidate = '';
-            }
-        }
-
-        $candidate = strtolower(trim($rawCandidate));
-
-        return in_array($candidate, $supported, true) ? $candidate : $defaultEngine;
+        return RequestContext::current()->resolveEngine($override);
     }
 
     /**
@@ -437,72 +405,7 @@ final class LayoutViewData
      */
     public static function resolveActiveLanguage(): string
     {
-        $default     = 'tr';
-        $allowSwitch = true;
-        $supported   = ['tr', 'en'];
-
-        try {
-            $rawDef = strtolower(trim((string) (setting('Site.defaultLanguage') ?? 'tr')));
-            if (preg_match('/^[a-z]{2,5}$/', $rawDef)) {
-                $default = $rawDef;
-            }
-            $allowSwitch = (bool) (setting('Site.allowLanguageSwitch') ?? true);
-            $rawSup      = (array) (setting('Site.supportedLanguages') ?? [$default, 'en']);
-            $cleanSup    = array_values(array_unique(array_filter(
-                array_map(static fn ($c): string => strtolower(trim((string) $c)), $rawSup),
-                static fn (string $c): bool => (bool) preg_match('/^[a-z]{2,5}$/', $c)
-            )));
-            $supported = $cleanSup !== [] ? $cleanSup : [$default];
-        } catch (Throwable $e) {
-            // Preserve safe defaults when Settings service is unavailable
-        }
-
-        $lang = $default;
-        if ($allowSwitch) {
-            $cookieLang     = '';
-            $sessionLang    = '';
-            $canReadSession = session_status() === PHP_SESSION_ACTIVE;
-
-            try {
-                helper('cookie');
-                $cookieLang = (string) (get_cookie('language') ?? '');
-                if (! $canReadSession && ! headers_sent() && function_exists('service')) {
-                    $req = service('request');
-                    if ($req instanceof \CodeIgniter\HTTP\IncomingRequest) {
-                        $sessionCookieName = (string) (config('Session')->cookieName ?? 'ci_session');
-                        if ($sessionCookieName !== '' && $req->getCookie($sessionCookieName) !== null) {
-                            $canReadSession = true;
-                        }
-                    }
-                }
-                if ($canReadSession) {
-                    $sessionLang = (string) (session()->get('language') ?? (session()->get('lang') ?? ''));
-                }
-            } catch (Throwable $e) {
-                $sessionLang = '';
-            }
-
-            $candidateRaw = $sessionLang !== '' ? $sessionLang : $cookieLang;
-            $candidate    = strtolower(trim($candidateRaw));
-            if (preg_match('/^[a-z]{2,5}$/', $candidate) && in_array($candidate, $supported, true)) {
-                $lang = $candidate;
-            }
-        }
-
-        if (function_exists('service')) {
-            try {
-                $request = service('request');
-                if ($request instanceof \CodeIgniter\HTTP\IncomingRequest) {
-                    $validLocales = array_values(array_unique(array_merge(['en', 'tr'], $supported)));
-                    $request->setValidLocales($validLocales)->setLocale($lang);
-                }
-                service('language')->setLocale($lang);
-            } catch (Throwable $e) {
-                // Keep resolved locale string even if request or language service fails during error rendering
-            }
-        }
-
-        return $lang;
+        return RequestContext::current()->syncLocale();
     }
 
     /**

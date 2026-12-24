@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Modules\SettingsMng\Libraries;
 
 use CodeIgniter\Events\Events;
-use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\Shield\Authentication\Actions\Email2FA;
 use Modules\MenuMng\Models\MenuModel;
 use Modules\ModuleMng\Libraries\ModuleManager;
 use Modules\ModuleMng\Models\SystemActivityLogModel;
+use Modules\SettingsMng\Services\RequestContext;
 use Modules\ThemeMng\Libraries\LangFlagSvgLibrary;
 use Modules\ThemeMng\Libraries\LayoutViewData;
 use Modules\ThemeMng\Libraries\PublicLayoutContextLibrary;
@@ -32,36 +32,7 @@ final class SettingsStateLibrary
      */
     public static function resolveActiveLocale(): string
     {
-        $sessionLang = '';
-        try {
-            $hasSession = session_status() === PHP_SESSION_ACTIVE;
-            if (! $hasSession && ! is_cli()) {
-                $cookieName = (string) (config('Session')->cookieName ?? 'ci_session');
-                $req        = service('request');
-                $hasSession = $cookieName !== '' && method_exists($req, 'getCookie') && $req->getCookie($cookieName) !== null;
-            }
-            if ($hasSession) {
-                $session     = session();
-                $sessionLang = trim((string) ($session->get('lang') ?? $session->get('language') ?? ''));
-            }
-        } catch (\Throwable $e) {
-            $sessionLang = '';
-        }
-
-        if ($sessionLang !== '') {
-            return strtolower($sessionLang);
-        }
-
-        try {
-            $svcLocale = trim((string) service('language')->getLocale());
-            if ($svcLocale !== '') {
-                return strtolower($svcLocale);
-            }
-        } catch (\Throwable $e) {
-            // Fall through to site default
-        }
-
-        return strtolower(trim((string) (setting('Site.defaultLanguage') ?? 'tr'))) ?: 'tr';
+        return RequestContext::current()->resolveLocale();
     }
 
     /**
@@ -75,68 +46,7 @@ final class SettingsStateLibrary
      */
     public static function syncRuntimeLocale(?RequestInterface $request = null): string
     {
-        $defaultLang = 'tr';
-        $allowLangSw = true;
-        $supported   = ['tr', 'en', 'de'];
-
-        try {
-            if (function_exists('setting')) {
-                $rawDefault = strtolower(trim((string) (setting('Site.defaultLanguage') ?? 'tr')));
-                if ($rawDefault !== '') {
-                    $defaultLang = $rawDefault;
-                }
-                $allowLangSw = (bool) (setting('Site.allowLanguageSwitch') ?? true);
-                $rawSup      = (array) (setting('Site.supportedLanguages') ?? ['tr', 'en', 'de']);
-                $cleanSup    = array_values(array_unique(array_filter(array_map(
-                    static fn (mixed $v): string => strtolower(trim((string) $v)),
-                    $rawSup
-                ))));
-                if ($cleanSup !== []) {
-                    $supported = $cleanSup;
-                }
-            }
-        } catch (\Throwable $e) {
-            // Preserve safe defaults during early bootstrap outages
-        }
-
-        $resolved = $defaultLang;
-        if (! is_cli() && $allowLangSw) {
-            $sessionLang   = '';
-            $cookieLang    = '';
-            $sessionCookie = '';
-            try {
-                $sessionCookie = (string) (config('Session')->cookieName ?? 'ci_session');
-                $hasSession    = session_status() === PHP_SESSION_ACTIVE
-                    || ($request instanceof IncomingRequest && $sessionCookie !== '' && $request->getCookie($sessionCookie) !== null);
-                if ($hasSession) {
-                    $sessionLang = strtolower(trim((string) (session()->get('lang') ?? session()->get('language') ?? '')));
-                }
-                if ($request instanceof IncomingRequest) {
-                    $cookieLang = strtolower(trim((string) ($request->getCookie('language') ?? '')));
-                }
-            } catch (\Throwable $e) {
-                $sessionLang = '';
-            }
-
-            $candidate = $sessionLang !== '' ? $sessionLang : $cookieLang;
-            if ($candidate !== '' && in_array($candidate, $supported, true)) {
-                $resolved = $candidate;
-            }
-        }
-
-        try {
-            if ($request instanceof IncomingRequest) {
-                $validLocales = array_values(array_unique(array_merge(['en', 'tr'], $supported)));
-                $request->setValidLocales($validLocales)->setLocale($resolved);
-            }
-            if (function_exists('service')) {
-                service('language')->setLocale($resolved);
-            }
-        } catch (\Throwable $e) {
-            // Keep resolved locale string even if language service is unavailable
-        }
-
-        return $resolved;
+        return RequestContext::current()->syncLocale($request);
     }
 
     /**

@@ -5,11 +5,10 @@ declare(strict_types=1);
 namespace Modules\SettingsMng\Filters;
 
 use CodeIgniter\Filters\FilterInterface;
-use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
-use Modules\SettingsMng\Libraries\HostProfileLibrary;
-use Modules\SettingsMng\Libraries\SettingsStateLibrary;
+use Modules\ModuleMng\Libraries\ModuleDiscoveryLibrary;
+use Modules\SettingsMng\Services\RequestContext;
 
 /**
  * Platform Maintenance Mode Filter.
@@ -48,10 +47,10 @@ final class MaintenanceFilter implements FilterInterface
             return;
         }
 
-        $uriPath = $request->getUri()->getPath();
-        $uri     = HostProfileLibrary::normalizeRoutePath((string) $uriPath);
+        $ctx = RequestContext::current();
+        $uri = $ctx->normalizedPath($request);
 
-        // Safe public paths accessible during maintenance mode
+        // Safe core public paths accessible during maintenance mode
         $allowedPatterns = [
             'maintenance',
             'login',
@@ -60,7 +59,6 @@ final class MaintenanceFilter implements FilterInterface
             'forgot-password',
             'logout',
             'legal/*',
-            'support/contact',
             'dist/*',
             'assets/*',
             'uploads/*',
@@ -77,13 +75,15 @@ final class MaintenanceFilter implements FilterInterface
             }
         }
 
+        foreach (ModuleDiscoveryLibrary::getActiveManifestPrefixes('publicBypassPrefixes') as $prefix) {
+            if ($uri === $prefix || str_starts_with($uri, $prefix . '/')) {
+                return;
+            }
+        }
+
         // Allow logged-in users holding settings permissions or superadmin membership
         // without starting a PHP session on cookie-less guest requests (`[KI-21]`)
-        $sessionCookie = (string) (config('Session')->cookieName ?: 'ci_session');
-        $hasSession    = session_status() === PHP_SESSION_ACTIVE
-            || ($request instanceof IncomingRequest && $sessionCookie !== '' && $request->getCookie($sessionCookie) !== null);
-
-        if ($hasSession) {
+        if ($ctx->hasSessionCookie($request)) {
             try {
                 $auth = service('auth');
                 if ($auth->loggedIn()) {
@@ -97,15 +97,8 @@ final class MaintenanceFilter implements FilterInterface
             }
         }
 
-        $wantsJson = ($request instanceof IncomingRequest) && (
-            $request->isAJAX()
-            || str_contains(strtolower($request->getHeaderLine('Accept')), 'application/json')
-            || str_starts_with($uri, 'api/')
-            || str_contains($uri, '/api/')
-        );
-
-        if ($wantsJson) {
-            SettingsStateLibrary::syncRuntimeLocale($request);
+        if ($ctx->wantsJson($request)) {
+            $ctx->syncLocale($request);
 
             return service('response')
                 ->noCache()

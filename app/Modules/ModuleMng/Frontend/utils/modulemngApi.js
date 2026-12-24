@@ -295,7 +295,7 @@ export function createEditModalState() {
   return {
     open: false, subTab: 'info', saving: false, key: '', name: '', title: '', description: '',
     icon: 'pi pi-box', color: 'brand', siteTitle: '', siteSlogan: '', version: '1.0.0', fileVersion: '1.0.0',
-    updatedAt: '', isCore: false, installed: true, enabled: true, hasUpdate: false,
+    updatedAt: '', isCore: false, protectedLifecycle: false, installed: true, enabled: true, hasUpdate: false,
     capabilities: {}, features: {}, dbStatus: {}, fileDefaults: {}
   }
 }
@@ -391,6 +391,7 @@ export function populateEditModalFromModule(target, mod, initialSubTab = 'info',
     fileVersion: mod.fileVersion || mod.version || '1.0.0',
     updatedAt: mod.updatedAt || '',
     isCore: !!mod.isCore,
+    protectedLifecycle: !!mod.protectedLifecycle,
     installed: mod.installed !== false,
     enabled: !!mod.enabled,
     hasUpdate: !!(mod.hasUpdate || mod.updateAvailable),

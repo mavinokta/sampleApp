@@ -6,6 +6,7 @@ namespace Modules\LegalMng\Libraries;
 
 use Modules\LegalMng\Models\LegalPageModel;
 use Modules\ModuleMng\Libraries\ModuleManager;
+use Modules\SettingsMng\Services\RequestContext;
 
 /**
  * LegalRenderer (Zero-Hook KVKK/GDPR Legal Link, Cookie Consent & Footer Injector Library)
@@ -47,64 +48,7 @@ final class LegalRenderer
      */
     public static function resolveLocale(?string $locale = null): string
     {
-        $defaultLang = 'tr';
-        $allowSwitch = true;
-        $supported   = ['tr', 'en'];
-
-        try {
-            if (function_exists('setting')) {
-                $cfgDefault = strtolower(trim((string) (setting('Site.defaultLanguage') ?? 'tr')));
-                if ($cfgDefault !== '') {
-                    $defaultLang = $cfgDefault;
-                }
-                $cfgAllow = setting('Site.allowLanguageSwitch');
-                if ($cfgAllow !== null) {
-                    $allowSwitch = (bool) $cfgAllow;
-                }
-                $cfgSupported = setting('Site.supportedLanguages');
-                if (is_array($cfgSupported) && $cfgSupported !== []) {
-                    $supported = array_values(array_map(
-                        static fn (mixed $item): string => strtolower(trim((string) $item)),
-                        $cfgSupported
-                    ));
-                }
-            }
-        } catch (\Throwable $e) {
-            $defaultLang = 'tr';
-        }
-
-        if ($locale !== null && trim($locale) !== '') {
-            $explicit = strtolower(trim($locale));
-
-            return in_array($explicit, $supported, true) ? $explicit : $defaultLang;
-        }
-
-        if (function_exists('is_cli') && is_cli()) {
-            return $defaultLang;
-        }
-
-        if (! $allowSwitch) {
-            return $defaultLang;
-        }
-
-        try {
-            $req         = service('request');
-            $cookieLang  = method_exists($req, 'getCookie') ? $req->getCookie('language') : null;
-            $sessionLang = null;
-
-            $sessionCookie = function_exists('config') ? (string) (config('Session')->cookieName ?: 'ci_session') : 'ci_session';
-            $hasSession    = session_status() === PHP_SESSION_ACTIVE
-                || ($sessionCookie !== '' && method_exists($req, 'getCookie') && $req->getCookie($sessionCookie) !== null);
-            if ($hasSession) {
-                $sessionLang = session()->get('lang') ?? session()->get('language');
-            }
-
-            $resolved = strtolower(trim((string) ($sessionLang ?? ($cookieLang ?? $defaultLang))));
-
-            return in_array($resolved, $supported, true) ? $resolved : $defaultLang;
-        } catch (\Throwable $e) {
-            return $defaultLang;
-        }
+        return RequestContext::current()->resolveLocale(null, $locale);
     }
 
     /**

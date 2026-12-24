@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Modules\RoleMng\Filters;
 
 use CodeIgniter\Filters\FilterInterface;
-use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\Shield\Entities\User as ShieldUser;
 use Modules\RoleMng\Libraries\RoleAccessPolicyLibrary;
 use Modules\SettingsMng\Libraries\IpStrikeBoxLibrary;
 use Modules\SettingsMng\Libraries\SettingsStateLibrary;
+use Modules\SettingsMng\Services\RequestContext;
 use Modules\UserMng\Libraries\UserAccountLifecycleLibrary;
 
 /**
@@ -32,14 +32,10 @@ final class CustomPermissionFilter implements FilterInterface
      */
     public function before(RequestInterface $request, $arguments = null)
     {
-        $relPath        = RoleAccessPolicyLibrary::normalizeRelativeAppPath($request->getUri()->getPath());
+        $ctx            = RequestContext::current();
+        $relPath        = $ctx->normalizedPath($request);
         $normalizedPath = '/' . $relPath;
-        $acceptHeader   = $request instanceof IncomingRequest ? strtolower($request->getHeaderLine('Accept')) : '';
-        $isApiOrAjax    = ($request instanceof IncomingRequest && $request->isAJAX())
-            || str_contains($acceptHeader, 'application/json')
-            || str_starts_with($normalizedPath, '/api/')
-            || str_contains($normalizedPath, '/api/')
-            || str_ends_with($normalizedPath, '/api');
+        $isApiOrAjax    = $ctx->wantsJson($request);
 
         $auth = auth();
 
@@ -88,7 +84,7 @@ final class CustomPermissionFilter implements FilterInterface
 
             if (
                 strtoupper($request->getMethod()) === 'GET'
-                && $relPath !== ltrim((string) route_to('login'), '/')
+                && $relPath !== strtolower(ltrim((string) route_to('login'), '/'))
                 && ! str_ends_with($normalizedPath, '/csrf')
                 && ! str_ends_with($normalizedPath, '/state')
                 && ! str_contains($normalizedPath, '/group-users/')
@@ -96,7 +92,7 @@ final class CustomPermissionFilter implements FilterInterface
                 && ! str_ends_with($normalizedPath, '/countries')
                 && ! str_contains($normalizedPath, '/cities/')
                 && ! str_contains($normalizedPath, '/states/')
-                && ! str_ends_with($normalizedPath, '/exportData')
+                && ! str_ends_with($normalizedPath, '/exportdata')
                 && ! str_contains($normalizedPath, '/google/')
                 && ! str_contains($normalizedPath, '/switch-engine/')
                 && ! str_contains($normalizedPath, '/switch-language/')

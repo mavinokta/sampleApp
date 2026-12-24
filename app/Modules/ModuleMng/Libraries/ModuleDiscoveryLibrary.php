@@ -56,6 +56,13 @@ final class ModuleDiscoveryLibrary
     private static bool $dbUnavailableForRequest = false;
 
     /**
+     * Per-request cache of normalized manifest prefix lists keyed by manifest field name.
+     *
+     * @var array<string, list<string>>
+     */
+    private static array $manifestPrefixesCache = [];
+
+    /**
      * Returns whether database connectivity already failed during the current request.
      *
      * @return bool
@@ -83,6 +90,69 @@ final class ModuleDiscoveryLibrary
     public static function resetRequestState(): void
     {
         self::$dbUnavailableForRequest = false;
+        self::$manifestPrefixesCache   = [];
+    }
+
+    /**
+     * Collects normalized route prefixes declared under `$manifestKey` (`banRecoveryPrefixes`,
+     * `publicBypassPrefixes`, etc.) across all currently installed and enabled modules.
+     *
+     * @param string $manifestKey Manifest array key holding lowercase route prefixes
+     *
+     * @return list<string>
+     */
+    public static function getActiveManifestPrefixes(string $manifestKey): array
+    {
+        if (isset(self::$manifestPrefixesCache[$manifestKey])) {
+            return self::$manifestPrefixesCache[$manifestKey];
+        }
+
+        if (self::$dbUnavailableForRequest) {
+            return [];
+        }
+
+        $prefixes = [];
+        try {
+            foreach (ModuleManager::getInstalledModules() as $mod) {
+                foreach ((array) ($mod[$manifestKey] ?? []) as $rawPrefix) {
+                    $clean = trim(strtolower((string) $rawPrefix), '/');
+                    if ($clean !== '') {
+                        $prefixes[] = $clean;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            return [];
+        }
+
+        $unique                                    = array_values(array_unique($prefixes));
+        self::$manifestPrefixesCache[$manifestKey] = $unique;
+
+        return $unique;
+    }
+
+    /**
+     * Checks whether a discovered module declares `protectedLifecycle => true` in its manifest,
+     * requiring `superadmin` and Sudo Mode confirmation before disabling or uninstalling.
+     *
+     * @param string $moduleKey Lowercase module key
+     *
+     * @return bool
+     */
+    public static function isProtectedLifecycleModule(string $moduleKey): bool
+    {
+        $key = strtolower(trim($moduleKey));
+        if ($key === '') {
+            return false;
+        }
+
+        try {
+            $all = ModuleManager::getAllDiscoveredModules();
+
+            return ! empty($all[$key]['protectedLifecycle']);
+        } catch (\Throwable $e) {
+            return false;
+        }
     }
 
     /**
@@ -177,6 +247,8 @@ final class ModuleDiscoveryLibrary
      */
     public static function clearManifestCache(): void
     {
+        self::$manifestPrefixesCache = [];
+
         try {
             $cache = cache();
             $cache->deleteMatching('module_manifests_v1_*');
@@ -485,8 +557,18 @@ final class ModuleDiscoveryLibrary
                         $config['key']             = $key;
                         $config['folder']          = $dir;
                         $config['dir']             = $modDir;
-                        $config['isCore']          = ! empty($config['isCore']) && self::isCoreModuleFolder($dir);
-                        $config['hasDashboardTab'] = ! empty($config['dashboardTabs']);
+                        $config['isCore']               = ! empty($config['isCore']) && self::isCoreModuleFolder($dir);
+                        $config['hostAdminScoped']      = ! empty($config['hostAdminScoped']);
+                        $config['protectedLifecycle']   = ! empty($config['protectedLifecycle']);
+                        $config['banRecoveryPrefixes']  = array_values(array_unique(array_filter(array_map(
+                            static fn (mixed $p): string => trim(strtolower((string) $p), '/'),
+                            (array) ($config['banRecoveryPrefixes'] ?? [])
+                        ))));
+                        $config['publicBypassPrefixes'] = array_values(array_unique(array_filter(array_map(
+                            static fn (mixed $p): string => trim(strtolower((string) $p), '/'),
+                            (array) ($config['publicBypassPrefixes'] ?? [])
+                        ))));
+                        $config['hasDashboardTab']      = ! empty($config['dashboardTabs']);
                         $config['hasProfileTab']   = ! empty($config['profileTabs']);
                         $config['hasUsermngTab']   = ! empty($config['usermngTabs']) || $config['hasProfileTab'];
                         $config['hasUsermenuTab']  = ! empty($config['usermenuTabs']);

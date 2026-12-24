@@ -147,6 +147,11 @@ final class SettingsSelfTestHelperLibrary
             if (! $isSelfHelper && preg_match($legacyCouplingRe, $contents) === 1) {
                 $couplingViolations[] = $rel;
             }
+            if ((str_starts_with($rel, 'Filters/') || $rel === 'Libraries/HostProfileLibrary.php')
+                && preg_match('/[\'"](?:auditmng|taskqueuemng|support\/contact)[\'"]/i', $contents) === 1
+            ) {
+                $couplingViolations[] = $rel . ' (hardcoded optional module)';
+            }
         }
 
         return [
@@ -249,6 +254,7 @@ final class SettingsSelfTestHelperLibrary
         self::verifyProxyAndIpv6StrikeKeys($failures);
         self::verifyAuthSecuritySudoGate($failures);
         self::verifyCachePreservationRoundTrips($failures);
+        self::verifyRequestContextAndDecoupling($failures);
 
         return [
             'ok'       => $failures === [],
@@ -515,6 +521,79 @@ final class SettingsSelfTestHelperLibrary
             }
         } finally {
             \Config\Services::injectMock('request', $origReqB7);
+        }
+    }
+
+    /**
+     * Verifies Paket P2 (`DEBT-14` `RequestContext` + `DEBT-13` manifest decoupling):
+     * service discovery, `spl_object_id` multi-request isolation, RFC-7231 `Negotiate` `wantsJson`,
+     * `Cookie::$prefix` locale lookup, and core-only `HostProfileLibrary::ADMIN_MODULE_KEYS`.
+     *
+     * @param list<string> $failures Mutable failure collector
+     *
+     * @return void
+     */
+    private static function verifyRequestContextAndDecoupling(array &$failures): void
+    {
+        $ctx = service('requestcontext');
+        if (! ($ctx instanceof \Modules\SettingsMng\Services\RequestContext)) {
+            $failures[] = 'service(requestcontext) did not resolve Modules\SettingsMng\Services\RequestContext';
+
+            return;
+        }
+
+        $appCfg  = config('App');
+        $ua      = new \CodeIgniter\HTTP\UserAgent();
+        $reqHtml = new \CodeIgniter\HTTP\IncomingRequest($appCfg, new \CodeIgniter\HTTP\URI('https://example.com/dashboard'), null, $ua);
+        $reqHtml->setHeader('Accept', 'text/html,application/xhtml+xml,*/*;q=0.8');
+
+        $reqQ0 = new \CodeIgniter\HTTP\IncomingRequest($appCfg, new \CodeIgniter\HTTP\URI('https://example.com/dashboard'), null, $ua);
+        $reqQ0->setHeader('Accept', 'application/json;q=0');
+
+        $reqAxios = new \CodeIgniter\HTTP\IncomingRequest($appCfg, new \CodeIgniter\HTTP\URI('https://example.com/dashboard'), null, $ua);
+        $reqAxios->setHeader('Accept', 'application/json, text/plain, */*');
+
+        $reqApi = new \CodeIgniter\HTTP\IncomingRequest($appCfg, new \CodeIgniter\HTTP\URI('https://example.com/menumng/api'), null, $ua);
+        $reqApi->setHeader('Accept', 'text/html');
+
+        $reqJsonBody = new \CodeIgniter\HTTP\IncomingRequest($appCfg, new \CodeIgniter\HTTP\URI('https://example.com/settings/save'), null, $ua);
+        $reqJsonBody->setHeader('Content-Type', 'application/json');
+
+        if (
+            $ctx->normalizedPath($reqHtml) !== 'dashboard'
+            || $ctx->wantsJson($reqHtml) !== false
+            || $ctx->wantsJson($reqQ0) !== false
+            || $ctx->wantsJson($reqAxios) !== true
+            || $ctx->wantsJson($reqApi) !== true
+            || $ctx->wantsJson($reqJsonBody) !== true
+        ) {
+            $failures[] = 'RequestContext::wantsJson or multi-request spl_object_id isolation failed';
+        }
+
+        $cookieCfg  = config('Cookie');
+        $origPrefix = $cookieCfg->prefix;
+        try {
+            $cookieCfg->prefix = 'ci4p2_';
+            $reqPrefixed       = new \CodeIgniter\HTTP\IncomingRequest($appCfg, new \CodeIgniter\HTTP\URI('https://example.com/'), null, $ua);
+            $reqPrefixed->setGlobal('cookie', ['ci4p2_language' => 'en']);
+            if ($ctx->resolveLocale($reqPrefixed, 'de') !== 'de') {
+                $failures[] = 'RequestContext::resolveLocale explicit override failed';
+            }
+            if (session_status() !== PHP_SESSION_ACTIVE && $ctx->resolveLocale($reqPrefixed) !== 'en') {
+                $failures[] = 'RequestContext::resolveLocale did not honor Cookie::$prefix';
+            }
+        } finally {
+            $cookieCfg->prefix = $origPrefix;
+        }
+
+        if (
+            in_array('auditmng', HostProfileLibrary::ADMIN_MODULE_KEYS, true)
+            || in_array('taskqueuemng', HostProfileLibrary::ADMIN_MODULE_KEYS, true)
+        ) {
+            $failures[] = 'HostProfileLibrary::ADMIN_MODULE_KEYS must not hardcode optional modules';
+        }
+        if (is_dir(APPPATH . 'Modules/AuditMng') && ! HostProfileLibrary::isAdminScopedModule('auditmng')) {
+            $failures[] = 'HostProfileLibrary::isAdminScopedModule did not honor AuditMng hostAdminScoped manifest flag';
         }
     }
 

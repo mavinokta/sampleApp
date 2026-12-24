@@ -66,18 +66,17 @@ const props = defineProps({
 /**
  * Checks whether the current operator can disable or uninstall protected modules.
  *
- * @param {string} modKey Target module key
+ * @param {Record<string, any>} mod Target module object
  * @returns {boolean} True when action is permitted
  */
-function canControlProtected(modKey) {
+function canControlProtected(mod) {
   if (!props.canAction) {
     return false
   }
   if (props.isSuperadmin) {
     return true
   }
-  const norm = String(modKey || '').toLowerCase()
-  return norm !== 'auditmng' && norm !== 'taskqueuemng'
+  return !Boolean(mod?.protectedLifecycle)
 }
 
 const emit = defineEmits([
@@ -172,7 +171,7 @@ function canNavigateAddTab(tCard) {
         </div>
         <div class="flex flex-wrap items-center gap-2.5">
           <button
-            v-if="!editModal.isCore && canAction && (!editModal.enabled || canControlProtected(editModal.key))"
+            v-if="!editModal.isCore && canAction && (!editModal.enabled || canControlProtected(editModal))"
             type="button"
             @click="emit('toggle-status', editModal.key, !editModal.enabled)"
             :class="editModal.enabled ? 'bg-lightsuccess dark:bg-darksuccess text-successemphasis dark:text-success border-success/30' : 'bg-lightgray dark:bg-darkgray text-muted border-ld'"
@@ -191,7 +190,7 @@ function canNavigateAddTab(tCard) {
             <span>{{ editModal.enabled ? t('ModuleMng.active') : t('ModuleMng.passive') }}</span>
           </span>
           <button
-            v-if="canAction && !editModal.isCore && !editModal.enabled && canControlProtected(editModal.key)"
+            v-if="canAction && !editModal.isCore && !editModal.enabled && canControlProtected(editModal)"
             type="button"
             @click="emit('open-uninstall', editModal.key)"
             class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-md border border-error/30 bg-lighterror dark:bg-darkerror hover:bg-error text-erroremphasis dark:text-error hover:text-white text-xs font-bold transition cursor-pointer"

@@ -10,6 +10,7 @@ use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\Security\Exceptions\SecurityException;
 use CodeIgniter\Security\Security;
+use Modules\SettingsMng\Services\RequestContext;
 
 /**
  * CsrfProtectionFilter — Official CI4 CSRF Filter Wrapper with Deterministic AJAX 403 Signal.
@@ -44,10 +45,7 @@ final class CsrfProtectionFilter implements FilterInterface
         try {
             $security->verify($request);
         } catch (SecurityException $e) {
-            $wantsJson = $request->isAJAX()
-                || str_contains(strtolower($request->getHeaderLine('Accept')), 'application/json');
-
-            if ($wantsJson) {
+            if (RequestContext::current()->wantsJson($request)) {
                 return service('response')
                     ->noCache()
                     ->setStatusCode(403)

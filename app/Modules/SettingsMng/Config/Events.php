@@ -13,7 +13,9 @@ use Modules\SettingsMng\Libraries\HostProfileLibrary;
 use Modules\SettingsMng\Libraries\IpStrikeBoxLibrary;
 use Modules\SettingsMng\Libraries\SecurityPolicyLibrary;
 use Modules\SettingsMng\Libraries\SettingsStateLibrary;
+use Modules\SettingsMng\Libraries\SupportImapReaderLibrary;
 use Modules\SettingsMng\Libraries\TelegramAlertLibrary;
+use Modules\SettingsMng\Services\RequestContext;
 use Modules\ThemeMng\Libraries\PublicLayoutContextLibrary;
 
 /**
@@ -25,6 +27,7 @@ use Modules\ThemeMng\Libraries\PublicLayoutContextLibrary;
  * to Telegram, and registers the scheduled `settings:check-support-mail` IMAP polling task.
  */
 Events::on('pre_system', static function (): void {
+    RequestContext::reset();
     IpStrikeBoxLibrary::resetRequestFlag();
     IpGuardFilter::resetRequestContext();
     HostProfileLibrary::clearCache();
@@ -40,6 +43,7 @@ Events::on('pre_system', static function (): void {
 
 Events::on('post_system', static function (): void {
     IpGuardFilter::resetRequestContext();
+    RequestContext::reset();
 });
 Events::on('register', static function (mixed $user): void {
     if (is_cli() || ! is_object($user)) {
@@ -167,6 +171,10 @@ Events::on('security.host_blocked', static function (mixed $payload): void {
 });
 
 Events::on('tasks.schedule', static function (Scheduler $schedule): void {
+    if (! SupportImapReaderLibrary::isConfigured()) {
+        return;
+    }
+
     $interval = TelegramAlertLibrary::getImapIntervalMinutes();
     $task     = $schedule->command('settings:check-support-mail')
         ->named('support-mail-telegram-bridge')

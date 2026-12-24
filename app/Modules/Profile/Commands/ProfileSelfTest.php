@@ -503,9 +503,8 @@ final class ProfileSelfTest extends BaseCommand
         $prevDevId = session()->get('_ci4_device_id');
         try {
             $dsf      = new DeviceSessionFilter();
-            $normRef  = new \ReflectionMethod(DeviceSessionFilter::class, 'normalizePath');
             $skipRef  = new \ReflectionMethod(DeviceSessionFilter::class, 'shouldSkipPath');
-            $normPath = $normRef->invoke($dsf, '/index.php/%2Flogin');
+            $normPath = \Modules\SettingsMng\Services\RequestContext::normalizePathString('/index.php/%2Flogin');
             $skipOk   = $skipRef->invoke($dsf, $normPath)
                 && $skipRef->invoke($dsf, 'support/contact')
                 && ! $skipRef->invoke($dsf, 'profile');

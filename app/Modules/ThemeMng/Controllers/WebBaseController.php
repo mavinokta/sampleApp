@@ -14,6 +14,7 @@ use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\ModuleMng\Libraries\ModuleManager;
 use Modules\Profile\Models\ProfileModel;
+use Modules\SettingsMng\Services\RequestContext;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Throwable;
@@ -94,55 +95,15 @@ abstract class WebBaseController extends Controller
 
         ModuleManager::verifyCoreModulesOrFail();
 
+        $ctx           = RequestContext::current();
         $canUseSession = $this->hasSessionOrAuthCookie();
 
-        // Resolve UI language ('tr', 'en', ...) honoring Central Site Settings (resilient to DB outages)
-        $defaultLang   = 'tr';
-        $allowLangSw   = true;
-        $rawSupported  = ['tr', 'en'];
-        try {
-            $defaultLang  = strtolower(trim((string) (setting('Site.defaultLanguage') ?? 'tr'))) ?: 'tr';
-            $allowLangSw  = (bool) (setting('Site.allowLanguageSwitch') ?? true);
-            $rawSupported = (array) (setting('Site.supportedLanguages') ?? ['tr', 'en']);
-        } catch (Throwable $e) {
-            // Keep safe defaults when Settings storage or DB is temporarily unavailable
-        }
-        $supportedLang = array_values(array_unique(array_filter(
-            array_map(static fn (mixed $code): string => strtolower(trim((string) $code)), $rawSupported)
-        )));
-        if ($supportedLang === []) {
-            $supportedLang = [$defaultLang];
-        }
-
-        if (! $allowLangSw) {
-            $lang = $defaultLang;
-        } else {
-            $cookieLang  = $this->request instanceof IncomingRequest
-                ? strtolower(trim((string) ($this->request->getCookie('language') ?? '')))
-                : '';
-            $sessionLang = '';
-            if ($canUseSession) {
-                $sessionLang = strtolower(trim((string) (session()->get('lang') ?? session()->get('language') ?? '')));
-            }
-            if ($sessionLang !== '') {
-                $candidate = $sessionLang;
-            } elseif ($cookieLang !== '') {
-                $candidate = $cookieLang;
-            } else {
-                $candidate = $defaultLang;
-            }
-            $lang = in_array($candidate, $supportedLang, true) ? $candidate : $defaultLang;
-        }
-
+        // Resolve & synchronize UI language via unified RequestContext (resilient to DB outages)
+        $lang = $ctx->syncLocale($this->request);
         if ($canUseSession) {
             session()->set('language', $lang);
             session()->set('lang', $lang);
         }
-        if ($this->request instanceof IncomingRequest) {
-            $validLocales = array_values(array_unique(array_merge(['en', 'tr'], $supportedLang)));
-            $this->request->setValidLocales($validLocales)->setLocale($lang);
-        }
-        service('language')->setLocale($lang);
         $this->data['currentLang'] = $lang;
 
         // Preload signed-in user and profile account data only when a session or remember-me cookie exists
@@ -150,38 +111,8 @@ abstract class WebBaseController extends Controller
             $this->loadUserData();
         }
 
-        // Resolve Dual-Engine mode ('html' or 'vue') honoring Central Site Settings (resilient to DB outages)
-        $rawDefEngine  = 'html';
-        $allowEngineSw = true;
-        $rawEngines    = ['html', 'vue'];
-        try {
-            $rawDefEngine  = strtolower(trim((string) (setting('Site.defaultEngine') ?? 'html')));
-            $allowEngineSw = (bool) (setting('Site.allowEngineSwitch') ?? true);
-            $rawEngines    = (array) (setting('Site.supportedEngines') ?? ['html', 'vue']);
-        } catch (Throwable $e) {
-            // Keep safe defaults when Settings storage or DB is temporarily unavailable
-        }
-        $defaultEngine   = in_array($rawDefEngine, ['html', 'vue'], true) ? $rawDefEngine : 'html';
-        $supportedEngine = array_values(array_unique(array_filter(
-            array_map(static fn (mixed $eng): string => strtolower(trim((string) $eng)), $rawEngines),
-            static fn (string $eng): bool => in_array($eng, ['html', 'vue'], true)
-        )));
-        if ($supportedEngine === []) {
-            $supportedEngine = [$defaultEngine];
-        }
-
-        if (! $allowEngineSw) {
-            $engine = in_array($defaultEngine, $supportedEngine, true) ? $defaultEngine : $supportedEngine[0];
-        } else {
-            $sessionEngine = $canUseSession
-                ? strtolower(trim((string) (session()->get('frontend_engine') ?? '')))
-                : '';
-            $fallback      = in_array($defaultEngine, $supportedEngine, true) ? $defaultEngine : $supportedEngine[0];
-            $engine        = ($sessionEngine !== '' && in_array($sessionEngine, $supportedEngine, true))
-                ? $sessionEngine
-                : $fallback;
-        }
-
+        // Resolve Dual-Engine mode ('html' or 'vue') via unified RequestContext
+        $engine = $ctx->resolveEngine(null, $this->request);
         if ($canUseSession) {
             session()->set('frontend_engine', $engine);
         }
@@ -196,37 +127,7 @@ abstract class WebBaseController extends Controller
      */
     protected function hasSessionOrAuthCookie(): bool
     {
-        if (is_cli() || session_status() === PHP_SESSION_ACTIVE) {
-            return true;
-        }
-
-        if (! ($this->request instanceof IncomingRequest)) {
-            return false;
-        }
-
-        try {
-            $sessionCookieName = (string) (config('Session')->cookieName ?? 'ci_session');
-            if ($sessionCookieName !== '' && $this->request->getCookie($sessionCookieName) !== null) {
-                return true;
-            }
-
-            $cookiePrefix   = (string) (setting('Cookie.prefix') ?? config('Cookie')->prefix ?? '');
-            $authSessionCfg = (array) (setting('Auth.sessionConfig') ?? config('Auth')->sessionConfig ?? []);
-            $rawRemember    = (string) ($authSessionCfg['rememberCookieName'] ?? 'remember');
-            $prefixedRem    = $cookiePrefix . $rawRemember;
-
-            if ($prefixedRem !== '' && $this->request->getCookie($prefixedRem) !== null) {
-                return true;
-            }
-
-            if ($rawRemember !== '' && $this->request->getCookie($rawRemember) !== null) {
-                return true;
-            }
-        } catch (Throwable $e) {
-            return false;
-        }
-
-        return false;
+        return RequestContext::current()->hasSessionOrAuthCookie($this->request);
     }
 
     /**
@@ -330,13 +231,7 @@ abstract class WebBaseController extends Controller
      */
     protected function wantsJsonResponse(): bool
     {
-        if (! ($this->request instanceof IncomingRequest)) {
-            return false;
-        }
-
-        return $this->request->isAJAX()
-            || $this->request->is('json')
-            || str_contains(strtolower($this->request->getHeaderLine('Accept')), 'application/json');
+        return RequestContext::current()->wantsJson($this->request);
     }
 
     /**

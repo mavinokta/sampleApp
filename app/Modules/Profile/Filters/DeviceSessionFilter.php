@@ -9,8 +9,9 @@ use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\Shield\Entities\User as ShieldUser;
+use Modules\ModuleMng\Libraries\ModuleDiscoveryLibrary;
 use Modules\Profile\Libraries\UserDeviceTracker;
-use Modules\SettingsMng\Libraries\SettingsStateLibrary;
+use Modules\SettingsMng\Services\RequestContext;
 use Modules\UserMng\Libraries\UserAccountLifecycleLibrary;
 
 /**
@@ -36,13 +37,13 @@ final class DeviceSessionFilter implements FilterInterface
             return null;
         }
 
-        $path = $this->normalizePath($request->getUri()->getPath());
+        $ctx  = RequestContext::current();
+        $path = $ctx->normalizedPath($request);
         if ($this->shouldSkipPath($path)) {
             return null;
         }
 
-        $cookieName = (string) (config('Session')->cookieName ?: 'ci_session');
-        if (empty($request->getCookie($cookieName))) {
+        if (! $ctx->hasSessionCookie($request)) {
             return null;
         }
 
@@ -68,16 +69,11 @@ final class DeviceSessionFilter implements FilterInterface
             return null;
         }
 
-        SettingsStateLibrary::syncRuntimeLocale($request);
+        $ctx->syncLocale($request);
         $response = service('response');
         $response->noCache();
 
-        if ($request->isAJAX()
-            || $request->is('json')
-            || str_contains(strtolower($request->getHeaderLine('Accept')), 'application/json')
-            || str_starts_with($path, 'api/')
-            || str_contains('/' . $path . '/', '/api/')
-        ) {
+        if ($ctx->wantsJson($request)) {
             return $response->setStatusCode(401)->setJSON([
                 'success'    => false,
                 'error_code' => 'SESSION_REVOKED',
@@ -104,39 +100,6 @@ final class DeviceSessionFilter implements FilterInterface
     }
 
     /**
-     * Normalizes request paths, decodes percent-encoding, strips subdirectory `baseURL` prefix,
-     * and removes repeated leading `index.php` segments.
-     *
-     * @param string $rawPath Raw URI path
-     *
-     * @return string Normalized lowercase path without leading/trailing slashes
-     */
-    private function normalizePath(string $rawPath): string
-    {
-        $decoded = $rawPath;
-        for ($i = 0; $i < 3; $i++) {
-            $next = rawurldecode($decoded);
-            if ($next === $decoded) {
-                break;
-            }
-            $decoded = $next;
-        }
-
-        $basePath = rtrim((string) (parse_url(site_url('/'), PHP_URL_PATH) ?? ''), '/');
-        $normPath = '/' . ltrim($decoded, '/');
-        if ($basePath !== '' && ($normPath === $basePath || str_starts_with($normPath, $basePath . '/'))) {
-            $normPath = substr($normPath, strlen($basePath)) ?: '/';
-        }
-
-        $path = strtolower(trim($normPath, '/'));
-        while ($path === 'index.php' || str_starts_with($path, 'index.php/')) {
-            $path = $path === 'index.php' ? '' : ltrim(substr($path, 10), '/');
-        }
-
-        return trim($path, '/');
-    }
-
-    /**
      * Checks whether the normalized path bypasses device-session verification.
      *
      * @param string $path Normalized lowercase URI path
@@ -145,13 +108,19 @@ final class DeviceSessionFilter implements FilterInterface
      */
     private function shouldSkipPath(string $path): bool
     {
-        $exactPaths = ['', 'login', 'register', 'logout', 'forgot-password', 'csp-report', 'maintenance', 'support/contact', 'favicon.ico', 'favicon.svg'];
+        $exactPaths = ['', 'login', 'register', 'logout', 'forgot-password', 'csp-report', 'maintenance', 'favicon.ico', 'favicon.svg'];
         if (in_array($path, $exactPaths, true)) {
             return true;
         }
 
-        foreach (['login/', 'register/', 'auth/', 'legal/', 'landing/', 'support/contact/', 'api/v1/'] as $prefix) {
+        foreach (['login/', 'register/', 'auth/', 'legal/', 'landing/', 'api/v1/'] as $prefix) {
             if (str_starts_with($path, $prefix)) {
+                return true;
+            }
+        }
+
+        foreach (ModuleDiscoveryLibrary::getActiveManifestPrefixes('publicBypassPrefixes') as $prefix) {
+            if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
                 return true;
             }
         }
