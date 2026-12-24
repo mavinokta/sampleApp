@@ -288,10 +288,15 @@ final class Ci4AuditCoreChecksLibrary
         $reqBefore = (array) ($filters->required['before'] ?? []);
         $reqAfter  = (array) ($filters->required['after'] ?? []);
 
-        foreach (['core_runtime', 'ip_guard', 'csp_guard'] as $reqFilter) {
+        foreach (['ip_guard', 'core_runtime', 'csp_guard'] as $reqFilter) {
             if (! in_array($reqFilter, $reqBefore, true)) {
                 $failures[] = "Filters::\$required['before'] içinde '{$reqFilter}' eksik";
             }
+        }
+        $ipGuardIdx     = array_search('ip_guard', $reqBefore, true);
+        $coreRuntimeIdx = array_search('core_runtime', $reqBefore, true);
+        if ($ipGuardIdx !== false && $coreRuntimeIdx !== false && $ipGuardIdx > $coreRuntimeIdx) {
+            $failures[] = "Filters::\$required['before'] içinde 'ip_guard' filtresi 'core_runtime' öncesinde yer almalıdır";
         }
         foreach (['secureheaders', 'csp_guard', 'ip_guard'] as $reqFilter) {
             if (! in_array($reqFilter, $reqAfter, true)) {

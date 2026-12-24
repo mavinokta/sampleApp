@@ -33,17 +33,20 @@ final class PublicLayoutContextLibrary
     public static function clearCache(): void
     {
         self::$publicContextCache = [];
+        LayoutViewData::clearViteAssetsCache();
     }
 
     /**
      * Resolves all shared variables needed by public landing, error, legal, and Shield auth views.
      *
-     * @param string|null $explicitLogoHref Optional explicit logo URL override
-     * @param string|null $overrideTheme    Optional route-level landing theme override
+     * @param string|null $explicitLogoHref  Optional explicit logo URL override
+     * @param string|null $overrideTheme     Optional route-level landing theme override
+     * @param bool        $includePageEvents When false, skips `landing.public_context`, `auth.footer`,
+     *                                       and `auth.register_form` events for lightweight error/logo/favicon rendering
      *
      * @return array<string, mixed>
      */
-    public static function resolvePublicContext(?string $explicitLogoHref = null, ?string $overrideTheme = null): array
+    public static function resolvePublicContext(?string $explicitLogoHref = null, ?string $overrideTheme = null, bool $includePageEvents = true): array
     {
         $request        = function_exists('service') ? service('request') : null;
         $activeLang     = LayoutViewData::resolveActiveLanguage();
@@ -99,10 +102,26 @@ final class PublicLayoutContextLibrary
         $isLoggedIn       = $actorInfo['isLoggedIn'];
         $authActorId      = $actorInfo['actorId'];
         $currentUserEmail = $actorInfo['email'];
-        $cacheKey         = ($explicitLogoHref ?? '') . '|' . $host . '|' . $previewTheme . '|' . $activeLang . '|' . $authActorId;
+        $baseKey          = $host . '|' . $previewTheme . '|' . $activeLang . '|' . $authActorId;
+        $fullCacheKey     = $baseKey . '|full';
+        $cacheKey         = $baseKey . ($includePageEvents ? '|full' : '|min');
+
+        if (! $includePageEvents && isset(self::$publicContextCache[$fullCacheKey])) {
+            $cached = self::$publicContextCache[$fullCacheKey];
+            if ($explicitLogoHref !== null) {
+                $cached['resolvedHref'] = $explicitLogoHref;
+            }
+
+            return $cached;
+        }
 
         if (isset(self::$publicContextCache[$cacheKey])) {
-            return self::$publicContextCache[$cacheKey];
+            $cached = self::$publicContextCache[$cacheKey];
+            if ($explicitLogoHref !== null) {
+                $cached['resolvedHref'] = $explicitLogoHref;
+            }
+
+            return $cached;
         }
 
         $activeLanding = [];
@@ -198,7 +217,7 @@ final class PublicLayoutContextLibrary
         $loginHref    = self::safeRouteOrSite($previewTheme !== '' ? 'preview-page/login?theme=' . urlencode($previewTheme) : '', 'login', '/login');
 
         $themeQuery    = $previewTheme !== '' ? ('/landing?theme=' . urlencode($previewTheme)) : '/';
-        $resolvedHref  = $explicitLogoHref ?? self::safeSiteUrl($themeQuery, '/');
+        $defaultHref   = self::safeSiteUrl($themeQuery, '/');
         $logoView      = (string) ($activeLanding['logoView'] ?? '');
         $canRenderLogo = false;
         if ($logoView !== '') {
@@ -210,27 +229,58 @@ final class PublicLayoutContextLibrary
             }
         }
 
-        $publicCtxEvent = new ArrayObject([
-            'activeLanding'       => $activeLanding,
-            'helloTitle'          => 'Hello World!',
-            'helloMsg'            => '',
-            'enablePublicCatalog' => true,
-            'publicSummary'       => [],
-            'publicBooks'         => [],
-        ]);
-        try {
-            Events::trigger('landing.public_context', $publicCtxEvent);
-        } catch (Throwable $e) {
-            // Preserve default landing payload when event subscribers are unavailable
+        $helloTitle           = 'Hello World!';
+        $helloMsg             = '';
+        $enablePublicCatalog  = true;
+        $publicSummary        = [];
+        $publicBooks          = [];
+        $authFooterHtml       = '';
+        $authRegisterFormHtml = '';
+
+        if ($includePageEvents) {
+            $publicCtxEvent = new ArrayObject([
+                'activeLanding'       => $activeLanding,
+                'helloTitle'          => $helloTitle,
+                'helloMsg'            => $helloMsg,
+                'enablePublicCatalog' => $enablePublicCatalog,
+                'publicSummary'       => $publicSummary,
+                'publicBooks'         => $publicBooks,
+            ]);
+            try {
+                Events::trigger('landing.public_context', $publicCtxEvent);
+            } catch (Throwable $e) {
+                // Preserve default landing payload when event subscribers are unavailable
+            }
+
+            $helloTitle          = (string) ($publicCtxEvent['helloTitle'] ?? 'Hello World!');
+            $helloMsg            = (string) ($publicCtxEvent['helloMsg'] ?? '');
+            $enablePublicCatalog = (bool) ($publicCtxEvent['enablePublicCatalog'] ?? true);
+            $publicSummary       = is_array($publicCtxEvent['publicSummary'] ?? null) ? $publicCtxEvent['publicSummary'] : [];
+            $publicBooks         = is_array($publicCtxEvent['publicBooks'] ?? null) ? $publicCtxEvent['publicBooks'] : [];
+
+            try {
+                $authFooterPayload = new ArrayObject([
+                    'html'       => '',
+                    'siteTitle'  => $siteTitle,
+                    'activeLang' => $activeLang,
+                ]);
+                Events::trigger('auth.footer', $authFooterPayload);
+                $authFooterHtml = (string) ($authFooterPayload['html'] ?? '');
+
+                $regFormPayload = new ArrayObject([
+                    'html'       => '',
+                    'siteTitle'  => $siteTitle,
+                    'activeLang' => $activeLang,
+                ]);
+                Events::trigger('auth.register_form', $regFormPayload);
+                $authRegisterFormHtml = (string) ($regFormPayload['html'] ?? '');
+            } catch (Throwable $e) {
+                // Ignore optional auth layout extension failures
+            }
         }
 
-        $helloTitle          = (string) ($publicCtxEvent['helloTitle'] ?? 'Hello World!');
-        $helloMsg            = (string) ($publicCtxEvent['helloMsg'] ?? '');
-        $enablePublicCatalog = (bool) ($publicCtxEvent['enablePublicCatalog'] ?? true);
-        $publicSummary       = is_array($publicCtxEvent['publicSummary'] ?? null) ? $publicCtxEvent['publicSummary'] : [];
-        $publicBooks         = is_array($publicCtxEvent['publicBooks'] ?? null) ? $publicCtxEvent['publicBooks'] : [];
-        $homeUrl             = $isLoggedIn ? self::safeSiteUrl('dashboard', '/dashboard') : self::safeSiteUrl('/', '/');
-        $refreshUrl          = $homeUrl;
+        $homeUrl    = $isLoggedIn ? self::safeSiteUrl('dashboard', '/dashboard') : self::safeSiteUrl('/', '/');
+        $refreshUrl = $homeUrl;
         try {
             $candidateRefresh = current_url();
             if (is_string($candidateRefresh) && $candidateRefresh !== '') {
@@ -238,28 +288,6 @@ final class PublicLayoutContextLibrary
             }
         } catch (Throwable $e) {
             $refreshUrl = $homeUrl;
-        }
-
-        $authFooterHtml       = '';
-        $authRegisterFormHtml = '';
-        try {
-            $authFooterPayload = new ArrayObject([
-                'html'       => '',
-                'siteTitle'  => $siteTitle,
-                'activeLang' => $activeLang,
-            ]);
-            Events::trigger('auth.footer', $authFooterPayload);
-            $authFooterHtml = (string) ($authFooterPayload['html'] ?? '');
-
-            $regFormPayload = new ArrayObject([
-                'html'       => '',
-                'siteTitle'  => $siteTitle,
-                'activeLang' => $activeLang,
-            ]);
-            Events::trigger('auth.register_form', $regFormPayload);
-            $authRegisterFormHtml = (string) ($regFormPayload['html'] ?? '');
-        } catch (Throwable $e) {
-            // Ignore optional auth layout extension failures
         }
 
         $resolved = [
@@ -306,7 +334,7 @@ final class PublicLayoutContextLibrary
             'forgotHref'               => $forgotHref,
             'registerHref'             => $registerHref,
             'loginHref'                => $loginHref,
-            'resolvedHref'             => $resolvedHref,
+            'resolvedHref'             => $defaultHref,
             'logoView'                 => $logoView,
             'canRender'                => $canRenderLogo,
             'helloTitle'               => $helloTitle,
@@ -322,6 +350,10 @@ final class PublicLayoutContextLibrary
         ];
 
         self::$publicContextCache[$cacheKey] = $resolved;
+
+        if ($explicitLogoHref !== null) {
+            $resolved['resolvedHref'] = $explicitLogoHref;
+        }
 
         return $resolved;
     }

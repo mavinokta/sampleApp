@@ -88,7 +88,7 @@ final class ModuleMngSelfTest extends BaseCommand
             'Controllers/ModuleMngController.php', 'Models/SystemModuleModel.php', 'Models/SystemActivityLogModel.php',
             'Libraries/ModuleManager.php', 'Libraries/ModularFileLocator.php', 'Libraries/ModuleLifecycleLibrary.php',
             'Libraries/ModuleSyncSetupLibrary.php', 'Libraries/ModuleAddTabsLibrary.php', 'Libraries/ModuleUserTabsLibrary.php',
-            'Libraries/ModuleRbacStatusLibrary.php', 'Libraries/ModuleDiscoveryLibrary.php', 'Libraries/ModuleMetadataOpsLibrary.php',
+            'Libraries/ModuleRbacStatusLibrary.php', 'Libraries/ModuleDiscoveryLibrary.php', 'Libraries/ModuleTopologyLibrary.php', 'Libraries/ModuleMetadataOpsLibrary.php',
             'Libraries/ModulePermissionMetaLibrary.php', 'Libraries/ModuleViewPayloadLibrary.php',
             'Libraries/ModuleScaffoldTemplateLibrary.php', 'Libraries/ModuleMngSelfTestHelperLibrary.php',
             'Libraries/AuditLogIntegrityLibrary.php', 'Libraries/Ci4AuditManifestValidationLibrary.php',
@@ -151,7 +151,7 @@ final class ModuleMngSelfTest extends BaseCommand
         $phpTargets = [
             'Libraries/ModuleManager.php', 'Libraries/ModuleLifecycleLibrary.php', 'Libraries/ModuleSyncSetupLibrary.php',
             'Libraries/ModuleAddTabsLibrary.php', 'Libraries/ModuleUserTabsLibrary.php', 'Libraries/ModuleRbacStatusLibrary.php',
-            'Libraries/ModuleDiscoveryLibrary.php', 'Libraries/ModuleMetadataOpsLibrary.php', 'Libraries/ModulePermissionMetaLibrary.php',
+            'Libraries/ModuleDiscoveryLibrary.php', 'Libraries/ModuleTopologyLibrary.php', 'Libraries/ModuleMetadataOpsLibrary.php', 'Libraries/ModulePermissionMetaLibrary.php',
             'Libraries/ModuleViewPayloadLibrary.php', 'Controllers/ModuleMngController.php',
         ];
         foreach ($phpTargets as $relPhp) {

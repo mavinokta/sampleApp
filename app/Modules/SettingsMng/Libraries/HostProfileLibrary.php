@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\SettingsMng\Libraries;
 
-use Modules\ModuleMng\Libraries\ModuleManager;
+use Modules\ModuleMng\Libraries\ModuleTopologyLibrary;
 use Modules\SettingsMng\Services\RequestContext;
-use Modules\ThemeMng\Libraries\LayoutViewData;
 
 /**
  * HostProfileLibrary — Central Multi-Host / Subdomain Profile Resolver & Validator.
@@ -90,6 +89,7 @@ final class HostProfileLibrary
     public static function clearCache(): void
     {
         self::$profilesCache = null;
+        HostRegistrarCacheLibrary::resetRequestState();
     }
 
     /**
@@ -403,9 +403,7 @@ final class HostProfileLibrary
         }
 
         try {
-            $all = ModuleManager::getAllDiscoveredModules();
-
-            return ! empty($all[$key]['hostAdminScoped']);
+            return ModuleTopologyLibrary::isAdminScopedModule($key);
         } catch (\Throwable $e) {
             return false;
         }
@@ -484,7 +482,8 @@ final class HostProfileLibrary
     }
 
     /**
-     * Finds the owning module key for a normalized URL path using manifest `routePrefixes`.
+     * Finds the owning module key for a normalized URL path using pre-sorted cached manifest `routePrefixes`
+     * without hitting `systemmodules` or sorting on every lookup.
      *
      * @param string $cleanPath Normalized or raw URL path
      * @return string|null
@@ -496,45 +495,7 @@ final class HostProfileLibrary
             return null;
         }
 
-        $prefixPairs = [];
-        $allModules  = ModuleManager::getAllDiscoveredModules();
-        foreach ($allModules as $modKey => $mod) {
-            foreach ((array) ($mod['routePrefixes'] ?? []) as $prefix) {
-                $p = self::normalizeRoutePath((string) $prefix);
-                if ($p !== '') {
-                    $prefixPairs[] = ['prefix' => $p, 'modKey' => (string) $modKey];
-                }
-            }
-        }
-
-        usort($prefixPairs, static fn (array $a, array $b): int => strlen($b['prefix']) <=> strlen($a['prefix']));
-
-        foreach ($prefixPairs as $pair) {
-            $p = $pair['prefix'];
-            if ($normalized === $p || str_starts_with($normalized, $p . '/')) {
-                return $pair['modKey'];
-            }
-        }
-
-        // Map legacy/shared REST API v1 routes dynamically to their owning module
-        if (str_starts_with($normalized, 'api/v1/')) {
-            $rest = substr($normalized, strlen('api/v1/'));
-            $seg  = (string) explode('/', $rest, 2)[0];
-            if ($seg !== '') {
-                if (isset($allModules[$seg])) {
-                    return $seg;
-                }
-                $modKeys = array_map('strval', array_keys($allModules));
-                usort($modKeys, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
-                foreach ($modKeys as $modKey) {
-                    if ($modKey !== '' && str_starts_with($seg, $modKey)) {
-                        return $modKey;
-                    }
-                }
-            }
-        }
-
-        return null;
+        return ModuleTopologyLibrary::resolveModuleKeyForRoute($normalized);
     }
 
     /**

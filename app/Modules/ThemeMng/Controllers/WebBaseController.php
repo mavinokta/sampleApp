@@ -26,9 +26,9 @@ use Throwable;
  * so `app/Controllers/BaseController.php` stays 100% unmodified CodeIgniter 4.7.7 stock.
  *
  * Core responsibilities:
- * 1. Verifies mandatory 8 core modules on disk (`ModuleManager::verifyCoreModulesOrFail()`).
- * 2. Resolves active UI locale (`currentLang`) and Dual-Engine mode (`frontendEngine`: `html` | `vue`)
+ * 1. Resolves active UI locale (`currentLang`) and Dual-Engine mode (`frontendEngine`: `html` | `vue`)
  *    according to Central Site Settings without starting a PHP session on cookie-less guest HTTP requests (`[KI-21]`).
+ * 2. Skips heavy profile/user-event/engine hydration on `404` override responses (`Home::show404()`).
  * 3. Preloads the authenticated Shield user (`$currentUser`) and account profile (`$userAccount` + `user.account_loaded` event).
  * 4. Provides `$this->render()` view data merging and Reflection-free `$this->getSessionKey()` filter prefixing.
  */
@@ -93,9 +93,16 @@ abstract class WebBaseController extends Controller
             throw new RuntimeException('Core Integrity Error: Mandatory ModuleMng core module is missing.');
         }
 
-        ModuleManager::verifyCoreModulesOrFail();
+        $ctx = RequestContext::current();
 
-        $ctx           = RequestContext::current();
+        // Keep 404 override invocations (`CodeIgniter::display404errors()`) lightweight:
+        // skip ProfileModel queries, `user.account_loaded` listeners, and session writes.
+        if ($response->getStatusCode() === 404) {
+            $this->data['currentLang'] = $ctx->syncLightweightLocale($this->request);
+
+            return;
+        }
+
         $canUseSession = $this->hasSessionOrAuthCookie();
 
         // Resolve & synchronize UI language via unified RequestContext (resilient to DB outages)

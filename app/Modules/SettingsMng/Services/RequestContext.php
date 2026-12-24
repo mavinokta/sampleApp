@@ -471,6 +471,49 @@ final class RequestContext
     }
 
     /**
+     * Synchronizes a safe locale for early short-circuit responses (`429` IP ban / flood limit)
+     * without querying the database (`setting()`) or starting a PHP session on cookieless guests.
+     *
+     * @param RequestInterface|null $request Optional explicit request instance
+     *
+     * @return string Active synchronized locale code (`tr`, `en`, or `de`)
+     */
+    public function syncLightweightLocale(?RequestInterface $request = null): string
+    {
+        $supported = ['tr', 'en', 'de'];
+        $candidate = '';
+
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            try {
+                $session   = session();
+                $candidate = strtolower(trim((string) ($session->get('lang') ?? $session->get('language') ?? '')));
+            } catch (Throwable $e) {
+                $candidate = '';
+            }
+        }
+
+        $req = $this->resolveRequest($request);
+        if ($candidate === '' && $req instanceof IncomingRequest) {
+            $candidate = $this->readLanguageCookie($req);
+        }
+
+        $resolved = in_array($candidate, $supported, true) ? $candidate : 'tr';
+
+        try {
+            if ($req instanceof IncomingRequest) {
+                $req->setValidLocales($supported)->setLocale($resolved);
+            }
+            if (function_exists('service')) {
+                service('language')->setLocale($resolved);
+            }
+        } catch (Throwable $e) {
+            // Keep resolved locale string even if request or language service is unavailable
+        }
+
+        return $resolved;
+    }
+
+    /**
      * Resolves the active Dual-Engine mode (`html` or `vue`) honoring hybrid HTML fallback,
      * `Site.defaultEngine`, `Site.allowEngineSwitch`, and `Site.supportedEngines`.
      *

@@ -143,8 +143,40 @@ final class ThemeMngSelfTestHelperLibrary
             $htmlResp = Services::response(null, false);
             $htmlCtl  = new Home();
             $htmlCtl->initController($htmlReq, $htmlResp, Services::logger());
-            $htmlOut  = $htmlCtl->show404('probe');
-            $htmlOk   = is_string($htmlOut) && str_contains($htmlOut, '404') && $htmlResp->getStatusCode() === 404;
+            $eventHits   = 0;
+            $eventSpy    = static function () use (&$eventHits): void {
+                $eventHits++;
+            };
+            \CodeIgniter\Events\Events::on('landing.public_context', $eventSpy);
+            \CodeIgniter\Events\Events::on('auth.register_form', $eventSpy);
+            \Modules\ThemeMng\Libraries\PublicLayoutContextLibrary::clearCache();
+            try {
+                $htmlOut = $htmlCtl->show404('probe');
+            } finally {
+                \CodeIgniter\Events\Events::removeListener('landing.public_context', $eventSpy);
+                \CodeIgniter\Events\Events::removeListener('auth.register_form', $eventSpy);
+            }
+            $htmlOk = is_string($htmlOut) && str_contains($htmlOut, '404') && $htmlResp->getStatusCode() === 404 && $eventHits === 0;
+
+            $probeOk = true;
+            foreach (['wp-login.php', '.env', 'uploads/missing.png'] as $probePath) {
+                $pReq = Services::incomingrequest(null, false);
+                $pReq->setMethod('GET');
+                $pReq->getUri()->setPath($probePath);
+                Services::injectMock('request', $pReq);
+                $pResp = Services::response(null, false)->setStatusCode(404);
+                $pCtl  = new Home();
+                $pCtl->initController($pReq, $pResp, Services::logger());
+                $pOut  = $pCtl->show404('probe');
+                if (
+                    ! ($pOut instanceof \CodeIgniter\HTTP\ResponseInterface)
+                    || $pOut->getStatusCode() !== 404
+                    || ! str_contains($pOut->getHeaderLine('Content-Type'), 'text/plain')
+                    || (string) $pOut->getBody() !== '404 Not Found'
+                ) {
+                    $probeOk = false;
+                }
+            }
 
             $jsonReq = Services::incomingrequest(null, false);
             $jsonReq->setMethod('GET');
@@ -157,13 +189,13 @@ final class ThemeMngSelfTestHelperLibrary
             $decoded  = is_object($jsonOut) ? json_decode((string) $jsonOut->getBody(), true) : null;
             $jsonOk   = is_array($decoded) && ($decoded['error_code'] ?? '') === 'NOT_FOUND' && $jsonResp->getStatusCode() === 404;
 
-            $ok = $wired && $htmlOk && $jsonOk;
+            $ok = $wired && $htmlOk && $probeOk && $jsonOk;
 
             return [
                 'ok'     => $ok,
                 'detail' => $ok
-                    ? 'override404 -> Home::show404 renders 404 HTML and NOT_FOUND JSON with status 404'
-                    : 'wired=' . ($wired ? '1' : '0') . ' html=' . ($htmlOk ? '1' : '0') . ' json=' . ($jsonOk ? '1' : '0'),
+                    ? 'override404 -> Home::show404 renders 0-event HTML 404, text/plain bot/asset 404, and NOT_FOUND JSON'
+                    : 'wired=' . ($wired ? '1' : '0') . ' html=' . ($htmlOk ? '1' : '0') . ' probe=' . ($probeOk ? '1' : '0') . ' json=' . ($jsonOk ? '1' : '0'),
             ];
         } catch (Throwable $e) {
             return ['ok' => false, 'detail' => $e->getMessage()];

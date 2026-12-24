@@ -9,7 +9,7 @@ use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\Filters\FilterInterface;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
-use Modules\ModuleMng\Libraries\ModuleManager;
+use Modules\ModuleMng\Libraries\ModuleTopologyLibrary;
 use Modules\SettingsMng\Libraries\HostProfileLibrary;
 use Modules\SettingsMng\Libraries\IpStrikeBoxLibrary;
 
@@ -94,11 +94,9 @@ final class HostScopeFilter implements FilterInterface
             return true;
         }
 
-        $folder = strtolower($matches[1]);
-        foreach (ModuleManager::getAllDiscoveredModules() as $modKey => $mod) {
-            if (strtolower((string) ($mod['folder'] ?? $modKey)) === $folder) {
-                return HostProfileLibrary::isModuleAllowedForHost((string) $modKey);
-            }
+        $modKey = ModuleTopologyLibrary::resolveModuleKeyForFolder($matches[1]);
+        if ($modKey !== null) {
+            return HostProfileLibrary::isModuleAllowedForHost($modKey);
         }
 
         // Unknown module namespace on a restricted host: fail closed

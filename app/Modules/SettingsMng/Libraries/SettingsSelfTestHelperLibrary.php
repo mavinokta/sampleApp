@@ -507,8 +507,8 @@ final class SettingsSelfTestHelperLibrary
 
         // Verify B7 hardening: forged ci_session cookie cannot pass FileHandler existence guard
         $ipGuardSrc = (string) file_get_contents(APPPATH . 'Modules/SettingsMng/Filters/IpGuardFilter.php');
-        if (! str_contains($ipGuardSrc, '$isRecoveryPath && IpStrikeBoxLibrary::isCurrentActorExemptSuperadmin()')) {
-            $failures[] = 'IpGuardFilter::before must short-circuit recovery path before checking superadmin session';
+        if (! str_contains($ipGuardSrc, '$ctx->hasSessionCookie($request)') || ! str_contains($ipGuardSrc, '&& $this->isRecoveryPath($path)')) {
+            $failures[] = 'IpGuardFilter::before must check session cookie & recovery path before superadmin session';
         }
         $origReqB7 = service('request');
         try {
@@ -625,6 +625,44 @@ final class SettingsSelfTestHelperLibrary
             cache()->delete($otpKey);
             cache()->delete($appSetKey);
             cache()->delete($appMenuKey);
+        }
+
+        // Verify DEBT-09: ip_guard precedes core_runtime, banned 429 uses 0 setting() calls, and core_runtime preserves strike flag
+        $reqBefore = (array) (config('Filters')->required['before'] ?? []);
+        $ipIdx     = array_search('ip_guard', $reqBefore, true);
+        $coreIdx   = array_search('core_runtime', $reqBefore, true);
+        $banIp     = '203.0.113.91';
+        $origReqD9 = service('request');
+        $origSetD9 = service('settings');
+        $d9BanOk   = false;
+        $d9FlagOk  = false;
+        try {
+            IpStrikeBoxLibrary::banIp($banIp, 'http_404', 30, '/wp-login.php', 120);
+            $banReq = new \CodeIgniter\HTTP\IncomingRequest($appCfg, new \CodeIgniter\HTTP\URI('https://example.com/wp-login.php'), null, $ua);
+            $banReq->setMethod('GET');
+            $banReq->setGlobal('server', ['REMOTE_ADDR' => $banIp]);
+            \Config\Services::injectMock('request', $banReq);
+            \Config\Services::injectMock('settings', new class {
+                /** @param string $n @param list<mixed> $a @return never */
+                public function __call(string $n, array $a): never
+                {
+                    throw new \RuntimeException('Settings must not run on banned 429');
+                }
+            });
+            $banRes  = (new \Modules\SettingsMng\Filters\IpGuardFilter())->before($banReq, ['selftest_ip_guard']);
+            $d9BanOk = $banRes instanceof \CodeIgniter\HTTP\ResponseInterface && $banRes->getStatusCode() === 429;
+            IpStrikeBoxLibrary::suppressStrikeForRequest();
+            (new \Modules\SettingsMng\Filters\CoreRuntimeFilter())->before($banReq);
+            $d9FlagOk = IpStrikeBoxLibrary::hasRecordedStrikeForRequest();
+        } finally {
+            IpStrikeBoxLibrary::unblockIp($banIp);
+            IpStrikeBoxLibrary::resetRequestFlag();
+            \Config\Services::injectMock('settings', $origSetD9);
+            \Config\Services::injectMock('request', $origReqD9);
+            \Config\Services::resetSingle('response');
+        }
+        if ($ipIdx === false || $coreIdx === false || $ipIdx > $coreIdx || ! $d9BanOk || ! $d9FlagOk) {
+            $failures[] = 'DEBT-09 filter order (ip_guard < core_runtime), 0-DB banned 429, or strike flag preservation failed';
         }
     }
 

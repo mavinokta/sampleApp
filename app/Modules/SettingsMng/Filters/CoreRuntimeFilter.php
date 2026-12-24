@@ -10,26 +10,27 @@ use CodeIgniter\HTTP\ResponseInterface;
 use Modules\ModuleMng\Libraries\ModuleDiscoveryLibrary;
 use Modules\ModuleMng\Libraries\ModuleManager;
 use Modules\SettingsMng\Libraries\HostProfileLibrary;
-use Modules\SettingsMng\Libraries\IpStrikeBoxLibrary;
 use Modules\SettingsMng\Libraries\SettingsStateLibrary;
 use RuntimeException;
 
 /**
- * CoreRuntimeFilter — Global Mandatory Core Integrity & Early Locale Bootstrap Filter.
+ * CoreRuntimeFilter — Global Early Locale & Bootstrap Snapshot Filter.
  *
- * Runs in `Config\Filters::$required['before']` via `SettingsMng\Config\Registrar::Filters()`
- * so stock `app/Controllers/BaseController.php` remains 100% unmodified while guaranteeing
- * (even on unrouted 404 error responses):
- * 1. Mandatory 8 core modules are verified on disk before any vendor Shield controller, stateless
- *    API endpoint, or web controller executes.
- * 2. Bootstrap module/host JSON snapshots are self-healed post-discovery when missing or expired.
- * 3. Active request and Language service locales are synchronized (`[KI-17]`) without starting
+ * Runs in `Config\Filters::$required['before']` immediately after `ip_guard` via
+ * `SettingsMng\Config\Registrar::Filters()` so stock `app/Controllers/BaseController.php`
+ * remains 100% unmodified while guaranteeing (after banned/flood traffic is rejected):
+ * 1. Bootstrap module/host JSON snapshots are self-healed post-discovery when missing or expired.
+ * 2. Active request and Language service locales are synchronized (`[KI-17]`) without starting
  *    a PHP session on cookie-less guest requests (`[KI-21]`).
+ *
+ * Disk-level mandatory 8-core-module integrity checks (`ModuleManager::verifyCoreModulesOrFail()`)
+ * run at deploy/CLI time (`php spark app:check`, `app:install`, `ci4:audit`) rather than stat'ing
+ * 8 manifest files on every HTTP request.
  */
 final class CoreRuntimeFilter implements FilterInterface
 {
     /**
-     * Verifies mandatory core modules, warms expired bootstrap snapshots, and synchronizes runtime locale.
+     * Warms expired bootstrap snapshots and synchronizes runtime locale for accepted requests.
      *
      * @param RequestInterface  $request   Current HTTP or CLI request
      * @param list<string>|null $arguments Optional filter arguments
@@ -42,8 +43,6 @@ final class CoreRuntimeFilter implements FilterInterface
             throw new RuntimeException('Core Integrity Error: Mandatory ModuleMng core module is missing.');
         }
 
-        IpStrikeBoxLibrary::resetRequestFlag();
-        ModuleManager::verifyCoreModulesOrFail();
         ModuleManager::ensureBootstrapEnabledMapReady();
 
         if (! is_cli()) {

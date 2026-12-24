@@ -7,7 +7,7 @@
  * @var \CodeIgniter\View\View $this
  * @var string|null            $logoHref
  */
-    $pubCtx        = \Modules\ThemeMng\Libraries\LayoutViewData::resolvePublicContext($logoHref ?? null);
+    $pubCtx        = \Modules\ThemeMng\Libraries\LayoutViewData::resolvePublicContext($logoHref ?? null, null, false);
     $activeLanding = $pubCtx['activeLanding'];
     $resolvedHref  = $pubCtx['resolvedHref'];
     $logoView      = $pubCtx['logoView'];

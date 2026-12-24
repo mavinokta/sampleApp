@@ -6,7 +6,7 @@
  *
  * @var \CodeIgniter\Debug\ExceptionHandler $this
  */
-    $pubCtx     = \Modules\ThemeMng\Libraries\LayoutViewData::resolvePublicContext();
+    $pubCtx     = \Modules\ThemeMng\Libraries\LayoutViewData::resolvePublicContext(null, null, false);
     $activeLang = $pubCtx['activeLang'];
     $siteColorTheme = (string) ($pubCtx['siteColorTheme'] ?? 'Blue_Theme');
     $siteTitle  = $pubCtx['siteTitle'];

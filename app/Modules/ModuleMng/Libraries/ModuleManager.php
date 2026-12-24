@@ -113,27 +113,29 @@ final class ModuleManager
     }
 
     /**
-     * Fetch all rows from `systemmodules` once per request.
-     *
-     * @param \CodeIgniter\Database\BaseConnection $db
+     * Fetch all rows from `systemmodules` once per request using the CI4 Cache-backed model.
      *
      * @return list<array<string, mixed>>
      */
-    protected static function getRawSystemModulesRows(\CodeIgniter\Database\BaseConnection $db): array
+    protected static function getRawSystemModulesRows(): array
     {
         if (self::$rawSystemModulesRows !== null) {
             return self::$rawSystemModulesRows;
         }
 
-        if (! $db->tableExists('systemmodules')) {
+        if (ModuleDiscoveryLibrary::isDbUnavailableForRequest()) {
             self::$rawSystemModulesRows = [];
 
             return [];
         }
 
-        self::$rawSystemModulesRows = class_exists(\Modules\ModuleMng\Models\SystemModuleModel::class)
-            ? (new \Modules\ModuleMng\Models\SystemModuleModel())->getAllRows()
-            : $db->table('systemmodules')->get()->getResultArray();
+        try {
+            self::$rawSystemModulesRows = class_exists(\Modules\ModuleMng\Models\SystemModuleModel::class)
+                ? \Modules\ModuleMng\Models\SystemModuleModel::getCachedAllRows()
+                : \Config\Database::connect()->table('systemmodules')->get()->getResultArray();
+        } catch (\Throwable $e) {
+            self::$rawSystemModulesRows = [];
+        }
 
         return self::$rawSystemModulesRows;
     }
@@ -151,7 +153,7 @@ final class ModuleManager
     }
 
     /**
-     * Load installed module records from `systemmodules` SQL table.
+     * Load installed module records purely in read-only mode from cached `systemmodules` rows.
      *
      * @param array<string, array<string, mixed>> $discoveredModules
      *
@@ -163,27 +165,8 @@ final class ModuleManager
             return self::$dbModuleStatesCache;
         }
 
-        $states         = [];
-        $pendingSeeders = [];
-
-        try {
-            $db = \Config\Database::connect();
-            if (! $db->tableExists('systemmodules')) {
-                self::$dbModuleStatesCache = [];
-
-                return [];
-            }
-
-            $rows           = self::getRawSystemModulesRows($db);
-            $hydrated       = ModuleSyncSetupLibrary::hydrateDbModuleStates($discoveredModules, $rows, $db);
-            $states         = $hydrated['states'];
-            $pendingSeeders = $hydrated['pendingSeeders'];
-        } catch (\Throwable $e) {
-            $states = [];
-        }
-
-        self::$dbModuleStatesCache = $states;
-        ModuleSyncSetupLibrary::runPendingSeeders($pendingSeeders);
+        $rows                      = self::getRawSystemModulesRows();
+        self::$dbModuleStatesCache = ModuleSyncSetupLibrary::hydrateDbModuleStates($discoveredModules, $rows);
 
         return self::$dbModuleStatesCache;
     }
@@ -287,8 +270,7 @@ final class ModuleManager
             self::$isResolvingEnabled = true;
 
             try {
-                $db                       = \Config\Database::connect();
-                $rows                     = self::getRawSystemModulesRows($db);
+                $rows                     = self::getRawSystemModulesRows();
                 $lookup                   = ModuleDiscoveryLibrary::buildEnabledLookupFromRows($rows, self::REQUIRED_CORE_MODULES);
                 self::$enabledLookupCache = $lookup;
                 ModuleDiscoveryLibrary::writeEnabledLookupCacheFile($lookup);

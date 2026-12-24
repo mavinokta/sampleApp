@@ -90,13 +90,17 @@ final class IpGuardFilter implements FilterInterface
             return;
         }
 
+        IpStrikeBoxLibrary::resetRequestFlag();
+
+        $ctx  = RequestContext::current();
         $ip   = (string) ($request->getIPAddress() ?: '127.0.0.1');
-        $path = RequestContext::current()->normalizedPath($request);
+        $path = $ctx->normalizedPath($request);
 
         $ban = IpStrikeBoxLibrary::isBlocked($ip);
         if ($ban !== null) {
-            $isRecoveryPath       = $this->isRecoveryPath($path);
-            $isSuperAdminRecovery = $isRecoveryPath && IpStrikeBoxLibrary::isCurrentActorExemptSuperadmin();
+            $isSuperAdminRecovery = $ctx->hasSessionCookie($request)
+                && $this->isRecoveryPath($path)
+                && IpStrikeBoxLibrary::isCurrentActorExemptSuperadmin();
 
             if (! $isSuperAdminRecovery) {
                 return $this->buildTooManyRequestsResponse($request, (int) ($ban['retry_after'] ?? 60), true);
@@ -232,7 +236,7 @@ final class IpGuardFilter implements FilterInterface
     private function buildTooManyRequestsResponse(RequestInterface $request, int $retryAfter, bool $isAutoBan): ResponseInterface
     {
         $ctx = RequestContext::current();
-        $ctx->syncLocale($request);
+        $ctx->syncLightweightLocale($request);
 
         $minutes = max(1, (int) ceil($retryAfter / 60));
         $message = $isAutoBan

@@ -144,13 +144,13 @@ final class Registrar
     }
 
     /**
-     * Registers SettingsMng filters (`core_runtime`, `ip_guard`, `csp_guard`, `maintenance`, `throttle`, `host_scope`) into `Config\Filters`.
+     * Registers SettingsMng filters (`ip_guard`, `core_runtime`, `csp_guard`, `maintenance`, `throttle`, `host_scope`) into `Config\Filters`.
      *
-     * Places `core_runtime`, `ip_guard`, and `csp_guard` in `$required['before']` and
-     * `secureheaders`, `csp_guard`, and `ip_guard` in `$required['after']`. Required before filters also run
-     * for unrouted URIs (locale sync, IP auto-ban/404 strikes, `POST /csp-report`), while required after filters
-     * (OWASP/CSP headers) apply to every Response including filter short-circuits (`401`/`403`/`429`/`503`) and
-     * 404 pages rendered through `ThemeMng`'s official `Config\Routing::$override404` handler.
+     * Places `ip_guard` ahead of `core_runtime` and `csp_guard` in `$required['before']` (`ban -> rate-limit -> locale`)
+     * so banned or flooding traffic is rejected before hitting runtime locale/settings or bootstrap snapshot checks.
+     * Places `secureheaders`, `csp_guard`, and `ip_guard` in `$required['after']` so OWASP/CSP headers and 404 strikes
+     * apply to every Response including filter short-circuits (`401`/`403`/`429`/`503`) and 404 pages rendered through
+     * `ThemeMng`'s official `Config\Routing::$override404` handler.
      *
      * @return array{aliases: array<string, class-string>, required: array{before: list<string>, after: list<string>}, globals: array{before: list<string>, after: list<string>}, methods: array<string, list<string>>}
      */
@@ -170,8 +170,8 @@ final class Registrar
                 'before' => [
                     'forcehttps',
                     'pagecache',
-                    'core_runtime',
                     'ip_guard',
+                    'core_runtime',
                     'csp_guard',
                 ],
                 'after' => [

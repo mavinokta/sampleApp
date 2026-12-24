@@ -433,15 +433,30 @@ final class ModuleMngSelfTestHelperLibrary
             $globalsBefore  = (array) ($filtersCfg->globals['before'] ?? []);
             $regPaths       = (array) ($filtersCfg->filters['legal_register_guard']['before'] ?? []);
             $csrfPaths      = (array) ($filtersCfg->filters['csrf']['before'] ?? []);
-            $filtersOk      = ($filtersCfg->aliases['legal_register_guard'] ?? null) === [CSRF::class, LegalConsentFilter::class]
+            $ipGuardPos  = array_search('ip_guard', $requiredBefore, true);
+            $coreRunPos  = array_search('core_runtime', $requiredBefore, true);
+            $filtersOk   = ($filtersCfg->aliases['legal_register_guard'] ?? null) === [CSRF::class, LegalConsentFilter::class]
                 && in_array('register', $regPaths, true)
                 && in_array('register/*', $regPaths, true)
                 && ! in_array('register', $csrfPaths, true)
                 && in_array('login', $csrfPaths, true)
-                && in_array('core_runtime', $requiredBefore, true)
-                && in_array('ip_guard', $requiredBefore, true)
+                && $ipGuardPos !== false
+                && $coreRunPos !== false
+                && $ipGuardPos < $coreRunPos
                 && in_array('csp_guard', $requiredBefore, true)
                 && in_array('host_scope', $globalsBefore, true);
+
+            $hydrateRef    = new \ReflectionMethod(ModuleSyncSetupLibrary::class, 'hydrateDbModuleStates');
+            $synthStates   = ModuleSyncSetupLibrary::hydrateDbModuleStates([
+                'settingsmng' => ['key' => 'settingsmng', 'folder' => 'SettingsMng', 'isCore' => true, 'title' => 'Settings', 'version' => '1.0.0'],
+            ], []);
+            $readPathPure  = $hydrateRef->getNumberOfParameters() === 2
+                && ! method_exists(ModuleSyncSetupLibrary::class, 'runPendingSeeders')
+                && ($synthStates['settingsmng']['is_core'] ?? 0) === 1
+                && ModuleTopologyLibrary::resolveModuleKeyForRoute('settings/save') === 'settingsmng'
+                && ModuleTopologyLibrary::resolveModuleKeyForFolder('SettingsMng') === 'settingsmng'
+                && is_array(\Modules\ModuleMng\Models\SystemModuleModel::getCachedAllRows());
+            $filtersOk = $filtersOk && $readPathPure;
 
             $excCfg      = config(Exceptions::class);
             $traceMask   = (array) ($excCfg->sensitiveDataInTrace ?? []);

@@ -63,6 +63,13 @@ final class ModuleDiscoveryLibrary
     private static array $manifestPrefixesCache = [];
 
     /**
+     * Per-request memoized snapshot of `writable/modules/enabled_modules_map.json` avoiding duplicate file reads.
+     *
+     * @var array{loaded: bool, entry: array{modules: array<string, bool>, stale: bool}|null}|null
+     */
+    private static ?array $enabledFileSnapshot = null;
+
+    /**
      * Returns whether database connectivity already failed during the current request.
      *
      * @return bool
@@ -91,11 +98,13 @@ final class ModuleDiscoveryLibrary
     {
         self::$dbUnavailableForRequest = false;
         self::$manifestPrefixesCache   = [];
+        self::$enabledFileSnapshot     = null;
+        ModuleTopologyLibrary::resetRequestState();
     }
 
     /**
      * Collects normalized route prefixes declared under `$manifestKey` (`banRecoveryPrefixes`,
-     * `publicBypassPrefixes`, etc.) across all currently installed and enabled modules.
+     * `publicBypassPrefixes`, etc.) across all currently installed and enabled modules without DB queries.
      *
      * @param string $manifestKey Manifest array key holding lowercase route prefixes
      *
@@ -107,25 +116,12 @@ final class ModuleDiscoveryLibrary
             return self::$manifestPrefixesCache[$manifestKey];
         }
 
-        if (self::$dbUnavailableForRequest) {
-            return [];
-        }
-
-        $prefixes = [];
         try {
-            foreach (ModuleManager::getInstalledModules() as $mod) {
-                foreach ((array) ($mod[$manifestKey] ?? []) as $rawPrefix) {
-                    $clean = trim(strtolower((string) $rawPrefix), '/');
-                    if ($clean !== '') {
-                        $prefixes[] = $clean;
-                    }
-                }
-            }
+            $unique = ModuleTopologyLibrary::getActiveManifestPrefixes($manifestKey);
         } catch (\Throwable $e) {
             return [];
         }
 
-        $unique                                    = array_values(array_unique($prefixes));
         self::$manifestPrefixesCache[$manifestKey] = $unique;
 
         return $unique;
@@ -141,15 +137,8 @@ final class ModuleDiscoveryLibrary
      */
     public static function isProtectedLifecycleModule(string $moduleKey): bool
     {
-        $key = strtolower(trim($moduleKey));
-        if ($key === '') {
-            return false;
-        }
-
         try {
-            $all = ModuleManager::getAllDiscoveredModules();
-
-            return ! empty($all[$key]['protectedLifecycle']);
+            return ModuleTopologyLibrary::isProtectedLifecycleModule($moduleKey);
         } catch (\Throwable $e) {
             return false;
         }
@@ -248,10 +237,13 @@ final class ModuleDiscoveryLibrary
     public static function clearManifestCache(): void
     {
         self::$manifestPrefixesCache = [];
+        self::$enabledFileSnapshot   = null;
+        ModuleTopologyLibrary::clearCache();
 
         try {
             $cache = cache();
-            $cache->deleteMatching('module_manifests_v1_*');
+            $cache->deleteMatching('module_manifests_*');
+            $cache->delete(\Modules\ModuleMng\Models\SystemModuleModel::CACHE_KEY);
             foreach (array_unique(['tr', 'en', 'de', self::resolveActiveLocale()]) as $loc) {
                 $cache->delete('module_manifests_v1_' . $loc);
             }
@@ -299,13 +291,21 @@ final class ModuleDiscoveryLibrary
      */
     public static function readEnabledLookupCache(): ?array
     {
+        if (self::$enabledFileSnapshot !== null) {
+            return self::$enabledFileSnapshot['entry'];
+        }
+
         $path = self::enabledCacheFilePath();
         if (! is_file($path)) {
+            self::$enabledFileSnapshot = ['loaded' => true, 'entry' => null];
+
             return null;
         }
 
         $decoded = json_decode((string) @file_get_contents($path), true);
         if (! is_array($decoded) || ! is_array($decoded['modules'] ?? null)) {
+            self::$enabledFileSnapshot = ['loaded' => true, 'entry' => null];
+
             return null;
         }
 
@@ -317,10 +317,13 @@ final class ModuleDiscoveryLibrary
             }
         }
 
-        return [
+        $entry = [
             'modules' => $modules,
             'stale'   => $generatedAt <= 0 || (time() - $generatedAt) > self::BOOTSTRAP_MAP_TTL,
         ];
+        self::$enabledFileSnapshot = ['loaded' => true, 'entry' => $entry];
+
+        return $entry;
     }
 
     /**
@@ -350,6 +353,14 @@ final class ModuleDiscoveryLibrary
                 @unlink($tmpFile);
             }
         }
+
+        self::$enabledFileSnapshot = [
+            'loaded' => true,
+            'entry'  => [
+                'modules' => $lookup,
+                'stale'   => false,
+            ],
+        ];
 
         $legacyPhp = WRITEPATH . 'cache' . DIRECTORY_SEPARATOR . 'enabled_modules_map.php';
         if (is_file($legacyPhp)) {
@@ -492,8 +503,21 @@ final class ModuleDiscoveryLibrary
      */
     public static function scanManifestsOnDisk(?string $explicitLocale = null): array
     {
-        $rawLocale  = $explicitLocale !== null && $explicitLocale !== '' ? strtolower($explicitLocale) : self::resolveActiveLocale();
-        $safeLocale = preg_replace('/[^a-z0-9_-]/', '', $rawLocale) ?: 'tr';
+        $rawLocale    = $explicitLocale !== null && $explicitLocale !== '' ? strtolower($explicitLocale) : self::resolveActiveLocale();
+        $safeLocale   = preg_replace('/[^a-z0-9_-]/', '', $rawLocale) ?: 'tr';
+        $cacheKey     = 'module_manifests_v1_' . $safeLocale;
+        $isProduction = defined('ENVIRONMENT') && ENVIRONMENT === 'production';
+
+        if ($isProduction) {
+            try {
+                $cached = cache()->get($cacheKey);
+                if (is_array($cached) && is_array($cached['modules'] ?? null)) {
+                    return $cached['modules'];
+                }
+            } catch (\Throwable $e) {
+                // Proceed to disk scan when cache driver is unavailable
+            }
+        }
 
         $modulesPath = APPPATH . 'Modules';
         $dirs        = is_dir($modulesPath) ? (scandir($modulesPath) ?: []) : [];
@@ -523,15 +547,16 @@ final class ModuleDiscoveryLibrary
             }
         }
         $fingerprint = md5($safeLocale . '|' . implode('|', $sigParts));
-        $cacheKey    = 'module_manifests_v1_' . $safeLocale;
 
-        try {
-            $cached = cache()->get($cacheKey);
-            if (is_array($cached) && ($cached['fingerprint'] ?? '') === $fingerprint && is_array($cached['modules'] ?? null)) {
-                return $cached['modules'];
+        if (! $isProduction) {
+            try {
+                $cached = cache()->get($cacheKey);
+                if (is_array($cached) && ($cached['fingerprint'] ?? '') === $fingerprint && is_array($cached['modules'] ?? null)) {
+                    return $cached['modules'];
+                }
+            } catch (\Throwable $e) {
+                // Proceed to disk scan when cache driver is unavailable
             }
-        } catch (\Throwable $e) {
-            // Proceed to disk scan when cache driver is unavailable
         }
 
         $modules     = [];

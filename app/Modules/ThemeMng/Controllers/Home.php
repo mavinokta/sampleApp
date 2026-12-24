@@ -250,7 +250,7 @@ final class Home extends WebBaseController
      */
     public function show404(string $message = ''): ResponseInterface|string
     {
-        $this->response->setStatusCode(404);
+        $this->response->noCache()->setStatusCode(404);
 
         if (RequestContext::current()->wantsJson($this->request)) {
             return $this->response->setJSON([
@@ -261,7 +261,52 @@ final class Home extends WebBaseController
             ]);
         }
 
+        if ($this->isLightweightProbe404()) {
+            return $this->response
+                ->setContentType('text/plain', 'UTF-8')
+                ->setBody('404 Not Found');
+        }
+
         return $this->render('Modules\ThemeMng\Views\errors\html\error_404', ['message' => $message], ['saveData' => false]);
+    }
+
+    /**
+     * Determines whether a 404 request targets a static asset, dotfile, scanner script probe,
+     * `HEAD` request, or non-HTML `Accept` resource so it can be answered with a lightweight
+     * `text/plain` 404 response without rendering HTML layouts or querying settings/views.
+     *
+     * @return bool
+     */
+    private function isLightweightProbe404(): bool
+    {
+        if (strtoupper($this->request->getMethod()) === 'HEAD') {
+            return true;
+        }
+
+        $normPath = RequestContext::current()->normalizedPath($this->request);
+        if ($normPath !== '') {
+            if (str_starts_with($normPath, '.') || str_contains($normPath, '/.')) {
+                return true;
+            }
+
+            $lastSeg = (string) substr($normPath, (int) strrpos('/' . $normPath, '/'));
+            if (preg_match('/\.(?:ico|png|jpe?g|gif|webp|svg|avif|css|m?js|map|woff2?|ttf|eot|otf|txt|xml|json|webmanifest|pdf|zip|tar|gz|sql|bak|env|ini|log|ya?ml|phtml|php|aspx?|jsp|cgi|sh)$/i', $lastSeg) === 1) {
+                return true;
+            }
+        }
+
+        $accept = strtolower(trim($this->request->getHeaderLine('Accept')));
+        if ($accept !== '' && ! str_contains($accept, 'text/html') && ! str_contains($accept, 'application/xhtml+xml')) {
+            if (! str_contains($accept, '*/*')) {
+                return true;
+            }
+
+            if (preg_match('#^\s*(?:image/|text/css|audio/|video/|font/|application/(?:javascript|x-javascript|wasm))#i', $accept) === 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -568,7 +613,7 @@ final class Home extends WebBaseController
     {
         $rawTheme      = $this->request->getGet('theme');
         $overrideTheme = is_string($rawTheme) && trim($rawTheme) !== '' ? strtolower(trim($rawTheme)) : null;
-        $publicCtx     = LayoutViewData::resolvePublicContext(null, $overrideTheme);
+        $publicCtx     = LayoutViewData::resolvePublicContext(null, $overrideTheme, false);
         $svg           = (string) ($publicCtx['faviconSvg'] ?? '');
         if ($svg === '') {
             $svg = BrandFaviconSvgLibrary::buildSvg(

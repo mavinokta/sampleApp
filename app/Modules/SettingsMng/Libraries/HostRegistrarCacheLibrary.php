@@ -37,6 +37,45 @@ final class HostRegistrarCacheLibrary
     public const BOOTSTRAP_HOSTS_TTL = 300;
 
     /**
+     * Per-request memoized payload of `host_profiles_allowed.json` avoiding duplicate file reads.
+     *
+     * @var array{loaded: bool, data: array<string, mixed>|null}|null
+     */
+    private static ?array $cachedFilePayload = null;
+
+    /**
+     * Resets the per-request memoized JSON file snapshot (safe for FrankenPHP Worker Mode).
+     *
+     * @return void
+     */
+    public static function resetRequestState(): void
+    {
+        self::$cachedFilePayload = null;
+    }
+
+    /**
+     * Reads and caches the decoded allowed-host JSON snapshot once per request.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function readCacheFilePayload(): ?array
+    {
+        if (self::$cachedFilePayload !== null) {
+            return self::$cachedFilePayload['data'];
+        }
+
+        $cacheFile = self::cacheFilePath();
+        $decoded   = ($cacheFile !== '' && is_file($cacheFile))
+            ? json_decode((string) @file_get_contents($cacheFile), true)
+            : null;
+        $data = is_array($decoded) ? $decoded : null;
+
+        self::$cachedFilePayload = ['loaded' => true, 'data' => $data];
+
+        return $data;
+    }
+
+    /**
      * Returns the absolute path of the allowed-host JSON file (empty string when `WRITEPATH` is undefined).
      *
      * @return string
@@ -109,10 +148,11 @@ final class HostRegistrarCacheLibrary
             if (! is_dir($cacheDir)) {
                 @mkdir($cacheDir, 0775, true);
             }
-            $encoded = json_encode([
+            $payloadData = [
                 'generated_at' => time(),
                 'patterns'     => array_values(array_unique($patterns)),
-            ], JSON_UNESCAPED_SLASHES);
+            ];
+            $encoded = json_encode($payloadData, JSON_UNESCAPED_SLASHES);
             if (is_string($encoded)) {
                 $tmpFile = $cacheFile . '.' . bin2hex(random_bytes(4)) . '.tmp';
                 if (@file_put_contents($tmpFile, $encoded, LOCK_EX) !== false) {
@@ -121,6 +161,7 @@ final class HostRegistrarCacheLibrary
                     }
                 }
             }
+            self::$cachedFilePayload = ['loaded' => true, 'data' => $payloadData];
         } catch (\Throwable $e) {
             // Non-fatal: .env app.allowedHostnames fallback still remains active
         }
@@ -133,13 +174,12 @@ final class HostRegistrarCacheLibrary
      */
     public static function isAllowedHostsCacheStale(): bool
     {
-        $cacheFile = self::cacheFilePath();
-        if ($cacheFile === '' || ! is_file($cacheFile)) {
+        $decoded = self::readCacheFilePayload();
+        if ($decoded === null) {
             return false;
         }
 
-        $decoded     = json_decode((string) @file_get_contents($cacheFile), true);
-        $generatedAt = is_array($decoded) ? (int) ($decoded['generated_at'] ?? 0) : 0;
+        $generatedAt = (int) ($decoded['generated_at'] ?? 0);
 
         return $generatedAt <= 0 || (time() - $generatedAt) > self::BOOTSTRAP_HOSTS_TTL;
     }
@@ -234,10 +274,7 @@ final class HostRegistrarCacheLibrary
             }
         }
 
-        $cacheFile = self::cacheFilePath();
-        $decoded = ($cacheFile !== '' && is_file($cacheFile))
-            ? json_decode((string) @file_get_contents($cacheFile), true)
-            : null;
+        $decoded = self::readCacheFilePayload();
 
         if (is_array($decoded) && is_array($decoded['patterns'] ?? null)) {
             $currentHttpHost = self::extractStrictCurrentHost($httpHostOverride);

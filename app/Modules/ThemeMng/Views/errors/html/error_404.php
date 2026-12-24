@@ -7,7 +7,7 @@
  * @var \CodeIgniter\Debug\ExceptionHandler $this
  * @var string|null                         $message Internal exception message (shown only outside production)
  */
-    $pubCtx     = \Modules\ThemeMng\Libraries\LayoutViewData::resolvePublicContext();
+    $pubCtx     = \Modules\ThemeMng\Libraries\LayoutViewData::resolvePublicContext(null, null, false);
     $activeLang = $pubCtx['activeLang'];
     $siteColorTheme = (string) ($pubCtx['siteColorTheme'] ?? 'Blue_Theme');
     $siteTitle  = $pubCtx['siteTitle'];

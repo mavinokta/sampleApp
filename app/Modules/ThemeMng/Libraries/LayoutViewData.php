@@ -54,6 +54,23 @@ final class LayoutViewData
     private static bool $hybridShutdownRegistered = false;
 
     /**
+     * Per-request memoized Vite manifest asset paths avoiding repeated `manifest.json` disk reads.
+     *
+     * @var array{hasCss: bool, css: list<string>, js: string}|null
+     */
+    private static ?array $viteAssetsCache = null;
+
+    /**
+     * Clears the memoized Vite manifest asset cache (called on `system.cache_cleared` / test reset).
+     *
+     * @return void
+     */
+    public static function clearViteAssetsCache(): void
+    {
+        self::$viteAssetsCache = null;
+    }
+
+    /**
      * Activates temporary HTML fallback rendering for a single Vue 3 hybrid-fallback request
      * and guarantees restoration even when an exception skips `post_system`.
      *
@@ -375,9 +392,13 @@ final class LayoutViewData
      */
     public static function resolveViteAssets(): array
     {
-        $css    = [];
-        $js     = 'assets/index-CyxgTleD.js';
-        $mPath  = FCPATH . 'dist/.vite/manifest.json';
+        if (self::$viteAssetsCache !== null) {
+            return self::$viteAssetsCache;
+        }
+
+        $css   = [];
+        $js    = 'assets/index-CyxgTleD.js';
+        $mPath = FCPATH . 'dist/.vite/manifest.json';
         if (is_file($mPath)) {
             $manifest = json_decode((string) file_get_contents($mPath), true);
             if (! empty($manifest['index.html']['css']) && is_array($manifest['index.html']['css'])) {
@@ -390,11 +411,13 @@ final class LayoutViewData
             }
         }
 
-        return [
+        self::$viteAssetsCache = [
             'hasCss' => $css !== [],
             'css'    => $css,
             'js'     => $js,
         ];
+
+        return self::$viteAssetsCache;
     }
 
     /**
@@ -412,14 +435,16 @@ final class LayoutViewData
      * Resolves all shared context variables for public, landing, auth, logo, and maintenance views
      * so that View templates remain 100% free of `service('request')` and Model queries (`outgoing/views.html`).
      *
-     * @param string|null $explicitLogoHref Optional explicit logo URL override
-     * @param string|null $overrideTheme    Optional route-level landing theme override
+     * @param string|null $explicitLogoHref  Optional explicit logo URL override
+     * @param string|null $overrideTheme     Optional route-level landing theme override
+     * @param bool        $includePageEvents When false, skips `landing.public_context`, `auth.footer`,
+     *                                       and `auth.register_form` events (used by error pages, logo, and favicon)
      *
      * @return array<string, mixed>
      */
-    public static function resolvePublicContext(?string $explicitLogoHref = null, ?string $overrideTheme = null): array
+    public static function resolvePublicContext(?string $explicitLogoHref = null, ?string $overrideTheme = null, bool $includePageEvents = true): array
     {
-        return PublicLayoutContextLibrary::resolvePublicContext($explicitLogoHref, $overrideTheme);
+        return PublicLayoutContextLibrary::resolvePublicContext($explicitLogoHref, $overrideTheme, $includePageEvents);
     }
 
     /**

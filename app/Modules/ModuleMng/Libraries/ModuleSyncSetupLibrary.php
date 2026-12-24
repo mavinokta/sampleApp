@@ -111,26 +111,6 @@ final class ModuleSyncSetupLibrary
     }
 
     /**
-     * Executes deferred core module seeders discovered during initial state hydration.
-     *
-     * @param list<string> $seederClasses FQCN list of Seeder classes
-     *
-     * @return void
-     */
-    public static function runPendingSeeders(array $seederClasses): void
-    {
-        foreach ($seederClasses as $seederClass) {
-            if (is_string($seederClass) && $seederClass !== '' && class_exists($seederClass)) {
-                try {
-                    \Config\Database::seeder()->call($seederClass);
-                } catch (\Throwable $e) {
-                    log_message('error', '[ModuleManager] Core seeder failed (' . $seederClass . '): ' . $e->getMessage());
-                }
-            }
-        }
-    }
-
-    /**
      * Synchronize or reset a module's SQL tables (`sql`), sidebar menu items (`menu`),
      * or RBAC permissions (`rbac`).
      *
@@ -377,20 +357,21 @@ final class ModuleSyncSetupLibrary
     }
 
     /**
-     * Hydrate installed module records from `systemmodules` SQL table and auto-seed mandatory core modules.
+     * Hydrates module states purely in memory from `systemmodules` rows and manifest defaults.
+     * Never performs database writes (`INSERT`/`UPDATE`), `SHOW TABLES`, or seeder execution on read paths;
+     * persistent core module registration and seeding belong strictly to `php spark app:install` and
+     * `ModuleLifecycleLibrary::installModule()`.
      *
-     * @param array<string, array<string, mixed>>  $discoveredModules
-     * @param list<array<string, mixed>>           $rawRows
-     * @param \CodeIgniter\Database\BaseConnection $db
+     * @param array<string, array<string, mixed>> $discoveredModules Discovered module manifests
+     * @param list<array<string, mixed>>          $rawRows           Raw `systemmodules` rows
      *
-     * @return array{states: array<string, array<string, mixed>>, pendingSeeders: list<string>}
+     * @return array<string, array<string, mixed>>
      */
-    public static function hydrateDbModuleStates(array $discoveredModules, array $rawRows, \CodeIgniter\Database\BaseConnection $db): array
+    public static function hydrateDbModuleStates(array $discoveredModules, array $rawRows): array
     {
-        $states         = [];
-        $pendingSeeders = [];
-        $byFolder       = [];
-        $byKey          = [];
+        $states   = [];
+        $byFolder = [];
+        $byKey    = [];
 
         foreach ($rawRows as $r) {
             $byFolder[strtolower((string) ($r['folder'] ?? ''))]   = $r;
@@ -404,15 +385,13 @@ final class ModuleSyncSetupLibrary
 
             if ($row !== null) {
                 if (($row['description'] ?? null) === null) {
-                    $initUpdate = [
+                    $row = array_merge($row, [
                         'description' => (string) ($mod['description'] ?? ''),
                         'icon'        => (string) ($mod['icon'] ?? 'box'),
                         'color'       => (string) ($mod['color'] ?? 'brand'),
                         'site_title'  => (string) ($mod['landing']['siteTitle'] ?? ($row['title'] ?? $mod['title'] ?? '')),
                         'site_slogan' => (string) ($mod['landing']['siteSlogan'] ?? ''),
-                    ];
-                    $db->table('systemmodules')->where('id', $row['id'])->update($initUpdate);
-                    $row = array_merge($row, $initUpdate);
+                    ]);
                 }
                 $states[$key] = $row;
                 continue;
@@ -422,8 +401,8 @@ final class ModuleSyncSetupLibrary
                 continue;
             }
 
-            $now     = date('Y-m-d H:i:s');
-            $seedRow = [
+            $now          = date('Y-m-d H:i:s');
+            $states[$key] = [
                 'folder'              => $folder,
                 'module_key'          => $key,
                 'title'               => (string) ($mod['title'] ?? $mod['name'] ?? ucfirst($key)),
@@ -446,33 +425,9 @@ final class ModuleSyncSetupLibrary
                 'created_at'          => $now,
                 'updated_at'          => $now,
             ];
-
-            $tablesReady = true;
-            foreach ((array) ($mod['tables'] ?? []) as $tblName) {
-                if (is_string($tblName) && $tblName !== '' && ! $db->tableExists($tblName)) {
-                    $tablesReady = false;
-                    break;
-                }
-            }
-
-            if (! $tablesReady) {
-                $states[$key] = $seedRow;
-                continue;
-            }
-
-            $db->table('systemmodules')->ignore(true)->insert($seedRow);
-            $states[$key] = $seedRow;
-
-            if ($db->affectedRows() > 0) {
-                foreach ((array) ($mod['seeders'] ?? (! empty($mod['seeder']) ? [$mod['seeder']] : [])) as $seederClass) {
-                    if (is_string($seederClass) && $seederClass !== '') {
-                        $pendingSeeders[] = $seederClass;
-                    }
-                }
-            }
         }
 
-        return ['states' => $states, 'pendingSeeders' => $pendingSeeders];
+        return $states;
     }
 
     /**
