@@ -30,7 +30,7 @@ final class BiblioCategoryValidation
     {
         return [
             'name' => [
-                'label' => lang('Category.category_name'),
+                'label' => 'Category.category_name',
                 'rules' => [
                     'required',
                     'min_length[2]',
@@ -69,12 +69,38 @@ final class BiblioCategoryValidation
                 ],
             ],
             'description' => [
-                'label'  => lang('Category.category_description'),
-                'rules'  => 'permit_empty|max_length[1000]',
+                'label'  => 'Category.category_description',
+                'rules'  => ['permit_empty', 'max_length[1000]'],
                 'errors' => [
                     'max_length' => 'Category.validation.description.max_length',
                 ],
             ],
         ];
+    }
+
+    /**
+     * Normalizes raw POST input before validation: trims scalar fields, converts
+     * empty arrays to empty strings, and preserves non-empty arrays so CI4
+     * `StrictRules` rejects malformed payloads with HTTP 422.
+     *
+     * @param array<string, mixed> $input Raw request input
+     *
+     * @return array<string, mixed>
+     */
+    public static function normalizeInput(array $input): array
+    {
+        $out = [];
+        foreach (['name', 'description'] as $field) {
+            $raw = $input[$field] ?? '';
+            if (is_array($raw)) {
+                $out[$field] = $raw === [] ? '' : $raw;
+            } elseif (is_scalar($raw)) {
+                $out[$field] = trim(strip_tags((string) $raw));
+            } else {
+                $out[$field] = '';
+            }
+        }
+
+        return $out;
     }
 }

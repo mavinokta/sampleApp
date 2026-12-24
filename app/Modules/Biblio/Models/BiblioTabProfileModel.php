@@ -6,6 +6,7 @@ namespace Modules\Biblio\Models;
 
 use CodeIgniter\Model;
 use Modules\Biblio\Entities\BiblioTabProfile;
+use Modules\Biblio\Libraries\BiblioBookService;
 use Modules\Biblio\Validation\BiblioTabProfileValidation;
 
 /**
@@ -245,13 +246,7 @@ final class BiblioTabProfileModel extends Model
             return ['success' => false, 'code' => 422, 'message' => lang('BiblioAddTabs.profile_tab.invalid_user_err')];
         }
 
-        $allowed  = ['member_card_no', 'favorite_category_id', 'favorite_author_id', 'reading_goal_annual', 'curator_notes'];
-        $rawInput = [];
-        foreach ($allowed as $col) {
-            $rawInput[$col] = isset($inputData[$col]) && is_scalar($inputData[$col])
-                ? trim(strip_tags((string) $inputData[$col]))
-                : '';
-        }
+        $rawInput = BiblioTabProfileValidation::normalizeInput($inputData);
 
         if ($rawInput['member_card_no'] === '') {
             $rawInput['member_card_no'] = sprintf('BIB-%s-%04d', date('Y'), $userId);
@@ -267,31 +262,28 @@ final class BiblioTabProfileModel extends Model
         }
 
         $saveRow = [
-            'member_card_no'       => $rawInput['member_card_no'],
+            'member_card_no'       => (string) $rawInput['member_card_no'],
             'favorite_category_id' => $rawInput['favorite_category_id'] === '' ? null : (int) $rawInput['favorite_category_id'],
             'favorite_author_id'   => $rawInput['favorite_author_id'] === '' ? null : (int) $rawInput['favorite_author_id'],
-            'reading_goal_annual'  => $rawInput['reading_goal_annual'] === '' ? null : (int) $rawInput['reading_goal_annual'],
-            'curator_notes'        => $rawInput['curator_notes'] === '' ? null : $rawInput['curator_notes'],
+            'reading_goal_annual'  => $rawInput['reading_goal_annual'] === '' ? 12 : (int) $rawInput['reading_goal_annual'],
+            'curator_notes'        => $rawInput['curator_notes'] === '' ? null : (string) $rawInput['curator_notes'],
         ];
-        $expectedUpdatedAt = trim((string) ($inputData['expected_updated_at'] ?? ''));
+        $expectedUpdatedAt = $inputData['expected_updated_at'] ?? '';
 
         $this->db->transBegin();
         try {
             $existing = $this->findByUserId($userId);
-            if ($existing !== null) {
-                $currentUpdatedAt = trim((string) ($existing['updated_at'] ?? ''));
-                if ($expectedUpdatedAt !== '' && $currentUpdatedAt !== '' && $expectedUpdatedAt !== $currentUpdatedAt) {
-                    $this->db->transRollback();
-                    $freshConflict = $this->getProfileTabData($userId, $scope);
+            if ($existing !== null && BiblioBookService::hasConcurrencyConflict($existing['updated_at'] ?? null, $expectedUpdatedAt)) {
+                $this->db->transRollback();
+                $freshConflict = $this->getProfileTabData($userId, $scope);
 
-                    return [
-                        'success'  => false,
-                        'code'     => 409,
-                        'conflict' => true,
-                        'message'  => lang('BiblioAddTabs.profile_tab.conflict_err'),
-                        'values'   => $freshConflict['values'],
-                    ];
-                }
+                return [
+                    'success'  => false,
+                    'code'     => 409,
+                    'conflict' => true,
+                    'message'  => lang('BiblioAddTabs.profile_tab.conflict_err'),
+                    'values'   => $freshConflict['values'],
+                ];
             }
 
             $this->saveByUserId($userId, $saveRow);
@@ -301,9 +293,7 @@ final class BiblioTabProfileModel extends Model
             }
             $this->db->transCommit();
         } catch (\Throwable $e) {
-            if ($this->db->transStatus() !== false) {
-                $this->db->transRollback();
-            }
+            $this->db->transRollback();
             log_message('error', '[BiblioTabProfileModel::saveProfileTabData] ' . $e->getMessage());
 
             return ['success' => false, 'code' => 500, 'message' => rtrim(lang('BiblioAddTabs.profile_tab.save_error_prefix'), ': ')];

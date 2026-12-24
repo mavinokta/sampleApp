@@ -269,6 +269,12 @@ final class ActivityLogModel extends Model
             $details = $rawJson !== ''
                 ? (json_decode($rawJson, true) ?? [])
                 : [];
+            if (is_array($details)) {
+                unset($details['_integrity']);
+            }
+            $safeRawJson = is_array($details) && $details !== []
+                ? (string) json_encode($details, JSON_UNESCAPED_UNICODE)
+                : '';
             if (! empty($details['changes']) && is_array($details['changes'])) {
                 foreach ($details['changes'] as $f => $diff) {
                     if (is_array($diff)) {
@@ -284,7 +290,7 @@ final class ActivityLogModel extends Model
                 }
             }
             $actionMeta         = self::resolveActionBadgeMeta((string) ($row['action'] ?? 'update'));
-            $row['raw_details'] = $rawJson;
+            $row['raw_details'] = $safeRawJson;
             $row['details']     = $details;
             $row['username']    = $row['username'] ?? lang('BiblioSystem.logs.system');
             $row['dotClass']    = $actionMeta['dotClass'];
@@ -406,7 +412,7 @@ final class ActivityLogModel extends Model
                 'badgeClass'  => 'badge-info',
                 'moduleLabel' => (string) lang('BiblioAddTabs.profile_tab.title'),
             ],
-            'system' => [
+            'biblio_system', 'system' => [
                 'badgeClass'  => 'badge-neutral',
                 'moduleLabel' => (string) lang('BiblioSystem.logs.system'),
             ],
@@ -418,25 +424,40 @@ final class ActivityLogModel extends Model
     }
 
     /**
-     * Validates an ORDER BY clause before it reaches the query builder.
+     * Validates an ORDER BY clause against syntax rules and an optional strict column whitelist
+     * before it reaches the query builder (`MDL-03`).
      *
-     * @param string $order       Requested ORDER BY clause
-     * @param string $callerClass Calling Model class name for warning logs
-     * @param string $fallback    Fallback clause when `$order` is rejected
+     * @param string       $order          Requested ORDER BY clause
+     * @param string       $callerClass    Calling Model class name for warning logs
+     * @param string       $fallback       Fallback clause when `$order` is rejected
+     * @param list<string> $allowedColumns Optional strict column whitelist (e.g. `['name', 'biblio_books.id']`)
      *
      * @return string Safe ORDER BY clause
      */
-    public static function sanitizeOrderClause(string $order, string $callerClass = self::class, string $fallback = ''): string
-    {
+    public static function sanitizeOrderClause(
+        string $order,
+        string $callerClass = self::class,
+        string $fallback = '',
+        array $allowedColumns = []
+    ): string {
         $order = trim($order);
         if ($order === '') {
             return $fallback;
         }
 
-        $pattern = '/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?(\s+(ASC|DESC))?$/i';
+        $pattern = '/^([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)(?:\s+(ASC|DESC))?$/i';
         foreach (explode(',', $order) as $part) {
-            if (! preg_match($pattern, trim($part))) {
+            $trimmedPart = trim($part);
+            if (! preg_match($pattern, $trimmedPart, $matches)) {
                 log_message('warning', 'Rejected unsafe ORDER BY clause in {class}: {order}', [
+                    'class' => $callerClass,
+                    'order' => $order,
+                ]);
+
+                return $fallback;
+            }
+            if ($allowedColumns !== [] && ! in_array($matches[1], $allowedColumns, true)) {
+                log_message('warning', 'Rejected non-whitelisted ORDER BY column in {class}: {order}', [
                     'class' => $callerClass,
                     'order' => $order,
                 ]);

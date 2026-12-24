@@ -86,7 +86,7 @@ final class CreateSampleTables extends Migration
                 'signature' => [
                     'type'       => 'VARCHAR',
                     'constraint' => 191,
-                    'null'       => true,
+                    'null'       => false,
                     'default'    => 'Hello World!',
                 ],
                 'note' => [

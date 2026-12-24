@@ -29,4 +29,5 @@ $flashPayload = $flashSuccess
     window.vueTotal = <?= (int) ($total ?? 0) ?>;
     window.vuePerPage = <?= (int) ($perPage ?? 10) ?>;
     window.vueSearch = <?= json_encode((string) ($search ?? ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;
+    window.vuePermissions = <?= json_encode(['canAutoPurge' => (bool) ($canAutoPurge ?? false), 'canTrash' => (bool) ($canTrash ?? false)], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 </script>

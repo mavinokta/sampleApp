@@ -15,6 +15,17 @@ use Modules\Biblio\Entities\BiblioAuthor;
  */
 final class BiblioAuthorModel extends Model
 {
+    /** @var list<string> Strict whitelist of sortable columns for `ORDER BY` validation (`MDL-03`) */
+    public const SORTABLE_COLUMNS = [
+        'id',
+        'name',
+        'biography',
+        'book_count',
+        'biblio_authors.id',
+        'biblio_authors.name',
+        'biblio_authors.biography',
+    ];
+
     /** @var string Database table name */
     protected $table = 'biblio_authors';
 
@@ -189,10 +200,12 @@ final class BiblioAuthorModel extends Model
         $safeLimit = min(max($limit, 1), 100);
         $safeStart = max(0, $start);
 
-        $this->select('biblio_authors.*, (SELECT COUNT(*) FROM biblio_books b WHERE b.author_id = biblio_authors.id AND b.deleted_at IS NULL) as book_count');
+        $booksTable   = $this->db->prefixTable('biblio_books');
+        $authorsTable = $this->db->prefixTable('biblio_authors');
+        $this->select("biblio_authors.*, (SELECT COUNT(*) FROM {$booksTable} b WHERE b.author_id = {$authorsTable}.id AND b.deleted_at IS NULL) as book_count");
         $this->applyFilters($search, $where);
 
-        $safeOrder = ActivityLogModel::sanitizeOrderClause($order, self::class, 'name ASC');
+        $safeOrder = ActivityLogModel::sanitizeOrderClause($order, self::class, 'name ASC', self::SORTABLE_COLUMNS);
         $this->orderBy($safeOrder)->orderBy('biblio_authors.id', 'ASC');
 
         return $this->findAll($safeLimit, $safeStart);

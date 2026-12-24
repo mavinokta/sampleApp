@@ -97,9 +97,9 @@ final class SampleProfileModel extends Model
         $defaultSignature = 'Hello World!';
         if (function_exists('setting')) {
             try {
-                $cfgGreeting = (string) (setting('Sample.defaultGreeting') ?? '');
+                $cfgGreeting = trim((string) (setting('Sample.defaultGreeting') ?? ''));
                 if ($cfgGreeting !== '') {
-                    $defaultSignature = $cfgGreeting;
+                    $defaultSignature = mb_substr($cfgGreeting, 0, 191);
                 }
             } catch (\Throwable $e) {
             }
@@ -169,14 +169,12 @@ final class SampleProfileModel extends Model
             return ['success' => false, 'code' => 422, 'message' => lang('SampleAddTabs.profile_tab.invalid_user_err')];
         }
 
-        $sig  = trim((string) ($inputData['signature'] ?? ''));
-        $note = trim((string) ($inputData['note'] ?? ''));
-
+        $normalized = SampleValidation::normalizeInput($inputData);
         $validation = Services::validation();
         $validation->reset();
         if (! $validation->setRules(SampleValidation::getProfileRules())->run([
-            'signature' => $sig,
-            'note'      => $note,
+            'signature' => $normalized['signature'] ?? '',
+            'note'      => $normalized['note'] ?? '',
         ])) {
             $errors   = $validation->getErrors();
             $firstErr = reset($errors) ?: lang('SampleAddTabs.profile_tab.validation_err');
@@ -184,12 +182,16 @@ final class SampleProfileModel extends Model
             return ['success' => false, 'code' => 422, 'message' => (string) $firstErr];
         }
 
+        $sig     = (string) ($normalized['signature'] ?? '');
+        $note    = (string) ($normalized['note'] ?? '');
         $saveRow = [
             'user_id'   => $userId,
             'signature' => $sig,
             'note'      => $note !== '' ? $note : null,
         ];
-        $expectedUpdatedAt = trim((string) ($inputData['expected_updated_at'] ?? ''));
+        $expectedUpdatedAt = is_string($normalized['expected_updated_at'] ?? null)
+            ? $normalized['expected_updated_at']
+            : '';
 
         $this->db->transBegin();
         try {

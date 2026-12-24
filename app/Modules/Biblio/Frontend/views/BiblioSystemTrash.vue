@@ -74,6 +74,15 @@ const autoPurgeModalOpen = ref(false)
 const purging = ref(false)
 const busy = ref(false)
 
+const ssrPerms = window.vuePermissions && typeof window.vuePermissions === 'object' ? window.vuePermissions : {}
+const permissions = ref({
+  canAutoPurge: Boolean(ssrPerms.canAutoPurge),
+  canViewLogs: Boolean(ssrPerms.canViewLogs)
+})
+if (window.vuePermissions !== undefined) {
+  window.vuePermissions = null
+}
+
 const selectedIds = ref([])
 /** Clears selected row IDs. @returns {void} */
 const clearSelection = () => {
@@ -160,6 +169,12 @@ const fetchTrash = async (mod = currentModule.value, { silent = false } = {}) =>
       items.value = rawRows.map((r) => normalizeTrashRow(r, resolvedMod, isbnLabel))
       totalRecords.value = Number(res.data.total ?? 0)
       counts.value = res.data.trashCounts || counts.value
+      if (res.data.permissions && typeof res.data.permissions === 'object') {
+        permissions.value = {
+          canAutoPurge: Boolean(res.data.permissions.canAutoPurge),
+          canViewLogs: Boolean(res.data.permissions.canViewLogs)
+        }
+      }
       biblioMemoryCache.trashCounts = { ...counts.value }
       if (page.value === 1 && !searchQuery.value.trim()) {
         biblioMemoryCache.trash[resolvedMod] = [...items.value]
@@ -274,6 +289,12 @@ const executeBulkAction = async (action) => {
     const res = await biblioHttp.post(BIBLIO_API.system.trashBulk(currentModule.value), params)
     if (res.data && res.data.success) {
       counts.value = res.data.trashCounts || counts.value
+      if (res.data.permissions && typeof res.data.permissions === 'object') {
+        permissions.value = {
+          canAutoPurge: Boolean(res.data.permissions.canAutoPurge),
+          canViewLogs: Boolean(res.data.permissions.canViewLogs)
+        }
+      }
       invalidateBiblioCache({ all: true })
       addToast({ type: 'success', title: action === 'restore' ? t('BiblioSystem.trash.restore') : t('Book.toast.delete.title'), message: res.data.message })
       clearSelection()
@@ -307,6 +328,12 @@ const handleRestore = async (item) => {
       selectedIds.value = selectedIds.value.filter((id) => id !== item.id)
       totalRecords.value = Math.max(0, totalRecords.value - 1)
       counts.value = res.data.trashCounts || counts.value
+      if (res.data.permissions && typeof res.data.permissions === 'object') {
+        permissions.value = {
+          canAutoPurge: Boolean(res.data.permissions.canAutoPurge),
+          canViewLogs: Boolean(res.data.permissions.canViewLogs)
+        }
+      }
       invalidateBiblioCache({ all: true })
       detailModalOpen.value = false
       addToast({ type: 'success', title: t('BiblioSystem.trash.restore'), message: res.data.message || t('BiblioSystem.trash.restore_success') })
@@ -347,6 +374,12 @@ const executePurge = async () => {
       selectedIds.value = selectedIds.value.filter((id) => id !== item.id)
       totalRecords.value = Math.max(0, totalRecords.value - 1)
       counts.value = res.data.trashCounts || counts.value
+      if (res.data.permissions && typeof res.data.permissions === 'object') {
+        permissions.value = {
+          canAutoPurge: Boolean(res.data.permissions.canAutoPurge),
+          canViewLogs: Boolean(res.data.permissions.canViewLogs)
+        }
+      }
       invalidateBiblioCache({ all: true })
       detailModalOpen.value = false
       addToast({ type: 'success', title: t('Book.toast.delete.title'), message: res.data.message || t('BiblioSystem.trash.purge_success') })
@@ -378,6 +411,12 @@ const handleConfirmAutoPurge = async () => {
       invalidateBiblioCache({ all: true })
       addToast({ type: 'success', title: t('Book.toast.success.title'), message: res.data.message })
       counts.value = res.data.trashCounts || counts.value
+      if (res.data.permissions && typeof res.data.permissions === 'object') {
+        permissions.value = {
+          canAutoPurge: Boolean(res.data.permissions.canAutoPurge),
+          canViewLogs: Boolean(res.data.permissions.canViewLogs)
+        }
+      }
       autoPurgeModalOpen.value = false
       fetchTrash(currentModule.value)
     } else {
@@ -445,10 +484,10 @@ onUnmounted(() => {
     <PageBreadcrumb icon="pi pi-trash" iconBoxClass="section-icon-box-error" :pageTitle="t('BiblioSystem.trash.title')" :items="[{ title: t('Book.home'), url: '/dashboard' }, { title: t('Book.module_name'), url: '/bibliobook' }, { title: t('BiblioSystem.trash.title') }]">
       <template #actions>
         <div class="flex flex-wrap items-center gap-2">
-          <button type="button" @click="autoPurgeModalOpen = true" class="btn-light-warning">
+          <button v-if="permissions.canAutoPurge" type="button" @click="autoPurgeModalOpen = true" class="btn-light-warning">
             <i class="pi pi-bolt text-xs"></i><span>{{ t('BiblioSystem.logs.autopurge_btn') }}</span>
           </button>
-          <a href="/bibliosystem/logs" class="btn-outline">
+          <a v-if="permissions.canViewLogs" href="/bibliosystem/logs" class="btn-outline">
             <i class="pi pi-history text-xs"></i><span>{{ t('BiblioSystem.logs.title') }}</span>
           </a>
         </div>
@@ -533,7 +572,7 @@ onUnmounted(() => {
               </td>
             </tr>
 
-            <tr v-else v-for="row in items" :key="`${row.type}_${row.id}`" class="light-dark-hoverbg transition-colors">
+            <tr v-else v-for="row in items" :key="`${row.type}_${row.id}`" class="table-row">
               <td class="px-4 py-3 text-center">
                 <input type="checkbox" :checked="selectedIds.includes(row.id)" @change="toggleRowSelect(row.id)" class="form-check-input cursor-pointer h-4 w-4" />
               </td>

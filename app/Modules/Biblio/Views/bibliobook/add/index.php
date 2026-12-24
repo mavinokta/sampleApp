@@ -23,8 +23,8 @@
  * @var bool|null                                     $canCreateCategory
  */
 $currentEngine     = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html');
-$canCreateAuthor   = (bool) ($canCreateAuthor ?? true);
-$canCreateCategory = (bool) ($canCreateCategory ?? true);
+$canCreateAuthor   = (bool) ($canCreateAuthor ?? false);
+$canCreateCategory = (bool) ($canCreateCategory ?? false);
 ?>
 <?php if ($currentEngine === 'vue'): ?>
     <?= $this->include("Modules\\Biblio\\Views\\{$viewFolder}\\{$subViewFolder}\\content"); ?>

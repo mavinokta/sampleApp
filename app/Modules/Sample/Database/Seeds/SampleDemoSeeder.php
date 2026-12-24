@@ -50,11 +50,13 @@ final class SampleDemoSeeder extends Seeder
 
             if ($this->db->transStatus() === false) {
                 $this->db->transRollback();
+                log_message('error', '[SampleDemoSeeder] Transaction failed while seeding sample_items.');
             } else {
                 $this->db->transCommit();
             }
         } catch (\Throwable $e) {
             $this->db->transRollback();
+            log_message('error', '[SampleDemoSeeder] Failed to seed sample_items: {msg}', ['msg' => $e->getMessage()]);
             throw $e;
         }
     }

@@ -79,6 +79,7 @@ return [
             'subtitle'     => lang('BiblioAddTabs.dashboard_tab.subtitle'),
             'icon'         => 'pi pi-book',
             'badge'        => lang('BiblioAddTabs.dashboard_tab.badge'),
+            'permission'   => 'book.access',
             'handler'      => BiblioTabDashboardController::class,
             'view'         => 'Modules\Biblio\Views\addtabs\dashboard\index',
             'vueComponent' => 'BiblioTabDashboard',

@@ -91,17 +91,26 @@ final class BiblioCategoryApiController extends WebBaseController
             ],
         ]);
 
-        $records = $this->categoryModel->getRecordsAllLike($dataLike, $dataWhere, $order, $limit, $offset);
-        $user    = function_exists('auth') ? auth()->user() : null;
+        $records   = $this->categoryModel->getRecordsAllLike($dataLike, $dataWhere, $order, $limit, $offset);
+        $user      = function_exists('auth') ? auth()->user() : null;
+        $canAction = $user !== null ? $user->can('category.action') : false;
+        $canView   = $canAction || ($user !== null ? $user->can('category.view') : false);
 
-        return $this->response->setJSON([
+        if (! $canView) {
+            foreach ($records as $rec) {
+                $rec->description = '';
+            }
+        }
+
+        return $this->csrfJsonResponse([
             'success'      => true,
             'categories'   => $records,
             'totalRecords' => $totalRecords,
             'page'         => $page,
             'permissions'  => [
                 'canBookAccess' => $user !== null ? $user->can('book.access') : false,
-                'canAction'     => $user !== null ? $user->can('category.action') : false,
+                'canView'       => $canView,
+                'canAction'     => $canAction,
             ],
         ]);
     }
@@ -113,29 +122,31 @@ final class BiblioCategoryApiController extends WebBaseController
      */
     public function save(): ResponseInterface
     {
-        $rules = BiblioCategoryValidation::rules();
-        $data  = $this->categoryModel->collectPostData($this->request->getPost());
+        $rawPost    = $this->request->getPost();
+        $normalized = BiblioCategoryValidation::normalizeInput($rawPost);
+        $rules      = BiblioCategoryValidation::rules();
 
-        if (! $this->validateData($data, $rules)) {
+        if (! $this->validateData($normalized, $rules)) {
             $errs = $this->validator->getErrors();
 
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => implode(' ', $errs),
                 'errors'  => $errs,
-            ])->setStatusCode(400);
+            ], 422);
         }
 
+        $data = $this->categoryModel->collectPostData($rawPost);
         if (! $this->categoryModel->saveRecord($data)) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('Category.create_error'),
-            ])->setStatusCode(500);
+            ], 500);
         }
 
         $newId = (int) $this->categoryModel->getInsertID();
 
-        return $this->response->setJSON([
+        return $this->csrfJsonResponse([
             'success'  => true,
             'message'  => lang('Category.created_success'),
             'category' => [
@@ -156,15 +167,15 @@ final class BiblioCategoryApiController extends WebBaseController
     {
         $categoryData = $this->categoryModel->getDetailWithBookCount($id);
         if ($categoryData === null) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('Category.record_not_found'),
-            ])->setStatusCode(404);
+            ], 404);
         }
 
         $user = function_exists('auth') ? auth()->user() : null;
 
-        return $this->response->setJSON([
+        return $this->csrfJsonResponse([
             'success'      => true,
             'category'     => $categoryData,
             'activityLogs' => $this->categoryModel->getActivityHistory($id),
@@ -185,41 +196,43 @@ final class BiblioCategoryApiController extends WebBaseController
     {
         $category = $id > 0 ? $this->categoryModel->find($id) : null;
         if (! $category) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('Category.record_not_found'),
-            ])->setStatusCode(404);
+            ], 404);
         }
 
         if ($this->categoryModel->hasConcurrencyConflict($category, $this->request->getPost('expected_updated_at'))) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success'  => false,
                 'conflict' => true,
                 'message'  => lang('Category.concurrent_update_conflict'),
-            ])->setStatusCode(409);
+            ], 409);
         }
 
-        $rules = BiblioCategoryValidation::rules($id);
-        $data  = $this->categoryModel->collectPostData($this->request->getPost());
+        $rawPost    = $this->request->getPost();
+        $normalized = BiblioCategoryValidation::normalizeInput($rawPost);
+        $rules      = BiblioCategoryValidation::rules($id);
 
-        if (! $this->validateData($data, $rules)) {
+        if (! $this->validateData($normalized, $rules)) {
             $errs = $this->validator->getErrors();
 
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => implode(' ', $errs),
                 'errors'  => $errs,
-            ])->setStatusCode(400);
+            ], 422);
         }
 
+        $data = $this->categoryModel->collectPostData($rawPost);
         if (! $this->categoryModel->updateRecord($id, $data)) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('Category.update_error'),
-            ])->setStatusCode(500);
+            ], 500);
         }
 
-        return $this->response->setJSON([
+        return $this->csrfJsonResponse([
             'success' => true,
             'message' => lang('Category.updated_success'),
         ]);
@@ -236,29 +249,29 @@ final class BiblioCategoryApiController extends WebBaseController
     {
         $category = $id > 0 ? $this->categoryModel->find($id) : null;
         if (! $category) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('Category.record_not_found'),
-            ])->setStatusCode(404);
+            ], 404);
         }
 
         $dependencies = $this->categoryModel->checkDependenciesBeforeDelete($id);
         if (! $dependencies['status']) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'blocked' => true,
                 'message' => $dependencies['message'],
-            ])->setStatusCode(400);
+            ], 400);
         }
 
         if (! $this->categoryModel->deleteRecord($id)) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('Category.delete_error'),
-            ])->setStatusCode(500);
+            ], 500);
         }
 
-        return $this->response->setJSON([
+        return $this->csrfJsonResponse([
             'success' => true,
             'message' => lang('Category.deleted_success'),
         ]);

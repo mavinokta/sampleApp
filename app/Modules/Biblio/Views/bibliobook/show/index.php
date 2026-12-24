@@ -24,7 +24,7 @@
  * @var bool|null                           $canAction
  */
 $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html');
-$canAction     = (bool) ($canAction ?? true);
+$canAction     = (bool) ($canAction ?? false);
 ?>
 <?php if ($currentEngine === 'vue'): ?>
     <?= $this->include("Modules\\Biblio\\Views\\{$viewFolder}\\{$subViewFolder}\\content"); ?>

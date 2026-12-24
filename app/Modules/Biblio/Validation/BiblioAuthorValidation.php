@@ -30,7 +30,7 @@ final class BiblioAuthorValidation
     {
         return [
             'name' => [
-                'label' => lang('Author.author_name'),
+                'label' => 'Author.author_name',
                 'rules' => [
                     'required',
                     'min_length[2]',
@@ -69,12 +69,38 @@ final class BiblioAuthorValidation
                 ],
             ],
             'biography' => [
-                'label'  => lang('Author.author_biography'),
-                'rules'  => 'permit_empty|max_length[1000]',
+                'label'  => 'Author.author_biography',
+                'rules'  => ['permit_empty', 'max_length[1000]'],
                 'errors' => [
                     'max_length' => 'Author.validation.biography.max_length',
                 ],
             ],
         ];
+    }
+
+    /**
+     * Normalizes raw POST input before validation: trims scalar fields, converts
+     * empty arrays to empty strings, and preserves non-empty arrays so CI4
+     * `StrictRules` rejects malformed payloads with HTTP 422.
+     *
+     * @param array<string, mixed> $input Raw request input
+     *
+     * @return array<string, mixed>
+     */
+    public static function normalizeInput(array $input): array
+    {
+        $out = [];
+        foreach (['name', 'biography'] as $field) {
+            $raw = $input[$field] ?? '';
+            if (is_array($raw)) {
+                $out[$field] = $raw === [] ? '' : $raw;
+            } elseif (is_scalar($raw)) {
+                $out[$field] = trim(strip_tags((string) $raw));
+            } else {
+                $out[$field] = '';
+            }
+        }
+
+        return $out;
     }
 }

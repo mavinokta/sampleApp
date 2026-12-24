@@ -40,7 +40,7 @@ if (ssrBook !== null) {
 const initialBook = ssrBook || (itemId ? getBiblioByIdMap('books')[itemId] : null) || null
 const loading = ref(initialBook === null)
 const book = ref(initialBook ? { ...initialBook } : {})
-const canAction = ref(window.vuePermissions?.canAction ?? true)
+const canAction = ref(window.vuePermissions?.canAction ?? false)
 if (window.vuePermissions !== undefined) {
   window.vuePermissions = null
 }
@@ -69,7 +69,7 @@ const fetchBookDetails = async () => {
     if (res.data && res.data.success) {
       book.value = res.data.book
       if (res.data.permissions) {
-        canAction.value = res.data.permissions.canAction ?? true
+        canAction.value = res.data.permissions.canAction ?? false
       }
       getBiblioByIdMap('books')[itemId] = res.data.book
     } else if (!initialBook) {

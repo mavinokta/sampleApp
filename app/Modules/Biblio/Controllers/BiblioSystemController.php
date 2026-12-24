@@ -94,17 +94,6 @@ final class BiblioSystemController extends WebBaseController
     }
 
     /**
-     * Checks whether the current request expects a JSON response.
-     *
-     * @return bool
-     */
-    private function wantsJson(): bool
-    {
-        return $this->request->isAJAX()
-            || str_contains(strtolower($this->request->getHeaderLine('Accept')), 'application/json');
-    }
-
-    /**
      * Returns the operation result as JSON or a redirect with flash data depending on the request type.
      *
      * @param bool                 $success        Whether the operation succeeded
@@ -122,12 +111,13 @@ final class BiblioSystemController extends WebBaseController
         array $extra = [],
         int $errorCode = 400
     ): ResponseInterface {
-        if ($this->wantsJson()) {
+        if ($this->wantsJsonResponse()) {
             $counts = BiblioBookService::getTrashCounts($this->bookModel, $this->authorModel, $this->categoryModel);
 
-            return $this->response
-                ->setJSON(array_merge(['success' => $success, 'message' => $message, 'trashCounts' => $counts], $extra))
-                ->setStatusCode($success ? 200 : $errorCode);
+            return $this->csrfJsonResponse(
+                array_merge(['success' => $success, 'message' => $message, 'trashCounts' => $counts], $extra),
+                $success ? 200 : $errorCode
+            );
         }
 
         $path = "/{$this->viewFolder}/trash" . ($redirectModule !== '' ? "/{$redirectModule}" : '');
@@ -145,11 +135,60 @@ final class BiblioSystemController extends WebBaseController
     private function denySystemAccess(string $redirectPath = '/dashboard'): ResponseInterface|string
     {
         $msg = lang('App.error_pages.no_access');
-        if ($this->wantsJson()) {
-            return $this->response->setJSON(['success' => false, 'message' => $msg])->setStatusCode(403);
+        if ($this->wantsJsonResponse()) {
+            return $this->csrfJsonResponse(['success' => false, 'message' => $msg], 403);
         }
 
         return redirect()->to($redirectPath)->with('error', $msg);
+    }
+
+    /**
+     * Evaluates whether the current user is allowed to execute Biblio Auto-Purge maintenance
+     * without coupling to optional modules (`MOD-04` / `MOD-08`).
+     *
+     * @param object|null $user Authenticated Shield user entity
+     *
+     * @return bool
+     */
+    private function canRunAutoPurge(?object $user): bool
+    {
+        if ($user === null) {
+            return false;
+        }
+
+        return $user->inGroup('superadmin')
+            || (
+                $user->can('admin.access')
+                && $user->can('book.action')
+                && $user->can('author.action')
+                && $user->can('category.action')
+            );
+    }
+
+    /**
+     * Resolves the list of Biblio `activity_logs.module` table names the actor is permitted to view.
+     *
+     * @param object $user Authenticated Shield user entity
+     *
+     * @return list<string>
+     */
+    private function resolveAllowedLogModules(object $user): array
+    {
+        $allowedLogModules = ['biblio_system'];
+        if ($user->can('book.view') || $user->can('book.action')) {
+            array_push($allowedLogModules, 'biblio_books', 'biblio_book_images', 'biblio_singing_days');
+        }
+        if ($user->can('author.view') || $user->can('author.action')) {
+            $allowedLogModules[] = 'biblio_authors';
+        }
+        if ($user->can('category.view') || $user->can('category.action')) {
+            $allowedLogModules[] = 'biblio_categories';
+        }
+        if ($user->can('admin.access') || $user->inGroup('superadmin')) {
+            $allowedLogModules[] = 'biblio_user_profiles';
+        }
+
+        return $allowedLogModules;
     }
 
     /**
@@ -217,16 +256,7 @@ final class BiblioSystemController extends WebBaseController
             $page   = 1;
         }
 
-        $allowedLogModules = ['system'];
-        if ($user->can('book.view')) {
-            $allowedLogModules[] = 'book';
-        }
-        if ($user->can('author.view')) {
-            $allowedLogModules[] = 'author';
-        }
-        if ($user->can('category.view')) {
-            $allowedLogModules[] = 'category';
-        }
+        $allowedLogModules = $this->resolveAllowedLogModules($user);
 
         $result = $this->logModel->getFilteredLogsPage(
             $allowedLogModules,
@@ -253,6 +283,8 @@ final class BiblioSystemController extends WebBaseController
         }
 
         $this->subViewFolder = 'logs';
+        $canAutoPurge        = $this->canRunAutoPurge($user);
+        $canTrash            = $user->can('book.action') || $user->can('author.action') || $user->can('category.action');
 
         return $this->render("Modules\\Biblio\\Views\\{$this->viewFolder}\\{$this->subViewFolder}\\index", [
             'viewFolder'     => $this->viewFolder,
@@ -265,6 +297,9 @@ final class BiblioSystemController extends WebBaseController
             'total'          => $result['total'],
             'page'           => $page,
             'perPage'        => $perPage,
+            'allowedModules' => $allowedLogModules,
+            'canAutoPurge'   => $canAutoPurge,
+            'canTrash'       => $canTrash,
         ]);
     }
 
@@ -355,6 +390,9 @@ final class BiblioSystemController extends WebBaseController
             default      => (string) lang('BiblioSystem.trash.type_book'),
         };
 
+        $canAutoPurge = $this->canRunAutoPurge($user);
+        $canViewLogs  = $user->can('book.view') || $user->can('author.view') || $user->can('category.view');
+
         return $this->render("Modules\\Biblio\\Views\\{$this->viewFolder}\\{$this->subViewFolder}\\index", [
             'viewFolder'    => $this->viewFolder,
             'subViewFolder' => $this->subViewFolder,
@@ -368,6 +406,8 @@ final class BiblioSystemController extends WebBaseController
             'total'         => $result['total'],
             'page'          => $page,
             'perPage'       => $perPage,
+            'canAutoPurge'  => $canAutoPurge,
+            'canViewLogs'   => $canViewLogs,
         ]);
     }
 
@@ -470,13 +510,16 @@ final class BiblioSystemController extends WebBaseController
             return $this->actionResponse(false, lang('App.error_pages.no_access'), $module, [], 403);
         }
 
-        $ids       = BiblioBookService::sanitizePositiveIds($this->request->getPost('ids'));
-        $rawAction = $this->request->getPost('bulkAction');
-        $action    = is_scalar($rawAction) ? strtolower(trim((string) $rawAction)) : '';
-
-        if ($ids === [] || ! $this->validateData(['bulkAction' => $action], BiblioSystemValidation::bulkTrashRules())) {
-            return $this->actionResponse(false, lang('BiblioSystem.trash.invalid_param'), $module);
+        $ids        = BiblioBookService::sanitizePositiveIds($this->request->getPost('ids'));
+        $normalized = BiblioSystemValidation::normalizeInput($this->request->getPost());
+        if (is_string($normalized['bulkAction'] ?? null)) {
+            $normalized['bulkAction'] = strtolower($normalized['bulkAction']);
         }
+
+        if ($ids === [] || ! $this->validateData($normalized, BiblioSystemValidation::bulkTrashRules())) {
+            return $this->actionResponse(false, lang('BiblioSystem.trash.invalid_param'), $module, [], 422);
+        }
+        $action = (string) $normalized['bulkAction'];
         if (count($ids) > BiblioBookService::BULK_MAX_ITEMS) {
             return $this->actionResponse(false, lang('BiblioSystem.trash.bulk_too_many', [BiblioBookService::BULK_MAX_ITEMS]), $module);
         }
@@ -499,16 +542,7 @@ final class BiblioSystemController extends WebBaseController
     public function autoPurge(): ResponseInterface
     {
         $user = function_exists('auth') && auth()->loggedIn() ? auth()->user() : null;
-        $canAutoPurge = $user !== null && (
-            $user->inGroup('superadmin')
-            || (
-                $user->can('book.action')
-                && $user->can('author.action')
-                && $user->can('category.action')
-                && $user->can('auditmng.action')
-            )
-        );
-        if (! $canAutoPurge) {
+        if (! $this->canRunAutoPurge($user)) {
             return $this->actionResponse(false, lang('App.error_pages.no_access'), '', [], 403);
         }
 
@@ -518,7 +552,7 @@ final class BiblioSystemController extends WebBaseController
             ? lang('BiblioSystem.trash.autopurge_success', [$res['trashCleaned'], $res['logsDeleted']])
             : lang('BiblioSystem.trash.purge_error');
 
-        if ($this->wantsJson()) {
+        if ($this->wantsJsonResponse()) {
             return $this->actionResponse($success, $message, '', [], 500);
         }
 

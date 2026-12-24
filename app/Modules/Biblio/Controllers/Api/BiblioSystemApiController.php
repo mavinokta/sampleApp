@@ -85,21 +85,24 @@ final class BiblioSystemApiController extends WebBaseController
     {
         $user = function_exists('auth') && auth()->loggedIn() ? auth()->user() : null;
         if ($user === null || (! $user->can('book.view') && ! $user->can('author.view') && ! $user->can('category.view'))) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('App.error_pages.no_access'),
-            ])->setStatusCode(403);
+            ], 403);
         }
 
-        $allowedLogModules = ['system'];
-        if ($user->can('book.view')) {
-            $allowedLogModules[] = 'book';
+        $allowedLogModules = ['biblio_system'];
+        if ($user->can('book.view') || $user->can('book.action')) {
+            array_push($allowedLogModules, 'biblio_books', 'biblio_book_images', 'biblio_singing_days');
         }
-        if ($user->can('author.view')) {
-            $allowedLogModules[] = 'author';
+        if ($user->can('author.view') || $user->can('author.action')) {
+            $allowedLogModules[] = 'biblio_authors';
         }
-        if ($user->can('category.view')) {
-            $allowedLogModules[] = 'category';
+        if ($user->can('category.view') || $user->can('category.action')) {
+            $allowedLogModules[] = 'biblio_categories';
+        }
+        if ($user->can('admin.access') || $user->inGroup('superadmin')) {
+            $allowedLogModules[] = 'biblio_user_profiles';
         }
 
         $sanitized = ActivityLogModel::sanitizeLogFilterParams($this->request->getPost());
@@ -117,12 +120,26 @@ final class BiblioSystemApiController extends WebBaseController
             $perPage
         );
 
-        return $this->response->setJSON([
-            'success' => true,
-            'logs'    => $result['logs'],
-            'total'   => $result['total'],
-            'page'    => (int) ($result['page'] ?? $page),
-            'limit'   => $perPage,
+        $canAutoPurge = $user->inGroup('superadmin')
+            || (
+                $user->can('admin.access')
+                && $user->can('book.action')
+                && $user->can('author.action')
+                && $user->can('category.action')
+            );
+        $canTrash = $user->can('book.action') || $user->can('author.action') || $user->can('category.action');
+
+        return $this->csrfJsonResponse([
+            'success'        => true,
+            'logs'           => $result['logs'],
+            'total'          => $result['total'],
+            'page'           => (int) ($result['page'] ?? $page),
+            'limit'          => $perPage,
+            'allowedModules' => $allowedLogModules,
+            'permissions'    => [
+                'canAutoPurge' => $canAutoPurge,
+                'canTrash'     => $canTrash,
+            ],
         ]);
     }
 
@@ -143,10 +160,10 @@ final class BiblioSystemApiController extends WebBaseController
             default      => 'book.action',
         };
         if ($user === null || ! $user->can($perm)) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('App.error_pages.no_access'),
-            ])->setStatusCode(403);
+            ], 403);
         }
 
         $search   = BiblioBookService::sanitizeTrashSearch($this->request->getPost('search'));
@@ -158,7 +175,16 @@ final class BiblioSystemApiController extends WebBaseController
         $model  = BiblioBookService::resolveTrashModel($module, $this->bookModel, $this->authorModel, $this->categoryModel);
         $result = $model ? $model->getTrashedRecordsPage($search, $page, $perPage) : ['records' => [], 'total' => 0, 'page' => 1];
 
-        return $this->response->setJSON([
+        $canAutoPurge = $user->inGroup('superadmin')
+            || (
+                $user->can('admin.access')
+                && $user->can('book.action')
+                && $user->can('author.action')
+                && $user->can('category.action')
+            );
+        $canViewLogs = $user->can('book.view') || $user->can('author.view') || $user->can('category.view');
+
+        return $this->csrfJsonResponse([
             'success'       => true,
             'records'       => $result['records'],
             'total'         => $result['total'],
@@ -166,6 +192,10 @@ final class BiblioSystemApiController extends WebBaseController
             'limit'         => $perPage,
             'currentModule' => $module,
             'trashCounts'   => BiblioBookService::getTrashCounts($this->bookModel, $this->authorModel, $this->categoryModel),
+            'permissions'   => [
+                'canAutoPurge' => $canAutoPurge,
+                'canViewLogs'  => $canViewLogs,
+            ],
         ]);
     }
 }

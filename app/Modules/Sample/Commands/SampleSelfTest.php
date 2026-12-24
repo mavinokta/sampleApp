@@ -70,6 +70,7 @@ final class SampleSelfTest extends BaseCommand
         $this->checkPerformance();
         $this->checkLanguageParityAndFileLimits();
         $this->checkRuntimeDomViews();
+        $this->checkHardeningRegressions();
 
         CLI::newLine();
         CLI::write('--------------------------------------------------------------------', 'yellow');
@@ -180,13 +181,14 @@ final class SampleSelfTest extends BaseCommand
             && isset($getRoutes['sample/csrf'])
             && isset($postRoutes['sample/save'])
             && (isset($postRoutes['sample/active/(:num)']) || isset($postRoutes['sample/active/([0-9]+)']))
-            && str_contains($routesFile, 'custom_permission:sample.access')
-            && str_contains($routesFile, 'custom_permission:sample.action')
-            && str_contains($routesFile, "'csrf'");
+            && str_contains($routesFile, "['custom_permission:sample.access', 'session']")
+            && str_contains($routesFile, "['custom_permission:sample.action', 'session', 'throttle:")
+            && str_contains($routesFile, "'filter' => ['csrf']")
+            && ! str_contains($routesFile, "['session', 'csrf']");
 
         $this->assertCheck(
             $ok,
-            '3. Config/Routes.php official route definitions (`/sample`, `/sample/api`, `/sample/csrf`, `/sample/save`, `/sample/active/(:num)`) with `session`, `csrf` & `custom_permission`'
+            '3. Config/Routes.php official route definitions (`/sample/*`) with `csrf`, `custom_permission < session` & `throttle`'
         );
     }
 
@@ -325,7 +327,7 @@ final class SampleSelfTest extends BaseCommand
             && method_exists(SampleController::class, 'active')
             && str_contains($ctrlSource, '$this->validateData(')
             && str_contains($ctrlSource, '$this->render(')
-            && str_contains($ctrlSource, "'csrfHash'")
+            && str_contains($ctrlSource, '$this->csrfJsonResponse(')
             && ! str_contains($ctrlSource, '->getVar(');
 
         $this->assertCheck(
@@ -396,14 +398,14 @@ final class SampleSelfTest extends BaseCommand
             if (preg_match('/(?<!->)\b(setcookie|header|exit|die)\s*\(/i', $code, $m)) {
                 $violations[] = basename($file) . ' uses raw ' . $m[1] . '()';
             }
-            if (str_contains($code, 'ActivityLogModel')) {
-                $violations[] = basename($file) . ' couples to ActivityLogModel';
+            if (str_contains($code, 'Modules\\AuditMng')) {
+                $violations[] = basename($file) . ' couples to optional AuditMng';
             }
         }
 
         $this->assertCheck(
             $violations === [],
-            '8. Zero raw superglobals (`$_GET`/`$_POST`/`$_COOKIE`), raw `header()`/`exit()`, or cross-module `ActivityLogModel` coupling',
+            '8. Zero raw superglobals (`$_GET`/`$_POST`/`$_COOKIE`), raw `header()`/`exit()`, or optional `AuditMng` coupling',
             $violations === [] ? '0 violations' : implode(', ', $violations)
         );
     }
@@ -453,7 +455,9 @@ final class SampleSelfTest extends BaseCommand
         $dashFile = APPPATH . 'Modules/Sample/Frontend/views/SampleTabDashboard.vue';
         $tabFile  = APPPATH . 'Modules/Sample/Frontend/views/SampleTabProfile.vue';
 
-        $ok = ! is_dir(APPPATH . 'Modules/Sample/Frontend/examples')
+        $viewSrc = (string) file_get_contents($viewFile);
+        $httpSrc = (string) file_get_contents($httpFile);
+        $ok      = ! is_dir(APPPATH . 'Modules/Sample/Frontend/examples')
             && ! is_dir(APPPATH . 'Modules/Sample/Frontend/composables')
             && ! is_dir(APPPATH . 'Modules/Sample/Frontend/addtabs')
             && is_file($apiFile)
@@ -461,17 +465,19 @@ final class SampleSelfTest extends BaseCommand
             && is_file($viewFile)
             && is_file($dashFile)
             && is_file($tabFile)
-            && str_starts_with(ltrim((string) file_get_contents($viewFile)), '<script setup>')
+            && str_starts_with(ltrim($viewSrc), '<script setup>')
             && str_starts_with(ltrim((string) file_get_contents($dashFile)), '<script setup>')
             && str_starts_with(ltrim((string) file_get_contents($tabFile)), '<script setup>')
-            && str_contains((string) file_get_contents($viewFile), 'appMemoryCache')
-            && str_contains((string) file_get_contents($httpFile), 'X-CSRF-TOKEN')
-            && str_contains((string) file_get_contents($viewFile), 'navigateTo')
+            && str_contains($viewSrc, 'appMemoryCache')
+            && str_contains($viewSrc, 'useToast')
+            && ! str_contains($viewSrc, 'fixed top-20 right-4')
+            && str_contains($httpSrc, 'createHttpClient')
+            && str_contains($viewSrc, 'navigateTo')
             && str_contains((string) file_get_contents($tabFile), 'sampleFetchJson');
 
         $this->assertCheck(
             $ok,
-            '10. Vue 3 standalone architecture (`<script setup>` first, `sampleApi.js`, `sampleHttp.js`, `SampleView.vue` with `appMemoryCache`, `SampleTab{Dashboard,Profile}.vue`)'
+            '10. Vue 3 standalone architecture (`<script setup>` first, `createHttpClient`, `useToast`, `appMemoryCache`)'
         );
     }
 
@@ -556,13 +562,15 @@ final class SampleSelfTest extends BaseCommand
         foreach (glob(APPPATH . 'Modules/Sample/Language/tr/*.php') ?: [] as $trPath) {
             $base   = basename($trPath);
             $enPath = APPPATH . 'Modules/Sample/Language/en/' . $base;
-            if (! is_file($enPath)) {
+            $dePath = APPPATH . 'Modules/Sample/Language/de/' . $base;
+            if (! is_file($enPath) || ! is_file($dePath)) {
                 $langParityOk = false;
                 break;
             }
             $trKeys = $this->flattenKeys(require $trPath);
             $enKeys = $this->flattenKeys(require $enPath);
-            if ($trKeys !== $enKeys) {
+            $deKeys = $this->flattenKeys(require $dePath);
+            if ($trKeys !== $enKeys || $trKeys !== $deKeys) {
                 $langParityOk = false;
                 break;
             }
@@ -591,7 +599,7 @@ final class SampleSelfTest extends BaseCommand
 
         $this->assertCheck(
             $langParityOk && ! $hasFallback && $sizeViol === [],
-            '13. 100% TR/EN Language key & order parity, zero 2nd-arg `t()` fallbacks, and all files < 780 lines / < 44,500 bytes',
+            '13. 100% TR/EN/DE Language key & order parity, zero 2nd-arg `t()` fallbacks, and all files < 780 lines / < 44,500 bytes',
             $sizeViol === [] ? '0 violations' : implode(', ', $sizeViol)
         );
     }
@@ -604,6 +612,7 @@ final class SampleSelfTest extends BaseCommand
     private function checkRuntimeDomViews(): void
     {
         $origReq    = service('request');
+        $origLocale = service('language')->getLocale();
         $prevEngine = session()->get('frontend_engine');
         try {
             Services::injectMock('request', Services::incomingrequest(null, false));
@@ -617,6 +626,7 @@ final class SampleSelfTest extends BaseCommand
                 'item'                => $item,
                 'profileAddon'        => [],
                 'currentUserId'       => 0,
+                'canView'             => true,
                 'canAction'           => true,
                 'canManageUsers'      => false,
                 'showDeveloperBanner' => true,
@@ -648,10 +658,53 @@ final class SampleSelfTest extends BaseCommand
             $this->assertCheck(false, '14. Runtime Dual-Engine DOM assertions (`TestResponse` HTML & Vue SSR bridge)', $e->getMessage());
         } finally {
             $prevEngine === null ? session()->remove('frontend_engine') : session()->set('frontend_engine', $prevEngine);
+            service('language')->setLocale($origLocale);
             Services::injectMock('request', $origReq);
             Services::resetSingle('security');
             Services::resetSingle('renderer');
+            if (class_exists(\Modules\ThemeMng\Libraries\PublicLayoutContextLibrary::class)) {
+                \Modules\ThemeMng\Libraries\PublicLayoutContextLibrary::clearCache();
+            }
         }
+    }
+
+    /**
+     * Verifies `[SMP-01]`..`[SMP-07]` schema, array-injection, HMAC integrity stripping, and dashboard fallback regressions.
+     *
+     * @return void
+     */
+    private function checkHardeningRegressions(): void
+    {
+        $db        = Database::connect();
+        $sigNotNull = false;
+        foreach ($db->getFieldData('sample_profiles') as $col) {
+            if ($col->name === 'signature' && ! $col->nullable) {
+                $sigNotNull = true;
+                break;
+            }
+        }
+
+        $norm = SampleValidation::normalizeInput(['name' => ['injected'], 'description' => [], 'is_active' => '1']);
+        $val  = Services::validation();
+        $val->reset();
+        $arrayRejected = $norm['description'] === ''
+            && is_array($norm['name'])
+            && ! $val->setRules(SampleValidation::getSaveRules())->run($norm);
+
+        $loggerSrc = (string) file_get_contents(APPPATH . 'Modules/Sample/Libraries/SampleAuditLogger.php');
+        $hmacOk    = str_contains($loggerSrc, 'SystemActivityLogModel::recordModuleActivity(')
+            && str_contains($loggerSrc, "unset(\$details['_integrity'])");
+
+        $dashFallback = view('Modules\\Sample\\Views\\addtabs\\dashboard\\index', [
+            'dTab'    => ['key' => 'sample_dashboard', 'data' => ['totalItems' => 7]],
+            'tabData' => ['totalItems' => 7, 'activeItems' => 5, 'trashedItems' => 1, 'profileCount' => 3, 'canAccessSample' => false, 'recentItems' => []],
+        ], ['saveData' => false]);
+        $fallbackOk = str_contains($dashFallback, '>7<') && ! str_contains($dashFallback, site_url('/sample'));
+
+        $this->assertCheck(
+            $sigNotNull && $arrayRejected && $hmacOk && $fallbackOk,
+            '15. Hardening regressions (`[SMP-01]`..`[SMP-07]`: `signature NOT NULL`, array 422, HMAC + `_integrity` strip, dashboard fallback)'
+        );
     }
 
     /**

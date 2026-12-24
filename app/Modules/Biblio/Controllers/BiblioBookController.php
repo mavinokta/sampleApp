@@ -8,6 +8,7 @@ use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\Biblio\Libraries\BiblioBookService;
 use Modules\Biblio\Libraries\BiblioCsvExporter;
+use Modules\Biblio\Models\ActivityLogModel;
 use Modules\Biblio\Models\BiblioAuthorModel;
 use Modules\Biblio\Models\BiblioBookImageModel;
 use Modules\Biblio\Models\BiblioBookModel;
@@ -166,10 +167,15 @@ final class BiblioBookController extends WebBaseController
     {
         $sessionOption = session()->get($this->getSessionKey('option')) ?? [];
         $currentEngine = session()->get('frontend_engine') ?? ($this->data['frontendEngine'] ?? 'html');
-        $savedOrder   = $sessionOption['bookOrder'] ?? null;
-        $savedLimit   = $sessionOption['bookLimit'] ?? null;
-        $dataOption   = [
-            'bookOrder' => is_scalar($savedOrder) && (string) $savedOrder !== '' ? (string) $savedOrder : 'biblio_books.name ASC',
+        $savedOrder = $sessionOption['bookOrder'] ?? null;
+        $savedLimit = $sessionOption['bookLimit'] ?? null;
+        $dataOption = [
+            'bookOrder' => ActivityLogModel::sanitizeOrderClause(
+                is_scalar($savedOrder) ? (string) $savedOrder : '',
+                self::class,
+                'biblio_books.name ASC',
+                BiblioBookModel::SORTABLE_COLUMNS
+            ),
             'bookLimit' => BiblioBookService::resolvePerPageLimit(is_scalar($savedLimit) ? (int) $savedLimit : null),
             'bookStart' => max(1, $start),
         ];
@@ -254,14 +260,29 @@ final class BiblioBookController extends WebBaseController
         }
 
         $user      = function_exists('auth') ? auth()->user() : null;
-        $canView   = $user !== null ? $user->can('book.view') : false;
         $canAction = $user !== null ? $user->can('book.action') : false;
+        $canView   = $canAction || ($user !== null ? $user->can('book.view') : false);
+
+        if (! $canView) {
+            foreach ($books as $bookRow) {
+                $bookRow->description = '';
+                $bookRow->editor      = '';
+            }
+        }
+
+        $vueBooks = $currentEngine === 'vue' ? $this->bookModel->formatBooksForClient($books) : [];
+        if (! $canView && $vueBooks !== []) {
+            foreach ($vueBooks as &$vRow) {
+                unset($vRow['description'], $vRow['editor']);
+            }
+            unset($vRow);
+        }
 
         return $this->render("Modules\\Biblio\\Views\\{$this->viewFolder}\\{$this->subViewFolder}\\index", [
             'viewFolder'    => $this->viewFolder,
             'subViewFolder' => $this->subViewFolder,
             'books'         => $books,
-            'vueBooks'      => $currentEngine === 'vue' ? $this->bookModel->formatBooksForClient($books) : [],
+            'vueBooks'      => $vueBooks,
             'vueCategories' => $currentEngine === 'vue' ? $this->categoryModel->getDropdownOptions() : [],
             'vueAuthors'    => $currentEngine === 'vue' ? $this->authorModel->getDropdownOptions() : [],
             'dataoption'    => (object) ($dataOption + ['bookRows' => $bookRows, 'bookTotal' => $bookTotal]),
@@ -323,14 +344,21 @@ final class BiblioBookController extends WebBaseController
      */
     public function save(): ResponseInterface
     {
-        $data      = BiblioBookService::collectPostData($this->request->getPost());
-        $coverFile = $this->request->getFile('image');
-        $hasImage  = $coverFile !== null && $coverFile->getError() !== UPLOAD_ERR_NO_FILE;
+        $rawPost    = $this->request->getPost();
+        $normalized = BiblioBookValidation::normalizeInput($rawPost);
+        $coverFile  = $this->request->getFile('image');
+        $hasImage   = $coverFile !== null && $coverFile->getError() !== UPLOAD_ERR_NO_FILE;
 
-        if (! $this->validateData($data, BiblioBookValidation::rules(null, $hasImage))) {
+        if (! $this->validateData($normalized, BiblioBookValidation::rules(null, $hasImage))) {
             $errs = $this->validator->getErrors();
 
             return redirect()->back()->withInput()->with('error', implode(' ', $errs))->with('errors', $errs);
+        }
+
+        $galleryFiles = $this->request->getFileMultiple('gallery_images');
+        $galleryError = BiblioBookService::validateGalleryUploadErrors($galleryFiles);
+        if ($galleryError !== null) {
+            return redirect()->back()->withInput()->with('error', $galleryError)->with('errors', ['gallery_images' => $galleryError]);
         }
 
         $singing = $this->biblioSingingDayModel->parseSingingDays($this->request->getPost('singing_days'));
@@ -338,11 +366,12 @@ final class BiblioBookController extends WebBaseController
             return redirect()->back()->withInput()->with('error', $singing['error'])->with('errors', ['singing_days' => $singing['error']]);
         }
 
+        $data   = BiblioBookService::collectPostData($rawPost);
         $result = BiblioBookService::createBookWithRelations(
             $this->bookModel,
             $data,
             $coverFile,
-            $this->request->getFileMultiple('gallery_images'),
+            $galleryFiles,
             $singing['ranges']
         );
 
@@ -457,14 +486,21 @@ final class BiblioBookController extends WebBaseController
             return redirect()->back()->withInput()->with('error', lang('Book.concurrent_update_conflict'));
         }
 
-        $data      = BiblioBookService::collectPostData($this->request->getPost());
-        $coverFile = $this->request->getFile('image');
-        $hasImage  = $coverFile !== null && $coverFile->getError() !== UPLOAD_ERR_NO_FILE;
+        $rawPost    = $this->request->getPost();
+        $normalized = BiblioBookValidation::normalizeInput($rawPost);
+        $coverFile  = $this->request->getFile('image');
+        $hasImage   = $coverFile !== null && $coverFile->getError() !== UPLOAD_ERR_NO_FILE;
 
-        if (! $this->validateData($data, BiblioBookValidation::rules($id, $hasImage))) {
+        if (! $this->validateData($normalized, BiblioBookValidation::rules($id, $hasImage))) {
             $errs = $this->validator->getErrors();
 
             return redirect()->back()->withInput()->with('error', implode(' ', $errs))->with('errors', $errs);
+        }
+
+        $galleryFiles = $this->request->getFileMultiple('gallery_images');
+        $galleryError = BiblioBookService::validateGalleryUploadErrors($galleryFiles);
+        if ($galleryError !== null) {
+            return redirect()->back()->withInput()->with('error', $galleryError)->with('errors', ['gallery_images' => $galleryError]);
         }
 
         $singing = $this->biblioSingingDayModel->parseSingingDays($this->request->getPost('singing_days'));
@@ -472,6 +508,7 @@ final class BiblioBookController extends WebBaseController
             return redirect()->back()->withInput()->with('error', $singing['error'])->with('errors', ['singing_days' => $singing['error']]);
         }
 
+        $data        = BiblioBookService::collectPostData($rawPost);
         $rawRemove   = $this->request->getPost('remove_image');
         $removeImage = is_scalar($rawRemove) && (string) $rawRemove === '1';
         $result      = BiblioBookService::updateBookWithRelations(
@@ -481,7 +518,7 @@ final class BiblioBookController extends WebBaseController
             $data,
             $coverFile,
             $removeImage,
-            $this->request->getFileMultiple('gallery_images'),
+            $galleryFiles,
             $singing['ranges']
         );
 
@@ -542,7 +579,7 @@ final class BiblioBookController extends WebBaseController
     {
         $book = $id > 0 ? $this->bookModel->find($id) : null;
         if (! $book) {
-            return $this->response->setJSON(['success' => false, 'message' => lang('Book.record_not_found')])->setStatusCode(404);
+            return $this->csrfJsonResponse(['success' => false, 'message' => lang('Book.record_not_found')], 404);
         }
 
         $rawActive = $this->request->getPost('is_active') ?? $this->request->getPost('active');
@@ -550,7 +587,7 @@ final class BiblioBookController extends WebBaseController
         if ($this->bookModel->updateActiveStatus($id, $active)) {
             $updated = $this->bookModel->find($id);
 
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success'    => true,
                 'message'    => lang('Book.status_update_success'),
                 'is_active'  => (bool) $active,
@@ -558,7 +595,7 @@ final class BiblioBookController extends WebBaseController
             ]);
         }
 
-        return $this->response->setJSON(['success' => false, 'message' => lang('Book.status_update_error')])->setStatusCode(500);
+        return $this->csrfJsonResponse(['success' => false, 'message' => lang('Book.status_update_error')], 500);
     }
 
     /**
@@ -571,8 +608,15 @@ final class BiblioBookController extends WebBaseController
         $dataLikeSql   = session()->get($this->getSessionKey('like') . 'Sql') ?? [];
         $dataWhere     = session()->get($this->getSessionKey('where')) ?? [];
         $sessionOption = session()->get($this->getSessionKey('option')) ?? [];
-        $order         = (string) ($sessionOption['bookOrder'] ?? 'biblio_books.name ASC');
+        $order         = ActivityLogModel::sanitizeOrderClause(
+            is_scalar($sessionOption['bookOrder'] ?? null) ? (string) $sessionOption['bookOrder'] : '',
+            self::class,
+            'biblio_books.name ASC',
+            BiblioBookModel::SORTABLE_COLUMNS
+        );
+        $user           = function_exists('auth') ? auth()->user() : null;
+        $canViewDetails = $user !== null && ($user->can('book.action') || $user->can('book.view'));
 
-        return BiblioCsvExporter::exportBooks($this->response, $this->bookModel, $dataLikeSql, $dataWhere, $order);
+        return BiblioCsvExporter::exportBooks($this->response, $this->bookModel, $dataLikeSql, $dataWhere, $order, $canViewDetails);
     }
 }

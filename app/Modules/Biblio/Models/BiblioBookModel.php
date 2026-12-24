@@ -21,6 +21,24 @@ final class BiblioBookModel extends Model
     /** @var list<string> Canonical list of Biblio tables tracked in `activity_logs` */
     public const BIBLIO_LOG_MODULES = ['biblio_books', 'biblio_authors', 'biblio_categories', 'biblio_book_images', 'biblio_singing_days', 'biblio_user_profiles'];
 
+    /** @var list<string> Strict whitelist of sortable columns for `ORDER BY` validation (`MDL-03`) */
+    public const SORTABLE_COLUMNS = [
+        'biblio_books.id',
+        'biblio_books.name',
+        'biblio_authors.name',
+        'biblio_categories.name',
+        'biblio_books.isbn',
+        'biblio_books.publish_date',
+        'biblio_books.editor',
+        'biblio_books.is_active',
+        'id',
+        'name',
+        'isbn',
+        'publish_date',
+        'editor',
+        'is_active',
+    ];
+
     /** @var string Database table name */
     protected $table = 'biblio_books';
 
@@ -196,7 +214,7 @@ final class BiblioBookModel extends Model
     public function getRecordsAllLike(array $search = [], array $where = [], string $order = '', int $limit = 10, int $start = 0): array
     {
         $this->applyBookFilters($search, $where, false);
-        $safeOrder = ActivityLogModel::sanitizeOrderClause($order, self::class, 'biblio_books.name ASC');
+        $safeOrder = ActivityLogModel::sanitizeOrderClause($order, self::class, 'biblio_books.name ASC', self::SORTABLE_COLUMNS);
 
         return $this->orderBy($safeOrder)
             ->orderBy('biblio_books.id', 'ASC')

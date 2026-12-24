@@ -15,8 +15,8 @@
  */
 $resolvedBookId = isset($book) ? (int) ($book->id ?? 0) : 0;
 $vuePerms       = [
-    'canCreateAuthor'   => (bool) ($canCreateAuthor ?? true),
-    'canCreateCategory' => (bool) ($canCreateCategory ?? true),
+    'canCreateAuthor'   => (bool) ($canCreateAuthor ?? false),
+    'canCreateCategory' => (bool) ($canCreateCategory ?? false),
 ];
 ?>
 <script <?= csp_script_nonce() ?>>

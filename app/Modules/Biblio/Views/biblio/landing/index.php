@@ -14,7 +14,8 @@ $siteColorTheme       = (string) ($publicCtx['siteColorTheme'] ?? 'Blue_Theme');
 $landDefaultTheme     = (string) ($publicCtx['landDefaultTheme'] ?? 'light');
 $landAllowThemeSwitch = (bool) ($publicCtx['landAllowThemeSwitch'] ?? true);
 $landAllowLangSwitch  = (bool) ($publicCtx['landAllowLangSwitch'] ?? true);
-$landSupportedLangs   = (array) ($publicCtx['landSupportedLangs'] ?? ['tr', 'en']);
+$landSupportedLangs   = (array) ($publicCtx['landSupportedLangs'] ?? ['tr', 'en', 'de']);
+$landSiteTitle        = (string) ($publicCtx['siteTitle'] ?? lang('BiblioSystem.landing.page_title'));
 $landAllowReg         = (bool) ($publicCtx['landAllowReg'] ?? false);
 $isLoggedIn           = (bool) ($publicCtx['isLoggedIn'] ?? false);
 $viteAssets           = (array) ($publicCtx['viteAssets'] ?? []);
@@ -39,7 +40,7 @@ $publicBooks          = (array) ($publicCtx['publicBooks'] ?? []);
     <?php if ($faviconDataUri !== ''): ?>
         <link rel="icon" type="image/svg+xml" href="<?= esc($faviconDataUri, 'attr') ?>">
     <?php endif; ?>
-    <title><?= esc(lang('BiblioSystem.landing.page_title')) ?></title>
+    <title><?= esc(lang('BiblioSystem.landing.page_title')) ?> - <?= esc($landSiteTitle) ?></title>
     <script <?= csp_script_nonce() ?>>
         (function() {
             const def = <?= json_encode($landDefaultTheme, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;

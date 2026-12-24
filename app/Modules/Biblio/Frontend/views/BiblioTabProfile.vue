@@ -32,7 +32,7 @@ const authors = computed(() => [...(props.tab?.data?.authors || [])].sort((a, b)
 const recentLogs = ref(props.tab?.data?.recentLogs || [])
 const stats = ref(props.tab?.data?.stats || {})
 const canViewLogs = computed(() => props.tab?.data?.canViewLogs ?? false)
-const canAccessBooks = computed(() => props.tab?.data?.canAccessBooks ?? true)
+const canAccessBooks = computed(() => Boolean(props.tab?.data?.canAccessBooks ?? false))
 
 /**
  * Resolves a valid string select ID only when the entity exists in the active dropdown options.

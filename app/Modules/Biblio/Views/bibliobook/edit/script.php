@@ -49,12 +49,16 @@ async function biblioBookEditPost(url, body = null) {
     const nextHash = headerCsrf || (data && (data.csrfHash || data.csrf_hash)) || '';
     if (nextHash) {
         biblioBookEditCsrf.hash = nextHash;
-        if (metaEl) {
-            metaEl.setAttribute('content', nextHash);
+        if (typeof window.__syncCsrfTokenDom === 'function') {
+            window.__syncCsrfTokenDom(nextHash);
+        } else {
+            if (metaEl) {
+                metaEl.setAttribute('content', nextHash);
+            }
+            document.querySelectorAll(`input[name="${biblioBookEditCsrf.tokenName}"]`).forEach(el => {
+                el.value = nextHash;
+            });
         }
-        document.querySelectorAll(`input[name="${biblioBookEditCsrf.tokenName}"]`).forEach(el => {
-            el.value = nextHash;
-        });
     }
     return data;
 }

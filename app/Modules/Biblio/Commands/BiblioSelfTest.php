@@ -54,53 +54,25 @@ use Modules\Biblio\Validation\BiblioTabProfileValidation;
  */
 final class BiblioSelfTest extends BaseCommand
 {
-    /**
-     * Absolute path to the Biblio module directory (`app/Modules/Biblio/`).
-     *
-     * @var string
-     */
+    /** @var string Absolute path to the Biblio module directory */
     private const MODULE_PATH = APPPATH . 'Modules/Biblio/';
 
-    /**
-     * The Command's Group
-     *
-     * @var string
-     */
+    /** @var string The Command's Group */
     protected $group = 'Biblio';
 
-    /**
-     * The Command's Name
-     *
-     * @var string
-     */
+    /** @var string The Command's Name */
     protected $name = 'biblio:selftest';
 
-    /**
-     * The Command's Description
-     *
-     * @var string
-     */
+    /** @var string The Command's Description */
     protected $description = 'Runs Official CI4 User Guide & Gold Standard compliance self-tests for the Biblio module.';
 
-    /**
-     * The Command's Usage
-     *
-     * @var string
-     */
+    /** @var string The Command's Usage */
     protected $usage = 'biblio:selftest';
 
-    /**
-     * Count of passed self-test checks in the current run.
-     *
-     * @var int
-     */
+    /** @var int Count of passed self-test checks in the current run */
     private int $passed = 0;
 
-    /**
-     * Count of failed self-test checks in the current run.
-     *
-     * @var int
-     */
+    /** @var int Count of failed self-test checks in the current run */
     private int $failed = 0;
 
     /**
@@ -127,6 +99,7 @@ final class BiblioSelfTest extends BaseCommand
         $this->checkDatabaseQueries();
         $this->checkLanguageParityAndFileSizeLimits();
         $this->checkRuntimeDomViews();
+        $this->checkAuditRegressions();
 
         CLI::newLine();
         CLI::write('--------------------------------------------------------------------', 'yellow');
@@ -207,7 +180,7 @@ final class BiblioSelfTest extends BaseCommand
         $ok = ($manifest['key'] ?? '') === 'biblio'
             && ($manifest['seeder'] ?? '') === BiblioDemoSeeder::class
             && count($cfgTables) === 6
-            && count($migrations) === 7
+            && count($migrations) === 8
             && $missingInMig === []
             && count($commands) === 1
             && count($configs) === 4
@@ -215,12 +188,13 @@ final class BiblioSelfTest extends BaseCommand
             && class_exists(BiblioDemoSeeder::class)
             && $liveDbReady
             && ($dashCfg['handler'] ?? '') === BiblioTabDashboardController::class
+            && ($dashCfg['permission'] ?? '') === 'book.access'
             && ($profCfg['handler'] ?? '') === BiblioTabProfileController::class
             && ($setCfg['key'] ?? '') === 'biblio_settings';
 
         $this->assertCheck(
             $ok,
-            '1. Config/Module.php (6 module tables + 3 tabs) & Database/Migrations (7 files) parity',
+            '1. Config/Module.php (6 module tables + 3 tabs) & Database/Migrations (8 files) parity',
             count($cfgTables) . ' tables, ' . count($migrations) . ' migrations'
         );
     }
@@ -349,7 +323,7 @@ final class BiblioSelfTest extends BaseCommand
             BiblioSystemController::class       => ['logs', 'resetLogs', 'trash', 'resetTrash', 'restore', 'purge', 'bulkTrashAction', 'autoPurge'],
             BiblioTabDashboardController::class => ['getData'],
             BiblioTabProfileController::class   => ['getData', 'saveData'],
-            BiblioBookApiController::class      => ['list', 'addData', 'save', 'show', 'edit', 'update', 'delete', 'updateAll', 'deleteGalleryImage', 'setCoverFromGallery', 'reorderGalleryImage'],
+            BiblioBookApiController::class      => ['csrf', 'list', 'addData', 'save', 'show', 'edit', 'update', 'delete', 'updateAll', 'deleteGalleryImage', 'setCoverFromGallery', 'reorderGalleryImage'],
             BiblioAuthorApiController::class    => ['list', 'save', 'edit', 'update', 'delete'],
             BiblioCategoryApiController::class  => ['list', 'save', 'edit', 'update', 'delete'],
             BiblioSystemApiController::class    => ['logs', 'trash'],
@@ -399,17 +373,8 @@ final class BiblioSelfTest extends BaseCommand
             && method_exists(BiblioBook::class, 'getThumbUrl')
             && method_exists(BiblioBook::class, 'getPublishDateFormatted')
             && method_exists(BiblioBook::class, 'getPublishDateInput')
-            && method_exists(BiblioBook::class, 'getDeletedAtFormatted')
-            && method_exists(BiblioBook::class, 'getTrashId')
-            && method_exists(BiblioBook::class, 'getTrashTitle')
             && method_exists(BiblioBook::class, 'getTrashDetailPayload')
-            && method_exists(BiblioAuthor::class, 'getDeletedAtFormatted')
-            && method_exists(BiblioAuthor::class, 'getTrashId')
-            && method_exists(BiblioAuthor::class, 'getTrashTitle')
             && method_exists(BiblioAuthor::class, 'getTrashDetailPayload')
-            && method_exists(BiblioCategory::class, 'getDeletedAtFormatted')
-            && method_exists(BiblioCategory::class, 'getTrashId')
-            && method_exists(BiblioCategory::class, 'getTrashTitle')
             && method_exists(BiblioCategory::class, 'getTrashDetailPayload')
             && method_exists(ActivityLog::class, 'getDisplayUsername')
             && method_exists(ActivityLog::class, 'getActionBadgeClass')
@@ -434,59 +399,25 @@ final class BiblioSelfTest extends BaseCommand
     private function checkDualEngineViewsAndMedia(): void
     {
         $requiredViews = [
-            'Views/bibliobook/list/index.php',
-            'Views/bibliobook/list/content.php',
-            'Views/bibliobook/list/script.php',
-            'Views/bibliobook/add/index.php',
-            'Views/bibliobook/add/content.php',
-            'Views/bibliobook/add/script.php',
-            'Views/bibliobook/edit/index.php',
-            'Views/bibliobook/edit/content.php',
-            'Views/bibliobook/edit/script.php',
-            'Views/bibliobook/show/index.php',
-            'Views/bibliobook/show/content.php',
-            'Views/biblioauthor/list/index.php',
-            'Views/biblioauthor/list/content.php',
-            'Views/biblioauthor/add/index.php',
-            'Views/biblioauthor/add/content.php',
-            'Views/biblioauthor/edit/index.php',
-            'Views/biblioauthor/edit/content.php',
-            'Views/bibliocategory/list/index.php',
-            'Views/bibliocategory/list/content.php',
-            'Views/bibliocategory/add/index.php',
-            'Views/bibliocategory/add/content.php',
-            'Views/bibliocategory/edit/index.php',
-            'Views/bibliocategory/edit/content.php',
-            'Views/bibliosystem/logs/index.php',
-            'Views/bibliosystem/logs/content.php',
-            'Views/bibliosystem/logs/script.php',
-            'Views/bibliosystem/trash/index.php',
-            'Views/bibliosystem/trash/content.php',
-            'Views/bibliosystem/trash/script.php',
-            'Views/addtabs/dashboard/index.php',
-            'Views/addtabs/profile/index.php',
-            'Views/addtabs/profile/script.php',
-            'Views/biblio/landing/index.php',
-            'Views/biblio/landing/logo.php',
-            'Frontend/views/BiblioBookList.vue',
-            'Frontend/views/BiblioBookAdd.vue',
-            'Frontend/views/BiblioBookEdit.vue',
-            'Frontend/views/BiblioBookShow.vue',
-            'Frontend/views/BiblioAuthorList.vue',
-            'Frontend/views/BiblioAuthorAdd.vue',
-            'Frontend/views/BiblioAuthorEdit.vue',
-            'Frontend/views/BiblioCategoryList.vue',
-            'Frontend/views/BiblioCategoryAdd.vue',
-            'Frontend/views/BiblioCategoryEdit.vue',
-            'Frontend/views/BiblioSystemLogs.vue',
-            'Frontend/views/BiblioSystemTrash.vue',
-            'Frontend/views/BiblioTabDashboard.vue',
-            'Frontend/views/BiblioTabProfile.vue',
-            'Frontend/utils/biblioApi.js',
-            'Frontend/utils/biblioCache.js',
-            'Frontend/utils/biblioHelpers.js',
-            'Frontend/utils/biblioHttp.js',
-            'Frontend/utils/biblioViewUtils.js',
+            'Views/bibliobook/list/index.php', 'Views/bibliobook/list/content.php', 'Views/bibliobook/list/script.php',
+            'Views/bibliobook/add/index.php', 'Views/bibliobook/add/content.php', 'Views/bibliobook/add/script.php',
+            'Views/bibliobook/edit/index.php', 'Views/bibliobook/edit/content.php', 'Views/bibliobook/edit/script.php',
+            'Views/bibliobook/show/index.php', 'Views/bibliobook/show/content.php',
+            'Views/biblioauthor/list/index.php', 'Views/biblioauthor/list/content.php',
+            'Views/biblioauthor/add/index.php', 'Views/biblioauthor/add/content.php',
+            'Views/biblioauthor/edit/index.php', 'Views/biblioauthor/edit/content.php',
+            'Views/bibliocategory/list/index.php', 'Views/bibliocategory/list/content.php',
+            'Views/bibliocategory/add/index.php', 'Views/bibliocategory/add/content.php',
+            'Views/bibliocategory/edit/index.php', 'Views/bibliocategory/edit/content.php',
+            'Views/bibliosystem/logs/index.php', 'Views/bibliosystem/logs/content.php', 'Views/bibliosystem/logs/script.php',
+            'Views/bibliosystem/trash/index.php', 'Views/bibliosystem/trash/content.php', 'Views/bibliosystem/trash/script.php',
+            'Views/addtabs/dashboard/index.php', 'Views/addtabs/profile/index.php', 'Views/addtabs/profile/script.php',
+            'Views/biblio/landing/index.php', 'Views/biblio/landing/logo.php',
+            'Frontend/views/BiblioBookList.vue', 'Frontend/views/BiblioBookAdd.vue', 'Frontend/views/BiblioBookEdit.vue', 'Frontend/views/BiblioBookShow.vue',
+            'Frontend/views/BiblioAuthorList.vue', 'Frontend/views/BiblioAuthorAdd.vue', 'Frontend/views/BiblioAuthorEdit.vue',
+            'Frontend/views/BiblioCategoryList.vue', 'Frontend/views/BiblioCategoryAdd.vue', 'Frontend/views/BiblioCategoryEdit.vue',
+            'Frontend/views/BiblioSystemLogs.vue', 'Frontend/views/BiblioSystemTrash.vue', 'Frontend/views/BiblioTabDashboard.vue', 'Frontend/views/BiblioTabProfile.vue',
+            'Frontend/utils/biblioApi.js', 'Frontend/utils/biblioCache.js', 'Frontend/utils/biblioHelpers.js', 'Frontend/utils/biblioHttp.js', 'Frontend/utils/biblioViewUtils.js',
         ];
 
         $missing = [];
@@ -610,6 +541,7 @@ final class BiblioSelfTest extends BaseCommand
     {
         $trFiles   = glob(self::MODULE_PATH . 'Language/tr/*.php') ?: [];
         $enFiles   = glob(self::MODULE_PATH . 'Language/en/*.php') ?: [];
+        $deFiles   = glob(self::MODULE_PATH . 'Language/de/*.php') ?: [];
         $totalKeys = 0;
         $diffFiles = 0;
         $knownKeys = [];
@@ -618,10 +550,12 @@ final class BiblioSelfTest extends BaseCommand
             $base      = basename($trFile);
             $domain    = basename($trFile, '.php');
             $enFile    = self::MODULE_PATH . 'Language/en/' . $base;
+            $deFile    = self::MODULE_PATH . 'Language/de/' . $base;
             $tr        = is_file($trFile) ? $this->flattenKeys(require $trFile) : [];
             $en        = is_file($enFile) ? $this->flattenKeys(require $enFile) : [];
+            $de        = is_file($deFile) ? $this->flattenKeys(require $deFile) : [];
             $totalKeys += count($tr);
-            if ($tr !== $en) {
+            if ($tr !== $en || $tr !== $de) {
                 $diffFiles++;
             }
 
@@ -672,8 +606,8 @@ final class BiblioSelfTest extends BaseCommand
         }
 
         $this->assertCheck(
-            count($trFiles) === 5 && count($enFiles) === 5 && $diffFiles === 0 && $fallbackViolations === 0 && $missingRefs === [],
-            '7. 100% TR/EN key & order parity across all 5 Biblio Language files, zero missing refs & zero 2nd-arg `t()` fallbacks',
+            count($trFiles) === 5 && count($enFiles) === 5 && count($deFiles) === 5 && $diffFiles === 0 && $fallbackViolations === 0 && $missingRefs === [],
+            '7. 100% TR/EN/DE key & order parity across all 5 Biblio Language files, zero missing refs & zero 2nd-arg `t()` fallbacks',
             $missingRefs !== [] ? 'missing: ' . implode(', ', array_keys($missingRefs)) : "{$totalKeys} keys"
         );
 
@@ -692,6 +626,7 @@ final class BiblioSelfTest extends BaseCommand
     private function checkRuntimeDomViews(): void
     {
         $origReq    = service('request');
+        $origLocale = service('language')->getLocale();
         $prevEngine = session()->get('frontend_engine');
         try {
             Services::injectMock('request', Services::incomingrequest(null, false));
@@ -743,10 +678,63 @@ final class BiblioSelfTest extends BaseCommand
             $this->assertCheck(false, '9. Runtime Dual-Engine DOM assertions (`TestResponse` HTML & Vue SSR bridge)', $e->getMessage());
         } finally {
             $prevEngine === null ? session()->remove('frontend_engine') : session()->set('frontend_engine', $prevEngine);
+            service('language')->setLocale($origLocale);
+            \Modules\ThemeMng\Libraries\PublicLayoutContextLibrary::clearCache();
             Services::injectMock('request', $origReq);
             Services::resetSingle('security');
             Services::resetSingle('renderer');
         }
+    }
+
+    /**
+     * Verifies behavioral and security regressions from the Biblio deep audit (`[BIB-01]`..`[BIB-08]`):
+     * CWE-200 `_integrity` stripping, `SORTABLE_COLUMNS` whitelist, `normalizeInput()` StrictRules safety,
+     * `biblio_system` isolation, zero `auditmng.action` coupling, and `biblioHelpers.js` / `biblioHttp.js` contracts.
+     *
+     * @return void
+     */
+    private function checkAuditRegressions(): void
+    {
+        $logEnt = new ActivityLog([
+            'id'        => 1,
+            'module'    => 'biblio_books',
+            'action'    => 'update',
+            'record_id' => 9,
+            'details'   => json_encode(['name' => 'Demo', '_integrity' => ['sig' => 'secret']], JSON_UNESCAPED_UNICODE),
+        ]);
+        $parsed  = $logEnt->getParsedDetails();
+        $payload = $logEnt->getModalPayload();
+        $hmacOk  = is_array($parsed) && ! array_key_exists('_integrity', $parsed) && ! str_contains($payload['raw'], '_integrity');
+
+        $orderOk = ActivityLogModel::sanitizeOrderClause('evil_col DESC', self::class, 'name ASC', BiblioAuthorModel::SORTABLE_COLUMNS) === 'name ASC'
+            && ActivityLogModel::sanitizeOrderClause('name DESC', self::class, 'name ASC', BiblioAuthorModel::SORTABLE_COLUMNS) === 'name DESC';
+
+        $normOk = is_array(BiblioBookValidation::normalizeInput(['name' => ['bad']])['name'] ?? null)
+            && is_array(BiblioAuthorValidation::normalizeInput(['name' => ['bad']])['name'] ?? null)
+            && is_array(BiblioCategoryValidation::normalizeInput(['name' => ['bad']])['name'] ?? null)
+            && is_array(BiblioTabProfileValidation::normalizeInput(['member_card_no' => ['bad']])['member_card_no'] ?? null)
+            && is_array(BiblioSystemValidation::normalizeInput(['bulkAction' => ['bad']])['bulkAction'] ?? null);
+
+        $sysCtrlSrc  = (string) file_get_contents(self::MODULE_PATH . 'Controllers/BiblioSystemController.php');
+        $eventsSrc   = (string) file_get_contents(self::MODULE_PATH . 'Config/Events.php');
+        $helpersSrc  = (string) file_get_contents(self::MODULE_PATH . 'Frontend/utils/biblioHelpers.js');
+        $httpSrc     = (string) file_get_contents(self::MODULE_PATH . 'Frontend/utils/biblioHttp.js');
+        $v1CtrlSrc   = (string) file_get_contents(self::MODULE_PATH . 'Controllers/Api/V1/BiblioCatalogV1Controller.php');
+
+        $contractsOk = ! str_contains($sysCtrlSrc, 'auditmng.action')
+            && in_array('biblio_system', BiblioBookService::SYSTEM_LOG_MODULES, true)
+            && ! in_array('system', BiblioBookService::SYSTEM_LOG_MODULES, true)
+            && str_contains($eventsSrc, "isModuleAllowedForHost('biblio')")
+            && str_contains($helpersSrc, 'let uidCounter = 0')
+            && str_contains($helpersSrc, 'withAppBasePath')
+            && str_contains($httpSrc, 'csrfUrl')
+            && str_contains($v1CtrlSrc, 'isUserBlockedFromAuth')
+            && str_contains($v1CtrlSrc, '->noCache()');
+
+        $this->assertCheck(
+            $hmacOk && $orderOk && $normOk && $contractsOk,
+            '10. Deep audit regressions (CWE-200 `_integrity`, `MDL-03` ORDER BY whitelist, `StrictRules`, `biblio_system` & `uidCounter`)'
+        );
     }
 
     /**

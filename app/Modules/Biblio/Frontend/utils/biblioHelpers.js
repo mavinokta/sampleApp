@@ -27,6 +27,7 @@ import {
 import biblioHttp from './biblioHttp'
 import { BIBLIO_API } from './biblioApi'
 import { biblioMemoryCache, invalidateBiblioCache } from './biblioCache'
+import { withAppBasePath } from '@/utils/globalCsrf'
 
 export {
   toastCardClass,
@@ -142,16 +143,19 @@ export const getImageUrl = (image) => {
   if (str.startsWith('data:image') || str.startsWith('blob:')) return str
   if (!IMAGE_EXT_RE.test(extractPathname(str))) return null
   if (str.startsWith('http://') || str.startsWith('https://')) return str
-  if (str.startsWith('/')) return str
-  if (str.startsWith('uploads/')) return '/' + str
-  return '/uploads/bibliobooks/' + str
+  if (str.startsWith('/')) return withAppBasePath(str)
+  if (str.startsWith('uploads/')) return withAppBasePath('/' + str)
+  return withAppBasePath('/uploads/bibliobooks/' + str)
 }
 
+/** @type {number} Monotonic counter used to generate unique client-side keys for preview items */
+let uidCounter = 0
+
 /**
- * Extracts normalized `{ y, m, d }` date components from an ISO, Turkish, or Date value.
+ * Generates a unique client-side identifier string for temporary UI items (e.g. gallery previews).
  *
- * @param {string|Date|Record<string, any>|null|undefined} dateVal
- * @returns {{ y: string, m: string, d: string } | null}
+ * @param {string} [prefix='b'] Optional identifier prefix
+ * @returns {string}
  */
 export const createBiblioUid = (prefix = 'b') => {
   uidCounter += 1

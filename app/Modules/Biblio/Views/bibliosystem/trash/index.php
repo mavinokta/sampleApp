@@ -93,14 +93,18 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                 </nav>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                <button type="button" @click="autoPurgeModalOpen = true" class="btn-light-warning w-full sm:w-auto">
-                    <i class="pi pi-bolt text-xs"></i>
-                    <span><?= esc(lang('BiblioSystem.logs.autopurge_btn')) ?></span>
-                </button>
-                <a href="<?= esc(site_url('/bibliosystem/logs'), 'attr') ?>" class="btn-outline w-full sm:w-auto">
-                    <i class="pi pi-history text-xs"></i>
-                    <span><?= esc(lang('BiblioSystem.logs.title')) ?></span>
-                </a>
+                <?php if (! empty($canAutoPurge)): ?>
+                    <button type="button" @click="autoPurgeModalOpen = true" class="btn-light-warning w-full sm:w-auto">
+                        <i class="pi pi-bolt text-xs"></i>
+                        <span><?= esc(lang('BiblioSystem.logs.autopurge_btn')) ?></span>
+                    </button>
+                <?php endif; ?>
+                <?php if (! empty($canViewLogs)): ?>
+                    <a href="<?= esc(site_url('/bibliosystem/logs'), 'attr') ?>" class="btn-outline w-full sm:w-auto">
+                        <i class="pi pi-history text-xs"></i>
+                        <span><?= esc(lang('BiblioSystem.logs.title')) ?></span>
+                    </a>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -189,7 +193,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                                     $recDeletedAt  = $r->deletedAtFormatted;
                                     $detailPayload = $r->trashDetailPayload;
                                 ?>
-                                <tr class="light-dark-hoverbg transition-colors">
+                                <tr class="table-row">
                                     <td class="px-4 py-3 text-center"><input type="checkbox" :value="<?= (int) $recId ?>" x-model="selectedIds" class="form-check-input cursor-pointer" /></td>
                                     <td class="px-4 py-3 font-mono text-xs text-muted">#<?= (int) $recId ?></td>
                                     <td class="px-4 py-3 font-semibold text-ld">

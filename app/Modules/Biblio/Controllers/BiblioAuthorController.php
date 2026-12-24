@@ -8,6 +8,7 @@ use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\Biblio\Libraries\BiblioBookService;
 use Modules\Biblio\Libraries\BiblioCsvExporter;
+use Modules\Biblio\Models\ActivityLogModel;
 use Modules\Biblio\Models\BiblioAuthorModel;
 use Modules\Biblio\Validation\BiblioAuthorValidation;
 use Modules\ThemeMng\Controllers\WebBaseController;
@@ -85,10 +86,15 @@ final class BiblioAuthorController extends WebBaseController
     {
         $sessionOption = session()->get($this->getSessionKey('option')) ?? [];
         $currentEngine = session()->get('frontend_engine') ?? ($this->data['frontendEngine'] ?? 'html');
-        $savedOrder   = $sessionOption['authorOrder'] ?? null;
-        $savedLimit   = $sessionOption['authorLimit'] ?? null;
-        $dataOption   = [
-            'authorOrder' => is_scalar($savedOrder) && (string) $savedOrder !== '' ? (string) $savedOrder : 'name ASC',
+        $savedOrder = $sessionOption['authorOrder'] ?? null;
+        $savedLimit = $sessionOption['authorLimit'] ?? null;
+        $dataOption = [
+            'authorOrder' => ActivityLogModel::sanitizeOrderClause(
+                is_scalar($savedOrder) ? (string) $savedOrder : '',
+                self::class,
+                'name ASC',
+                BiblioAuthorModel::SORTABLE_COLUMNS
+            ),
             'authorLimit' => BiblioBookService::resolvePerPageLimit(is_scalar($savedLimit) ? (int) $savedLimit : null),
             'authorStart' => max(1, $start),
         ];
@@ -166,6 +172,13 @@ final class BiblioAuthorController extends WebBaseController
         $user          = function_exists('auth') ? auth()->user() : null;
         $canBookAccess = $user !== null ? $user->can('book.access') : false;
         $canAction     = $user !== null ? $user->can('author.action') : false;
+        $canView       = $canAction || ($user !== null ? $user->can('author.view') : false);
+
+        if (! $canView) {
+            foreach ($records as $rec) {
+                $rec->biography = '';
+            }
+        }
 
         return $this->render("Modules\\Biblio\\Views\\{$this->viewFolder}\\{$this->subViewFolder}\\index", [
             'viewFolder'    => $this->viewFolder,
@@ -179,6 +192,7 @@ final class BiblioAuthorController extends WebBaseController
             'datawhere'     => (object) $dataWhere,
             'pager'         => $pager,
             'canBookAccess' => $canBookAccess,
+            'canView'       => $canView,
             'canAction'     => $canAction,
         ]);
     }
@@ -223,10 +237,11 @@ final class BiblioAuthorController extends WebBaseController
      */
     public function save(): ResponseInterface
     {
-        $rules = BiblioAuthorValidation::rules();
-        $data  = $this->authorModel->collectPostData($this->request->getPost());
+        $rawPost    = $this->request->getPost();
+        $normalized = BiblioAuthorValidation::normalizeInput($rawPost);
+        $rules      = BiblioAuthorValidation::rules();
 
-        if (! $this->validateData($data, $rules)) {
+        if (! $this->validateData($normalized, $rules)) {
             $errs = $this->validator->getErrors();
 
             return redirect()->back()
@@ -235,6 +250,7 @@ final class BiblioAuthorController extends WebBaseController
                 ->with('errors', $errs);
         }
 
+        $data = $this->authorModel->collectPostData($rawPost);
         if (! $this->authorModel->saveRecord($data)) {
             return redirect()->back()
                 ->withInput()
@@ -299,10 +315,11 @@ final class BiblioAuthorController extends WebBaseController
                 ->with('error', lang('Author.concurrent_update_conflict'));
         }
 
-        $rules = BiblioAuthorValidation::rules($id);
-        $data  = $this->authorModel->collectPostData($this->request->getPost());
+        $rawPost    = $this->request->getPost();
+        $normalized = BiblioAuthorValidation::normalizeInput($rawPost);
+        $rules      = BiblioAuthorValidation::rules($id);
 
-        if (! $this->validateData($data, $rules)) {
+        if (! $this->validateData($normalized, $rules)) {
             $errs = $this->validator->getErrors();
 
             return redirect()->back()
@@ -311,6 +328,7 @@ final class BiblioAuthorController extends WebBaseController
                 ->with('errors', $errs);
         }
 
+        $data = $this->authorModel->collectPostData($rawPost);
         if (! $this->authorModel->updateRecord($id, $data)) {
             return redirect()->back()
                 ->withInput()
@@ -366,8 +384,15 @@ final class BiblioAuthorController extends WebBaseController
         $dataLike      = session()->get($this->getSessionKey('like')) ?? [];
         $dataWhere     = session()->get($this->getSessionKey('where')) ?? [];
         $sessionOption = session()->get($this->getSessionKey('option')) ?? [];
-        $order         = (string) ($sessionOption['authorOrder'] ?? 'name ASC');
+        $order         = ActivityLogModel::sanitizeOrderClause(
+            is_scalar($sessionOption['authorOrder'] ?? null) ? (string) $sessionOption['authorOrder'] : '',
+            self::class,
+            'name ASC',
+            BiblioAuthorModel::SORTABLE_COLUMNS
+        );
+        $user           = function_exists('auth') ? auth()->user() : null;
+        $canViewDetails = $user !== null && ($user->can('author.action') || $user->can('author.view'));
 
-        return BiblioCsvExporter::exportAuthors($this->response, $this->authorModel, $dataLike, $dataWhere, $order);
+        return BiblioCsvExporter::exportAuthors($this->response, $this->authorModel, $dataLike, $dataWhere, $order, $canViewDetails);
     }
 }

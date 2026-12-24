@@ -40,6 +40,7 @@ final class CreateBiblioBookImagesTable extends Migration
             'sort_order' => [
                 'type'       => 'INT',
                 'constraint' => 11,
+                'null'       => false,
                 'default'    => 0,
             ],
             'created_at' => [
@@ -55,7 +56,7 @@ final class CreateBiblioBookImagesTable extends Migration
         $this->forge->addKey('id', true);
         $this->forge->addKey('book_id', false, false, 'idx_biblio_book_images_book_id');
         if ($this->db->tableExists('biblio_books')) {
-            $this->forge->addForeignKey('book_id', 'biblio_books', 'id', 'CASCADE', 'CASCADE', 'fk_biblio_book_images_book');
+            $this->forge->addForeignKey('book_id', 'biblio_books', 'id', 'CASCADE', 'CASCADE', $this->db->DBDriver === 'SQLite3' ? '' : 'fk_biblio_book_images_book');
         }
         $this->forge->createTable('biblio_book_images', true);
     }

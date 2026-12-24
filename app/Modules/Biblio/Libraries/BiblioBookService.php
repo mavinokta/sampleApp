@@ -40,7 +40,33 @@ final class BiblioBookService
      *
      * @var list<string>
      */
-    public const SYSTEM_LOG_MODULES = [...BiblioBookModel::BIBLIO_LOG_MODULES, 'system'];
+    public const SYSTEM_LOG_MODULES = [...BiblioBookModel::BIBLIO_LOG_MODULES, 'biblio_system'];
+
+    /**
+     * Checks uploaded gallery files for PHP INI/form size overflow errors (`SEC-03`).
+     *
+     * @param array<int, UploadedFile>|null $files Uploaded gallery file list
+     *
+     * @return string|null Localized error message when a file exceeds server upload limits, otherwise null
+     */
+    public static function validateGalleryUploadErrors(?array $files): ?string
+    {
+        if (! is_array($files) || $files === []) {
+            return null;
+        }
+
+        foreach ($files as $file) {
+            if (! $file instanceof UploadedFile) {
+                continue;
+            }
+            $err = $file->getError();
+            if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE) {
+                return lang('Book.validation.image.max_size');
+            }
+        }
+
+        return null;
+    }
 
     /**
      * Resolves the effective per-page limit from the request or `setting('Biblio.defaultPerPage')`.

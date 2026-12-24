@@ -21,7 +21,7 @@ final class BiblioSystemValidation
     {
         return [
             'bulkAction' => [
-                'label'  => lang('BiblioSystem.trash.bulk_action_label'),
+                'label'  => 'BiblioSystem.trash.bulk_action_label',
                 'rules'  => ['required', 'in_list[restore,purge]'],
                 'errors' => [
                     'required' => 'BiblioSystem.trash.bulk_action_required',
@@ -29,5 +29,22 @@ final class BiblioSystemValidation
                 ],
             ],
         ];
+    }
+
+    /**
+     * Normalizes raw bulk trash request input before validation.
+     *
+     * @param array<string, mixed> $input Raw request input
+     *
+     * @return array<string, mixed>
+     */
+    public static function normalizeInput(array $input): array
+    {
+        $raw = $input['bulkAction'] ?? '';
+        if (is_array($raw)) {
+            return ['bulkAction' => $raw === [] ? '' : $raw];
+        }
+
+        return ['bulkAction' => is_scalar($raw) ? trim((string) $raw) : ''];
     }
 }

@@ -37,6 +37,7 @@ const simpleCrudApi = (basePath) => ({
 export const BIBLIO_API = {
   book: {
     page: '/bibliobook',
+    csrf: '/bibliobook/csrf',
     byAuthor: (id) => `/bibliobook/authorId/${enc(id)}`,
     byCategory: (id) => `/bibliobook/categoryId/${enc(id)}`,
     list: '/bibliobook/api/list',

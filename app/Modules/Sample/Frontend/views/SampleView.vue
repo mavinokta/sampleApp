@@ -10,14 +10,14 @@ import { ref, reactive, onMounted, onUnmounted } from 'vue'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { navigateTo, appMemoryCache } from '@/composables/usePageRouter'
 import { useI18n } from '@/composables/useI18n'
+import { useToast } from '@/composables/useToast'
 import { SAMPLE_API } from '../utils/sampleApi'
 import { sampleFetchJson, syncCsrfToken } from '../utils/sampleHttp'
 
 const CACHE_KEY = 'sample_state'
 const { t } = useI18n()
+const { showToast } = useToast()
 let fetchController = null
-let statusTimer = null
-let errorTimer = null
 
 const cached = appMemoryCache[CACHE_KEY] || null
 const ssrData = window.vueModule === 'sample' && window.vueData?.item ? window.vueData : null
@@ -43,7 +43,8 @@ const profileAddon = reactive({
 })
 
 const currentUserId = ref(Number(initialSource.currentUserId || 0))
-const canAction = ref(initialSource.canAction ?? true)
+const canAction = ref(Boolean(initialSource.canAction ?? false))
+const canView = ref(Boolean(initialSource.canView ?? initialSource.canAction ?? false))
 const canManageUsers = ref(Boolean(initialSource.canManageUsers))
 const showDeveloperBanner = ref(initialSource.showDeveloperBanner ?? true)
 const activityHistory = ref(
@@ -59,8 +60,6 @@ const form = reactive({
 const editing = ref(false)
 const saving = ref(false)
 const toggling = ref(false)
-const statusMsg = ref(ssrFlash?.status === 'success' ? String(ssrFlash.message || '') : '')
-const errorMsg = ref(ssrFlash?.status === 'error' ? String(ssrFlash.message || '') : '')
 
 /**
  * Persists the current reactive Sample view state into `appMemoryCache`.
@@ -72,6 +71,7 @@ const updateCache = () => {
     item: { ...item },
     profileAddon: { ...profileAddon },
     currentUserId: currentUserId.value,
+    canView: canView.value,
     canAction: canAction.value,
     canManageUsers: canManageUsers.value,
     showDeveloperBanner: showDeveloperBanner.value,
@@ -80,31 +80,17 @@ const updateCache = () => {
 }
 
 /**
- * Displays a status or error toast notification for 4000ms.
+ * Displays a status or error notification through the global `<ToastStack />` composable (`FE-08`).
  *
  * @param {'status'|'error'} type Notification kind
  * @param {string} message Display message
  * @returns {void}
  */
 const showNotice = (type, message) => {
-  if (type === 'error') {
-    errorMsg.value = message
-    if (errorTimer) {
-      clearTimeout(errorTimer)
-    }
-    errorTimer = setTimeout(() => {
-      errorMsg.value = ''
-    }, 4000)
+  if (!message) {
     return
   }
-
-  statusMsg.value = message
-  if (statusTimer) {
-    clearTimeout(statusTimer)
-  }
-  statusTimer = setTimeout(() => {
-    statusMsg.value = ''
-  }, 4000)
+  showToast(type === 'error' ? 'error' : 'success', '', message)
 }
 
 /**
@@ -154,6 +140,9 @@ const fetchRecord = async () => {
       if (typeof data.canAction === 'boolean') {
         canAction.value = data.canAction
       }
+      if (typeof data.canView === 'boolean') {
+        canView.value = data.canView
+      }
       if (typeof data.canManageUsers === 'boolean') {
         canManageUsers.value = data.canManageUsers
       }
@@ -197,7 +186,6 @@ const toggleActive = async () => {
     return
   }
   toggling.value = true
-  errorMsg.value = ''
   try {
     const id = item.id || 1
     const { data } = await sampleFetchJson(SAMPLE_API.ACTIVE(id), { method: 'POST' })
@@ -233,7 +221,6 @@ const saveRecord = async () => {
     return
   }
   saving.value = true
-  errorMsg.value = ''
   try {
     const payload = {
       name: String(form.name ?? '').trim(),
@@ -272,14 +259,14 @@ onMounted(() => {
     syncCsrfToken(ssrData)
     updateCache()
     window.vueData = null
+    window.vueServerData = null
   }
   if (ssrFlash) {
+    const flashMessage = String(ssrFlash.message || '')
+    const flashStatus = ssrFlash.status === 'error' ? 'error' : 'status'
     window.vueFlash = null
-    if (statusMsg.value) {
-      showNotice('status', statusMsg.value)
-    }
-    if (errorMsg.value) {
-      showNotice('error', errorMsg.value)
+    if (flashMessage) {
+      showNotice(flashStatus, flashMessage)
     }
   }
   fetchRecord()
@@ -289,12 +276,6 @@ onUnmounted(() => {
   if (fetchController) {
     fetchController.abort()
     fetchController = null
-  }
-  if (statusTimer) {
-    clearTimeout(statusTimer)
-  }
-  if (errorTimer) {
-    clearTimeout(errorTimer)
   }
 })
 </script>
@@ -341,35 +322,6 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- Floating Top-Right Toast Notifications (4000ms) -->
-    <div v-if="statusMsg || errorMsg" class="fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-md w-[calc(100%-2rem)]">
-      <div
-        v-if="statusMsg"
-        class="p-4 rounded-md bg-lightsuccess dark:bg-darksuccess border border-success/30 text-successemphasis dark:text-success text-xs font-medium flex items-center justify-between gap-2.5 shadow-lg"
-      >
-        <div class="flex items-center gap-2.5">
-          <i class="pi pi-check-circle text-base text-success shrink-0"></i>
-          <span>{{ statusMsg }}</span>
-        </div>
-        <button type="button" @click="statusMsg = ''" class="text-successemphasis dark:text-success hover:opacity-75 cursor-pointer shrink-0">
-          <i class="pi pi-times text-xs"></i>
-        </button>
-      </div>
-
-      <div
-        v-if="errorMsg"
-        class="p-4 rounded-md bg-lighterror dark:bg-darkerror border border-error/30 text-erroremphasis dark:text-error text-xs font-medium flex items-center justify-between gap-2.5 shadow-lg"
-      >
-        <div class="flex items-center gap-2.5">
-          <i class="pi pi-exclamation-triangle text-base text-error shrink-0"></i>
-          <span>{{ errorMsg }}</span>
-        </div>
-        <button type="button" @click="errorMsg = ''" class="text-erroremphasis dark:text-error hover:opacity-75 cursor-pointer shrink-0">
-          <i class="pi pi-times text-xs"></i>
-        </button>
-      </div>
-    </div>
-
     <!-- Main Hello World SQL Card -->
     <div class="card p-6 sm:p-8 relative overflow-hidden">
       <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-6 border-b border-ld">
@@ -411,7 +363,7 @@ onUnmounted(() => {
       </div>
 
       <div class="mt-6 space-y-4">
-        <p class="text-sm sm:text-base text-ld leading-relaxed whitespace-pre-line">
+        <p v-if="canView && item.description" class="text-sm sm:text-base text-ld leading-relaxed whitespace-pre-line">
           {{ item.description }}
         </p>
 
@@ -565,7 +517,7 @@ onUnmounted(() => {
     </div>
 
     <!-- Sample Audit Trail / Activity History -->
-    <div class="card p-5 sm:p-6 space-y-4">
+    <div v-if="canView" class="card p-5 sm:p-6 space-y-4">
       <div class="flex items-center justify-between gap-2 pb-3 border-b border-ld">
         <div class="flex items-center gap-2">
           <i class="pi pi-history text-primary text-sm"></i>

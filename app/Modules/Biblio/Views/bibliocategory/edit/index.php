@@ -22,7 +22,7 @@
  * @var bool|null                             $canBookAccess
  */
 $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html');
-$canBookAccess = (bool) ($canBookAccess ?? true);
+$canBookAccess = (bool) ($canBookAccess ?? false);
 ?>
 <?php if ($currentEngine === 'vue'): ?>
     <?= $this->include("Modules\\Biblio\\Views\\{$viewFolder}\\{$subViewFolder}\\content"); ?>

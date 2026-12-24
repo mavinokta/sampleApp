@@ -1,59 +1,40 @@
 /**
- * Sample Module — Official CodeIgniter 4 AJAX & CSRF-Compliant HTTP Client
+ * Sample Module — Thin Wrapper over Core `@/utils/httpClient` (`app/Modules/Sample/Frontend/utils/sampleHttp.js`)
  *
- * - Attaches `X-Requested-With: XMLHttpRequest` to every request so the server detects `$this->request->isAJAX()`.
- * - Reads `X-CSRF-TOKEN` directly from the official CodeIgniter 4 `<meta name="X-CSRF-TOKEN">` tag (`<?= csrf_meta() ?>`).
- * - Converts plain object payloads to `FormData` so controllers read standard `$this->request->getPost()`.
+ * Delegates CodeIgniter 4 `X-Requested-With`, `X-CSRF-TOKEN` meta/header sync,
+ * 401 session-redirect detection, 403 RBAC-vs-CSRF retry protection, and subfolder
+ * `baseURL` resolution to the shared core `createHttpClient()` factory (`FE-03`).
  */
+import { createHttpClient, isRequestCancel } from '@/utils/httpClient'
+import { writeCsrfTokenToDom } from '@/utils/globalCsrf'
+import { SAMPLE_API } from './sampleApi'
 
-const DEFAULT_HEADER_NAME = 'X-CSRF-TOKEN'
+/** @type {import('axios').AxiosInstance} */
+const sampleClient = createHttpClient({
+  csrfUrl: SAMPLE_API.CSRF,
+  windowCsrfKey: 'sampleCsrf'
+})
 
 /**
- * Resolves the configured CSRF HTTP header name.
+ * True when an error was produced by an aborted / superseded request.
  *
- * @returns {string} CSRF header name
+ * @param {unknown} err Caught error value
+ * @returns {boolean}
  */
-function getCsrfHeaderName() {
-  return window.sampleCsrf?.headerName || DEFAULT_HEADER_NAME
-}
+export const isSampleCancel = isRequestCancel
 
 /**
- * Resolves the configured CSRF form field name.
+ * Synchronizes rotated CSRF token name and hash across DOM meta tags, hidden form inputs, and window state.
  *
- * @returns {string} CSRF token field name
- */
-function getCsrfTokenName() {
-  return window.sampleCsrf?.tokenName || window.csrfTokenName || window.vueData?.csrfName || 'csrf_test_name'
-}
-
-/**
- * Reads the active CSRF hash from DOM meta tag or SSR/window state.
- *
- * @returns {string} Active CSRF token hash
- */
-function getCsrfHash() {
-  const headerName = getCsrfHeaderName()
-  return (
-    document.querySelector(`meta[name="${headerName}"]`)?.getAttribute('content') ||
-    window.sampleCsrf?.hash ||
-    window.csrfHash ||
-    window.vueData?.csrfHash ||
-    ''
-  )
-}
-
-/**
- * Synchronizes rotated CSRF token name and hash across DOM meta tags and window state.
- *
- * @param {Record<string, any>|null} data Response payload containing `csrfName` and `csrfHash`
+ * @param {Record<string, any>|null|undefined} data Response or SSR payload containing `csrfName` and `csrfHash`
  * @returns {void}
  */
 export function syncCsrfToken(data) {
-  if (!data) {
+  if (!data || typeof data !== 'object') {
     return
   }
   const newName = data.csrfName
-  const newHash = data.csrfHash
+  const newHash = data.csrfHash || data.csrfToken
   if (newName) {
     window.csrfTokenName = newName
     if (window.sampleCsrf && typeof window.sampleCsrf === 'object') {
@@ -61,84 +42,60 @@ export function syncCsrfToken(data) {
     }
   }
   if (newHash) {
-    window.csrfHash = newHash
+    const hashStr = String(newHash)
+    writeCsrfTokenToDom(hashStr)
+    window.csrfHash = hashStr
     if (window.sampleCsrf && typeof window.sampleCsrf === 'object') {
-      window.sampleCsrf.hash = newHash
-    }
-    if (window.vueData && typeof window.vueData === 'object') {
-      window.vueData.csrfHash = newHash
-    }
-    const headerName = getCsrfHeaderName()
-    const meta = document.querySelector(`meta[name="${headerName}"]`)
-    if (meta) {
-      meta.setAttribute('content', newHash)
+      window.sampleCsrf.hash = hashStr
     }
   }
 }
 
 /**
- * Executes an AJAX JSON request with CSRF meta injection and safe JSON parsing.
- * Global 403 CSRF token recovery is handled once by `globalCsrf.js` (`window.fetch` interceptor).
+ * Executes a CSRF-safe AJAX request against Sample endpoints via core `createHttpClient()`.
  *
  * @param {string} url Request endpoint URL
- * @param {RequestInit & {body?: any}} [options={}] Fetch options
- * @returns {Promise<{ok: boolean, status: number, data: any}>} Normalized JSON HTTP result
+ * @param {{ method?: string, body?: any, headers?: Record<string, string>, signal?: AbortSignal }} [options={}] Request options
+ * @returns {Promise<{ ok: boolean, status: number, data: Record<string, any> }>} Normalized JSON HTTP result
  */
 export async function sampleFetchJson(url, options = {}) {
-  const method = (options.method || 'GET').toUpperCase()
-  const headers = {
-    Accept: 'application/json',
-    'X-Requested-With': 'XMLHttpRequest',
-    ...(options.headers || {})
+  const method = String(options.method || 'GET').toUpperCase()
+  const config = {
+    url,
+    method,
+    headers: { ...(options.headers || {}) },
+    signal: options.signal
   }
 
-  let body = options.body
-  if (method !== 'GET' && method !== 'HEAD') {
-    const csrfHeaderName = getCsrfHeaderName()
-    const csrfName = getCsrfTokenName()
-    const csrfHash = getCsrfHash()
-    if (csrfHash) {
-      headers[csrfHeaderName] = csrfHash
-    }
-    if (body && typeof body === 'object' && !(body instanceof FormData)) {
+  if (method !== 'GET' && method !== 'HEAD' && options.body !== undefined && options.body !== null) {
+    if (options.body instanceof FormData) {
+      config.data = options.body
+    } else if (typeof options.body === 'object') {
       const formData = new FormData()
-      Object.entries(body).forEach(([k, v]) => {
+      Object.entries(options.body).forEach(([k, v]) => {
         if (v !== undefined && v !== null) {
           formData.append(k, String(v))
         }
       })
-      if (csrfHash) {
-        formData.set(csrfName, csrfHash)
-      }
-      body = formData
-    } else if (body instanceof FormData && csrfHash) {
-      body.set(csrfName, csrfHash)
+      config.data = formData
+    } else {
+      config.data = options.body
     }
   }
 
-  const res = await fetch(url, {
-    ...options,
-    method,
-    headers,
-    body
-  })
-
-  const headerCsrf = res.headers?.get?.('X-CSRF-TOKEN') || res.headers?.get?.('x-csrf-token')
-  if (headerCsrf) {
-    syncCsrfToken({ csrfHash: headerCsrf })
-  }
-
-  let data = null
   try {
-    const rawText = await res.text()
-    data = rawText ? JSON.parse(rawText) : {}
-  } catch (e) {
-    data = {}
-  }
-
-  if (data) {
+    const res = await sampleClient.request(config)
+    const data = res && typeof res.data === 'object' && res.data !== null ? res.data : {}
     syncCsrfToken(data)
+    return { ok: true, status: res.status || 200, data }
+  } catch (err) {
+    if (isRequestCancel(err)) {
+      throw err
+    }
+    const status = err?.response?.status || 0
+    const respData = err?.response?.data
+    const data = respData && typeof respData === 'object' ? respData : {}
+    syncCsrfToken(data)
+    return { ok: false, status, data }
   }
-
-  return { ok: res.ok, status: res.status, data }
 }

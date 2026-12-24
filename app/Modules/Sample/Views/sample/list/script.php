@@ -85,6 +85,9 @@ function sampleListPage(initData = {}) {
                 return;
             }
             sampleListCsrf.hash = data.csrfHash;
+            if (typeof window.__syncCsrfTokenDom === 'function') {
+                window.__syncCsrfTokenDom(data.csrfHash);
+            }
             const csrfHeaderName = sampleListCsrf.headerName || 'X-CSRF-TOKEN';
             const meta = document.querySelector(`meta[name="${csrfHeaderName}"]`);
             if (meta) {

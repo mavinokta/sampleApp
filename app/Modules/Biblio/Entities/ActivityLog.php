@@ -118,7 +118,8 @@ final class ActivityLog extends Entity
     }
 
     /**
-     * Decodes and returns `details` as an associative array, or `null` when empty/non-JSON.
+     * Decodes and returns `details` as an associative array with internal `_integrity`
+     * metadata stripped (`CWE-200`), or `null` when empty/non-JSON.
      *
      * @return array<string, mixed>|null
      */
@@ -126,6 +127,8 @@ final class ActivityLog extends Entity
     {
         $raw = $this->attributes['details'] ?? null;
         if (is_array($raw)) {
+            unset($raw['_integrity']);
+
             return $raw;
         }
         if (! is_string($raw) || trim($raw) === '') {
@@ -133,20 +136,30 @@ final class ActivityLog extends Entity
         }
 
         $decoded = json_decode($raw, true);
+        if (! is_array($decoded)) {
+            return null;
+        }
 
-        return is_array($decoded) ? $decoded : null;
+        unset($decoded['_integrity']);
+
+        return $decoded;
     }
 
     /**
-     * Returns the structured modal payload used by the Activity Logs detail modal.
+     * Returns the structured modal payload used by the Activity Logs detail modal
+     * with internal `_integrity` HMAC metadata stripped from both `details` and `raw`.
      *
      * @return array{id: int, username: string, module: string, action: string, recordId: int, ipAddress: string, createdAt: string, details: array<string, mixed>|null, raw: string}
      */
     public function getModalPayload(): array
     {
-        $str = static fn (mixed $v, string $fallback = ''): string => is_scalar($v) ? (string) $v : $fallback;
-        $ip  = trim($str($this->attributes['ip_address'] ?? ''));
-        $raw = $this->attributes['details'] ?? '';
+        $str     = static fn (mixed $v, string $fallback = ''): string => is_scalar($v) ? (string) $v : $fallback;
+        $ip      = trim($str($this->attributes['ip_address'] ?? ''));
+        $parsed  = $this->getParsedDetails();
+        $rawAttr = $this->attributes['details'] ?? '';
+        $safeRaw = $parsed !== null
+            ? (string) json_encode($parsed, JSON_UNESCAPED_UNICODE)
+            : (is_array($rawAttr) ? (string) json_encode($rawAttr, JSON_UNESCAPED_UNICODE) : $str($rawAttr));
 
         return [
             'id'        => is_scalar($this->attributes['id'] ?? null) ? (int) $this->attributes['id'] : 0,
@@ -156,8 +169,8 @@ final class ActivityLog extends Entity
             'recordId'  => is_scalar($this->attributes['record_id'] ?? null) ? (int) $this->attributes['record_id'] : 0,
             'ipAddress' => $ip !== '' ? $ip : '-',
             'createdAt' => $str($this->attributes['created_at'] ?? null, '-'),
-            'details'   => $this->getParsedDetails(),
-            'raw'       => is_array($raw) ? (string) json_encode($raw, JSON_UNESCAPED_UNICODE) : $str($raw),
+            'details'   => $parsed,
+            'raw'       => $safeRaw,
         ];
     }
 }

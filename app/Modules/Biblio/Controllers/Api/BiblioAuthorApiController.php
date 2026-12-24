@@ -91,17 +91,26 @@ final class BiblioAuthorApiController extends WebBaseController
             ],
         ]);
 
-        $records = $this->authorModel->getRecordsAllLike($dataLike, $dataWhere, $order, $limit, $offset);
-        $user    = function_exists('auth') ? auth()->user() : null;
+        $records   = $this->authorModel->getRecordsAllLike($dataLike, $dataWhere, $order, $limit, $offset);
+        $user      = function_exists('auth') ? auth()->user() : null;
+        $canAction = $user !== null ? $user->can('author.action') : false;
+        $canView   = $canAction || ($user !== null ? $user->can('author.view') : false);
 
-        return $this->response->setJSON([
+        if (! $canView) {
+            foreach ($records as $rec) {
+                $rec->biography = '';
+            }
+        }
+
+        return $this->csrfJsonResponse([
             'success'      => true,
             'authors'      => $records,
             'totalRecords' => $totalRecords,
             'page'         => $page,
             'permissions'  => [
                 'canBookAccess' => $user !== null ? $user->can('book.access') : false,
-                'canAction'     => $user !== null ? $user->can('author.action') : false,
+                'canView'       => $canView,
+                'canAction'     => $canAction,
             ],
         ]);
     }
@@ -113,29 +122,31 @@ final class BiblioAuthorApiController extends WebBaseController
      */
     public function save(): ResponseInterface
     {
-        $rules = BiblioAuthorValidation::rules();
-        $data  = $this->authorModel->collectPostData($this->request->getPost());
+        $rawPost    = $this->request->getPost();
+        $normalized = BiblioAuthorValidation::normalizeInput($rawPost);
+        $rules      = BiblioAuthorValidation::rules();
 
-        if (! $this->validateData($data, $rules)) {
+        if (! $this->validateData($normalized, $rules)) {
             $errs = $this->validator->getErrors();
 
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => implode(' ', $errs),
                 'errors'  => $errs,
-            ])->setStatusCode(400);
+            ], 422);
         }
 
+        $data = $this->authorModel->collectPostData($rawPost);
         if (! $this->authorModel->saveRecord($data)) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('Author.create_error'),
-            ])->setStatusCode(500);
+            ], 500);
         }
 
         $newId = (int) $this->authorModel->getInsertID();
 
-        return $this->response->setJSON([
+        return $this->csrfJsonResponse([
             'success' => true,
             'message' => lang('Author.created_success'),
             'author'  => [
@@ -156,15 +167,15 @@ final class BiblioAuthorApiController extends WebBaseController
     {
         $authorData = $this->authorModel->getDetailWithBookCount($id);
         if ($authorData === null) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('Author.record_not_found'),
-            ])->setStatusCode(404);
+            ], 404);
         }
 
         $user = function_exists('auth') ? auth()->user() : null;
 
-        return $this->response->setJSON([
+        return $this->csrfJsonResponse([
             'success'      => true,
             'author'       => $authorData,
             'activityLogs' => $this->authorModel->getActivityHistory($id),
@@ -185,41 +196,43 @@ final class BiblioAuthorApiController extends WebBaseController
     {
         $author = $id > 0 ? $this->authorModel->find($id) : null;
         if (! $author) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('Author.record_not_found'),
-            ])->setStatusCode(404);
+            ], 404);
         }
 
         if ($this->authorModel->hasConcurrencyConflict($author, $this->request->getPost('expected_updated_at'))) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success'  => false,
                 'conflict' => true,
                 'message'  => lang('Author.concurrent_update_conflict'),
-            ])->setStatusCode(409);
+            ], 409);
         }
 
-        $rules = BiblioAuthorValidation::rules($id);
-        $data  = $this->authorModel->collectPostData($this->request->getPost());
+        $rawPost    = $this->request->getPost();
+        $normalized = BiblioAuthorValidation::normalizeInput($rawPost);
+        $rules      = BiblioAuthorValidation::rules($id);
 
-        if (! $this->validateData($data, $rules)) {
+        if (! $this->validateData($normalized, $rules)) {
             $errs = $this->validator->getErrors();
 
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => implode(' ', $errs),
                 'errors'  => $errs,
-            ])->setStatusCode(400);
+            ], 422);
         }
 
+        $data = $this->authorModel->collectPostData($rawPost);
         if (! $this->authorModel->updateRecord($id, $data)) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('Author.update_error'),
-            ])->setStatusCode(500);
+            ], 500);
         }
 
-        return $this->response->setJSON([
+        return $this->csrfJsonResponse([
             'success' => true,
             'message' => lang('Author.updated_success'),
         ]);
@@ -236,29 +249,29 @@ final class BiblioAuthorApiController extends WebBaseController
     {
         $author = $id > 0 ? $this->authorModel->find($id) : null;
         if (! $author) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('Author.record_not_found'),
-            ])->setStatusCode(404);
+            ], 404);
         }
 
         $dependencies = $this->authorModel->checkDependenciesBeforeDelete($id);
         if (! $dependencies['status']) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'blocked' => true,
                 'message' => $dependencies['message'],
-            ])->setStatusCode(400);
+            ], 400);
         }
 
         if (! $this->authorModel->deleteRecord($id)) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('Author.delete_error'),
-            ])->setStatusCode(500);
+            ], 500);
         }
 
-        return $this->response->setJSON([
+        return $this->csrfJsonResponse([
             'success' => true,
             'message' => lang('Author.deleted_success'),
         ]);

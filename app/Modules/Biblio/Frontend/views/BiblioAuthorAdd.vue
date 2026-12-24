@@ -17,7 +17,7 @@ import { useToast } from '../utils/biblioHelpers'
 const { t } = useI18n()
 const { showToast } = useToast()
 
-const canBookAccess = ref(window.vuePermissions?.canBookAccess ?? true)
+const canBookAccess = ref(window.vuePermissions?.canBookAccess ?? false)
 if (window.vuePermissions !== undefined) {
   window.vuePermissions = null
 }

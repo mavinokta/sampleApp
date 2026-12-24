@@ -29,8 +29,8 @@ const { showToast } = useToast()
 
 const lightboxImage = ref(null)
 const permissions = ref({
-  canView: window.vuePermissions?.canView ?? true,
-  canAction: window.vuePermissions?.canAction ?? true
+  canView: window.vuePermissions?.canView ?? false,
+  canAction: window.vuePermissions?.canAction ?? false
 })
 if (window.vuePermissions !== undefined) {
   window.vuePermissions = null
@@ -451,7 +451,7 @@ onUnmounted(() => {
               </td>
             </tr>
 
-            <tr v-else v-for="book in books" :key="book.id" class="light-dark-hoverbg transition-colors">
+            <tr v-else v-for="book in books" :key="book.id" class="table-row">
               <td v-if="permissions.canAction" class="px-4 py-3 text-center"><input type="checkbox" :checked="isBookSelected(book)" @change="toggleBookSelection(book)" class="form-check-input cursor-pointer" /></td>
               <td class="px-4 py-3 font-mono text-xs text-muted">#{{ book.id }}</td>
               <td class="px-4 py-3">

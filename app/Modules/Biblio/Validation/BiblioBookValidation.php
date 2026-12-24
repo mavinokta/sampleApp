@@ -33,7 +33,7 @@ final class BiblioBookValidation
     {
         $rules = [
             'name' => [
-                'label' => lang('Book.book_name'),
+                'label' => 'Book.book_name',
                 'rules' => [
                     'required',
                     'min_length[2]',
@@ -72,7 +72,7 @@ final class BiblioBookValidation
                 ],
             ],
             'author_id' => [
-                'label' => lang('Book.book_author_id'),
+                'label' => 'Book.book_author_id',
                 'rules' => [
                     'required',
                     'is_natural_no_zero',
@@ -84,15 +84,15 @@ final class BiblioBookValidation
                 ],
             ],
             'description' => [
-                'label'  => lang('Book.book_description'),
-                'rules'  => 'permit_empty|max_length[5000]',
+                'label'  => 'Book.book_description',
+                'rules'  => ['permit_empty', 'max_length[5000]'],
                 'errors' => [
                     'max_length' => 'Book.validation.description.max_length',
                 ],
             ],
             'isbn' => [
-                'label'  => lang('Book.book_isbn'),
-                'rules'  => 'permit_empty|min_length[10]|max_length[20]|regex_match[/^[0-9Xx\- ]+$/]',
+                'label'  => 'Book.book_isbn',
+                'rules'  => ['permit_empty', 'min_length[10]', 'max_length[20]', 'regex_match[/^[0-9Xx\- ]+$/]'],
                 'errors' => [
                     'min_length'  => 'Book.validation.isbn.min_length',
                     'max_length'  => 'Book.validation.isbn.max_length',
@@ -100,21 +100,21 @@ final class BiblioBookValidation
                 ],
             ],
             'publish_date' => [
-                'label'  => lang('Book.book_publish_date'),
-                'rules'  => 'permit_empty|valid_date[Y-m-d]',
+                'label'  => 'Book.book_publish_date',
+                'rules'  => ['permit_empty', 'valid_date[Y-m-d]'],
                 'errors' => [
                     'valid_date' => 'Book.validation.publish_date.valid_date',
                 ],
             ],
             'editor' => [
-                'label'  => lang('Book.book_editor'),
-                'rules'  => 'permit_empty|max_length[255]',
+                'label'  => 'Book.book_editor',
+                'rules'  => ['permit_empty', 'max_length[255]'],
                 'errors' => [
                     'max_length' => 'Book.validation.editor.max_length',
                 ],
             ],
             'category_id' => [
-                'label' => lang('Book.book_category_id'),
+                'label' => 'Book.book_category_id',
                 'rules' => [
                     'required',
                     'is_natural_no_zero',
@@ -126,7 +126,7 @@ final class BiblioBookValidation
                 ],
             ],
             'is_active' => [
-                'label'  => lang('Book.book_active'),
+                'label'  => 'Book.book_active',
                 'rules'  => ['permit_empty', 'in_list[0,1]'],
                 'errors' => [
                     'in_list' => 'Book.validation.is_active.in_list',
@@ -136,8 +136,14 @@ final class BiblioBookValidation
 
         if ($hasImage) {
             $rules['image'] = [
-                'label'  => lang('Book.book_image'),
-                'rules'  => 'uploaded[image]|is_image[image]|mime_in[image,image/jpg,image/jpeg,image/png,image/webp,image/gif]|ext_in[image,jpg,jpeg,png,webp,gif]|max_size[image,2048]',
+                'label'  => 'Book.book_image',
+                'rules'  => [
+                    'uploaded[image]',
+                    'is_image[image]',
+                    'mime_in[image,image/jpg,image/jpeg,image/png,image/webp,image/gif]',
+                    'ext_in[image,jpg,jpeg,png,webp,gif]',
+                    'max_size[image,2048]',
+                ],
                 'errors' => [
                     'uploaded' => 'Book.validation.image.is_image',
                     'is_image' => 'Book.validation.image.is_image',
@@ -160,7 +166,7 @@ final class BiblioBookValidation
     {
         return [
             'direction' => [
-                'label'  => lang('Book.actions'),
+                'label'  => 'Book.actions',
                 'rules'  => ['required', 'in_list[prev,next,left,right]'],
                 'errors' => [
                     'required' => 'Book.validation.gallery_direction.required',
@@ -168,6 +174,58 @@ final class BiblioBookValidation
                 ],
             ],
         ];
+    }
+
+    /**
+     * Normalizes raw POST book input before validation: trims scalar fields, converts
+     * empty arrays and `"null"`/`"undefined"` strings to empty strings, and preserves
+     * non-empty arrays so CI4 `StrictRules` rejects malformed payloads with HTTP 422.
+     *
+     * @param array<string, mixed> $input Raw request input
+     *
+     * @return array<string, mixed>
+     */
+    public static function normalizeInput(array $input): array
+    {
+        $fields = ['name', 'description', 'author_id', 'isbn', 'publish_date', 'category_id', 'editor'];
+        $out    = [];
+
+        foreach ($fields as $field) {
+            $raw = $input[$field] ?? '';
+            if (is_array($raw)) {
+                $out[$field] = $raw === [] ? '' : $raw;
+            } elseif (is_scalar($raw)) {
+                $val         = trim(strip_tags((string) $raw));
+                $out[$field] = in_array($val, ['null', 'undefined'], true) ? '' : $val;
+            } else {
+                $out[$field] = '';
+            }
+        }
+
+        if (is_string($out['publish_date']) && $out['publish_date'] !== '') {
+            $parsed              = \Modules\Biblio\Models\BiblioSingingDayModel::parseToDbDate($out['publish_date']);
+            $out['publish_date'] = $parsed ?? $out['publish_date'];
+        }
+
+        $rawActive = $input['is_active'] ?? null;
+        if (is_array($rawActive)) {
+            $out['is_active'] = $rawActive === [] ? '0' : $rawActive;
+        } elseif ($rawActive === null || $rawActive === '') {
+            $out['is_active'] = '0';
+        } elseif (is_scalar($rawActive)) {
+            $s = trim((string) $rawActive);
+            if (in_array($s, ['1', 'true', 'on'], true)) {
+                $out['is_active'] = '1';
+            } elseif (in_array($s, ['0', 'false', 'off'], true)) {
+                $out['is_active'] = '0';
+            } else {
+                $out['is_active'] = $s;
+            }
+        } else {
+            $out['is_active'] = '0';
+        }
+
+        return $out;
     }
 
     /**

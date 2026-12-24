@@ -20,8 +20,8 @@ const { t } = useI18n()
 const { addToast, showToast } = useToast()
 
 const permissions = ref({
-  canBookAccess: window.vuePermissions?.canBookAccess ?? true,
-  canAction: window.vuePermissions?.canAction ?? true
+  canBookAccess: window.vuePermissions?.canBookAccess ?? false,
+  canAction: window.vuePermissions?.canAction ?? false
 })
 if (window.vuePermissions !== undefined) {
   window.vuePermissions = null
@@ -126,8 +126,8 @@ const fetchList = async ({ silent = false } = {}) => {
       }
       if (res.data.permissions) {
         permissions.value = {
-          canBookAccess: res.data.permissions.canBookAccess ?? true,
-          canAction: res.data.permissions.canAction ?? true
+          canBookAccess: res.data.permissions.canBookAccess ?? false,
+          canAction: res.data.permissions.canAction ?? false
         }
       }
       items.value = res.data.authors || []
@@ -402,7 +402,7 @@ onUnmounted(() => {
               </td>
             </tr>
 
-            <tr v-else v-for="row in items" :key="row.id" class="light-dark-hoverbg transition-colors">
+            <tr v-else v-for="row in items" :key="row.id" class="table-row">
               <td class="px-5 py-3.5 font-mono text-xs text-muted">
                 #{{ row.id }}
               </td>

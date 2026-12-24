@@ -92,14 +92,18 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                 </nav>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                <button type="button" @click="autoPurgeModalOpen = true" class="btn-light-warning w-full sm:w-auto">
-                    <i class="pi pi-bolt text-xs"></i>
-                    <span><?= esc(lang('BiblioSystem.logs.autopurge_btn')) ?></span>
-                </button>
-                <a href="<?= esc(site_url('/bibliosystem/trash'), 'attr') ?>" class="btn-light-error w-full sm:w-auto">
-                    <i class="pi pi-trash text-xs"></i>
-                    <span><?= esc(lang('BiblioSystem.trash.title')) ?></span>
-                </a>
+                <?php if (! empty($canAutoPurge)): ?>
+                    <button type="button" @click="autoPurgeModalOpen = true" class="btn-light-warning w-full sm:w-auto">
+                        <i class="pi pi-bolt text-xs"></i>
+                        <span><?= esc(lang('BiblioSystem.logs.autopurge_btn')) ?></span>
+                    </button>
+                <?php endif; ?>
+                <?php if (! empty($canTrash)): ?>
+                    <a href="<?= esc(site_url('/bibliosystem/trash'), 'attr') ?>" class="btn-light-error w-full sm:w-auto">
+                        <i class="pi pi-trash text-xs"></i>
+                        <span><?= esc(lang('BiblioSystem.trash.title')) ?></span>
+                    </a>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -127,7 +131,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                         <option value="biblio_book_images" <?= ($selectedModule ?? '') === 'biblio_book_images' ? 'selected' : '' ?>><?= esc(lang('Book.gallery_title')) ?></option>
                         <option value="biblio_singing_days" <?= ($selectedModule ?? '') === 'biblio_singing_days' ? 'selected' : '' ?>><?= esc(lang('Book.singing_days')) ?></option>
                         <option value="biblio_user_profiles" <?= ($selectedModule ?? '') === 'biblio_user_profiles' ? 'selected' : '' ?>><?= esc(lang('BiblioAddTabs.profile_tab.title')) ?></option>
-                        <option value="system" <?= ($selectedModule ?? '') === 'system' ? 'selected' : '' ?>><?= esc(lang('BiblioSystem.logs.system')) ?></option>
+                        <option value="biblio_system" <?= ($selectedModule ?? '') === 'biblio_system' ? 'selected' : '' ?>><?= esc(lang('BiblioSystem.logs.system')) ?></option>
                     </select>
                 </div>
 
@@ -198,7 +202,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                                     $parsedDetails    = $log->parsedDetails;
                                     $logModalPayload  = $log->modalPayload;
                                 ?>
-                                <tr class="light-dark-hoverbg transition-colors">
+                                <tr class="table-row">
                                     <td class="px-4 py-3 font-mono text-xs text-muted">
                                         #<?= (int) $log->id ?>
                                     </td>

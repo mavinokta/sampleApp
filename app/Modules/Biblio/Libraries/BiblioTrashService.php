@@ -205,7 +205,7 @@ final class BiblioTrashService
      */
     public function runAutoPurge(?array $logModules = null, int $trashDays = 30, ?int $logDays = null): array
     {
-        $modules = $logModules ?? BiblioBookModel::BIBLIO_LOG_MODULES;
+        $modules = $logModules ?? BiblioBookService::SYSTEM_LOG_MODULES;
         if ($logDays === null) {
             $logDays = 90;
             if (function_exists('setting')) {
@@ -249,23 +249,27 @@ final class BiblioTrashService
                 $this->bookModel->builder()->whereIn('id', $bookIds)->delete();
             }
 
+            $booksTable      = $db->prefixTable('biblio_books');
+            $categoriesTable = $db->prefixTable('biblio_categories');
+            $authorsTable    = $db->prefixTable('biblio_authors');
+
             $this->bookModel->builder('biblio_categories')
                 ->where('deleted_at IS NOT NULL', null, false)
                 ->where('deleted_at <', $dateLimit)
-                ->where('NOT EXISTS (SELECT 1 FROM biblio_books b WHERE b.category_id = biblio_categories.id)', null, false)
+                ->where("NOT EXISTS (SELECT 1 FROM {$booksTable} b WHERE b.category_id = {$categoriesTable}.id)", null, false)
                 ->delete();
             $categoriesDeleted = (int) $db->affectedRows();
 
             $this->bookModel->builder('biblio_authors')
                 ->where('deleted_at IS NOT NULL', null, false)
                 ->where('deleted_at <', $dateLimit)
-                ->where('NOT EXISTS (SELECT 1 FROM biblio_books b WHERE b.author_id = biblio_authors.id)', null, false)
+                ->where("NOT EXISTS (SELECT 1 FROM {$booksTable} b WHERE b.author_id = {$authorsTable}.id)", null, false)
                 ->delete();
             $authorsDeleted = (int) $db->affectedRows();
 
             $trashCleaned = $booksDeleted + $categoriesDeleted + $authorsDeleted;
 
-            $logModel->logActivity('system', 'maintenance', 0, [
+            $logModel->logActivity('biblio_system', 'maintenance', 0, [
                 'message' => lang('BiblioSystem.trash.autopurge_log_msg', [$trashCleaned, $logsDeleted]),
                 'stats'   => [
                     'logs'       => $logsDeleted,

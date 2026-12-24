@@ -73,11 +73,12 @@ final class BiblioCsvExporter
     /**
      * Fetches filtered book records and streams them as a downloadable CSV file.
      *
-     * @param ResponseInterface    $response    CI4 HTTP Response instance
-     * @param BiblioBookModel      $bookModel   Book model instance
-     * @param array<string, mixed> $dataLikeSql LIKE filter conditions
-     * @param array<string, mixed> $dataWhere   WHERE filter conditions
-     * @param string               $order       Active SQL `ORDER BY` clause
+     * @param ResponseInterface    $response       CI4 HTTP Response instance
+     * @param BiblioBookModel      $bookModel      Book model instance
+     * @param array<string, mixed> $dataLikeSql    LIKE filter conditions
+     * @param array<string, mixed> $dataWhere      WHERE filter conditions
+     * @param string               $order          Active SQL `ORDER BY` clause
+     * @param bool                 $canViewDetails Whether the actor holds `book.view` / `book.action` (`SEC-01`)
      *
      * @return ResponseInterface
      */
@@ -86,7 +87,8 @@ final class BiblioCsvExporter
         BiblioBookModel $bookModel,
         array $dataLikeSql,
         array $dataWhere,
-        string $order = 'biblio_books.name ASC'
+        string $order = 'biblio_books.name ASC',
+        bool $canViewDetails = true
     ): ResponseInterface {
         $records = $bookModel->getRecordsForExport($dataLikeSql, $dataWhere, $order ?: 'biblio_books.name ASC', 10000);
         $rows    = [];
@@ -98,7 +100,7 @@ final class BiblioCsvExporter
                 $row->author_name ?? '',
                 $row->category_name ?? '',
                 $row->publishDateInput,
-                $row->editor,
+                $canViewDetails ? $row->editor : '-',
                 $row->is_active ? lang('Book.field.active') : lang('Book.field.inactive'),
             ];
         }
@@ -123,11 +125,12 @@ final class BiblioCsvExporter
     /**
      * Fetches filtered author records and streams them as a downloadable CSV file.
      *
-     * @param ResponseInterface    $response    CI4 HTTP Response instance
-     * @param BiblioAuthorModel    $authorModel Author model instance
-     * @param array<string, mixed> $dataLike    LIKE filter conditions
-     * @param array<string, mixed> $dataWhere   WHERE filter conditions
-     * @param string               $order       Active SQL `ORDER BY` clause
+     * @param ResponseInterface    $response       CI4 HTTP Response instance
+     * @param BiblioAuthorModel    $authorModel    Author model instance
+     * @param array<string, mixed> $dataLike       LIKE filter conditions
+     * @param array<string, mixed> $dataWhere      WHERE filter conditions
+     * @param string               $order          Active SQL `ORDER BY` clause
+     * @param bool                 $canViewDetails Whether the actor holds `author.view` / `author.action` (`SEC-01`)
      *
      * @return ResponseInterface
      */
@@ -136,7 +139,8 @@ final class BiblioCsvExporter
         BiblioAuthorModel $authorModel,
         array $dataLike,
         array $dataWhere,
-        string $order = 'name ASC'
+        string $order = 'name ASC',
+        bool $canViewDetails = true
     ): ResponseInterface {
         $records = $authorModel->getRecordsForExport($dataLike, $dataWhere, $order ?: 'name ASC', 10000);
         $rows    = [];
@@ -144,7 +148,7 @@ final class BiblioCsvExporter
             $rows[] = [
                 $row->id,
                 $row->name,
-                strip_tags((string) ($row->biography ?? '')),
+                $canViewDetails ? strip_tags((string) ($row->biography ?? '')) : '-',
                 (int) ($row->book_count ?? 0),
             ];
         }
@@ -165,11 +169,12 @@ final class BiblioCsvExporter
     /**
      * Fetches filtered category records and streams them as a downloadable CSV file.
      *
-     * @param ResponseInterface    $response      CI4 HTTP Response instance
-     * @param BiblioCategoryModel  $categoryModel Category model instance
-     * @param array<string, mixed> $dataLike      LIKE filter conditions
-     * @param array<string, mixed> $dataWhere     WHERE filter conditions
-     * @param string               $order         Active SQL `ORDER BY` clause
+     * @param ResponseInterface    $response       CI4 HTTP Response instance
+     * @param BiblioCategoryModel  $categoryModel  Category model instance
+     * @param array<string, mixed> $dataLike       LIKE filter conditions
+     * @param array<string, mixed> $dataWhere      WHERE filter conditions
+     * @param string               $order          Active SQL `ORDER BY` clause
+     * @param bool                 $canViewDetails Whether the actor holds `category.view` / `category.action` (`SEC-01`)
      *
      * @return ResponseInterface
      */
@@ -178,7 +183,8 @@ final class BiblioCsvExporter
         BiblioCategoryModel $categoryModel,
         array $dataLike,
         array $dataWhere,
-        string $order = 'name ASC'
+        string $order = 'name ASC',
+        bool $canViewDetails = true
     ): ResponseInterface {
         $records = $categoryModel->getRecordsForExport($dataLike, $dataWhere, $order ?: 'name ASC', 10000);
         $rows    = [];
@@ -186,7 +192,7 @@ final class BiblioCsvExporter
             $rows[] = [
                 $row->id,
                 $row->name,
-                strip_tags((string) ($row->description ?? '')),
+                $canViewDetails ? strip_tags((string) ($row->description ?? '')) : '-',
                 (int) ($row->book_count ?? 0),
             ];
         }

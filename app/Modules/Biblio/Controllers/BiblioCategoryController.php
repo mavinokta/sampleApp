@@ -8,6 +8,7 @@ use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\Biblio\Libraries\BiblioBookService;
 use Modules\Biblio\Libraries\BiblioCsvExporter;
+use Modules\Biblio\Models\ActivityLogModel;
 use Modules\Biblio\Models\BiblioCategoryModel;
 use Modules\Biblio\Validation\BiblioCategoryValidation;
 use Modules\ThemeMng\Controllers\WebBaseController;
@@ -85,10 +86,15 @@ final class BiblioCategoryController extends WebBaseController
     {
         $sessionOption = session()->get($this->getSessionKey('option')) ?? [];
         $currentEngine = session()->get('frontend_engine') ?? ($this->data['frontendEngine'] ?? 'html');
-        $savedOrder   = $sessionOption['categoryOrder'] ?? null;
-        $savedLimit   = $sessionOption['categoryLimit'] ?? null;
-        $dataOption   = [
-            'categoryOrder' => is_scalar($savedOrder) && (string) $savedOrder !== '' ? (string) $savedOrder : 'name ASC',
+        $savedOrder = $sessionOption['categoryOrder'] ?? null;
+        $savedLimit = $sessionOption['categoryLimit'] ?? null;
+        $dataOption = [
+            'categoryOrder' => ActivityLogModel::sanitizeOrderClause(
+                is_scalar($savedOrder) ? (string) $savedOrder : '',
+                self::class,
+                'name ASC',
+                BiblioCategoryModel::SORTABLE_COLUMNS
+            ),
             'categoryLimit' => BiblioBookService::resolvePerPageLimit(is_scalar($savedLimit) ? (int) $savedLimit : null),
             'categoryStart' => max(1, $start),
         ];
@@ -166,6 +172,13 @@ final class BiblioCategoryController extends WebBaseController
         $user          = function_exists('auth') ? auth()->user() : null;
         $canBookAccess = $user !== null ? $user->can('book.access') : false;
         $canAction     = $user !== null ? $user->can('category.action') : false;
+        $canView       = $canAction || ($user !== null ? $user->can('category.view') : false);
+
+        if (! $canView) {
+            foreach ($records as $rec) {
+                $rec->description = '';
+            }
+        }
 
         return $this->render("Modules\\Biblio\\Views\\{$this->viewFolder}\\{$this->subViewFolder}\\index", [
             'viewFolder'    => $this->viewFolder,
@@ -179,6 +192,7 @@ final class BiblioCategoryController extends WebBaseController
             'datawhere'     => (object) $dataWhere,
             'pager'         => $pager,
             'canBookAccess' => $canBookAccess,
+            'canView'       => $canView,
             'canAction'     => $canAction,
         ]);
     }
@@ -223,10 +237,11 @@ final class BiblioCategoryController extends WebBaseController
      */
     public function save(): ResponseInterface
     {
-        $rules = BiblioCategoryValidation::rules();
-        $data  = $this->categoryModel->collectPostData($this->request->getPost());
+        $rawPost    = $this->request->getPost();
+        $normalized = BiblioCategoryValidation::normalizeInput($rawPost);
+        $rules      = BiblioCategoryValidation::rules();
 
-        if (! $this->validateData($data, $rules)) {
+        if (! $this->validateData($normalized, $rules)) {
             $errs = $this->validator->getErrors();
 
             return redirect()->back()
@@ -235,6 +250,7 @@ final class BiblioCategoryController extends WebBaseController
                 ->with('errors', $errs);
         }
 
+        $data = $this->categoryModel->collectPostData($rawPost);
         if (! $this->categoryModel->saveRecord($data)) {
             return redirect()->back()
                 ->withInput()
@@ -299,10 +315,11 @@ final class BiblioCategoryController extends WebBaseController
                 ->with('error', lang('Category.concurrent_update_conflict'));
         }
 
-        $rules = BiblioCategoryValidation::rules($id);
-        $data  = $this->categoryModel->collectPostData($this->request->getPost());
+        $rawPost    = $this->request->getPost();
+        $normalized = BiblioCategoryValidation::normalizeInput($rawPost);
+        $rules      = BiblioCategoryValidation::rules($id);
 
-        if (! $this->validateData($data, $rules)) {
+        if (! $this->validateData($normalized, $rules)) {
             $errs = $this->validator->getErrors();
 
             return redirect()->back()
@@ -311,6 +328,7 @@ final class BiblioCategoryController extends WebBaseController
                 ->with('errors', $errs);
         }
 
+        $data = $this->categoryModel->collectPostData($rawPost);
         if (! $this->categoryModel->updateRecord($id, $data)) {
             return redirect()->back()
                 ->withInput()
@@ -366,8 +384,15 @@ final class BiblioCategoryController extends WebBaseController
         $dataLike      = session()->get($this->getSessionKey('like')) ?? [];
         $dataWhere     = session()->get($this->getSessionKey('where')) ?? [];
         $sessionOption = session()->get($this->getSessionKey('option')) ?? [];
-        $order         = (string) ($sessionOption['categoryOrder'] ?? 'name ASC');
+        $order         = ActivityLogModel::sanitizeOrderClause(
+            is_scalar($sessionOption['categoryOrder'] ?? null) ? (string) $sessionOption['categoryOrder'] : '',
+            self::class,
+            'name ASC',
+            BiblioCategoryModel::SORTABLE_COLUMNS
+        );
+        $user           = function_exists('auth') ? auth()->user() : null;
+        $canViewDetails = $user !== null && ($user->can('category.action') || $user->can('category.view'));
 
-        return BiblioCsvExporter::exportCategories($this->response, $this->categoryModel, $dataLike, $dataWhere, $order);
+        return BiblioCsvExporter::exportCategories($this->response, $this->categoryModel, $dataLike, $dataWhere, $order, $canViewDetails);
     }
 }

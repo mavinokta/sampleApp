@@ -20,6 +20,7 @@
  * @var array<string, mixed>        $item
  * @var array<string, mixed>        $profileAddon
  * @var int                         $currentUserId
+ * @var bool|null                   $canView
  * @var bool|null                   $canAction
  * @var bool                        $canManageUsers
  * @var bool|null                   $showDeveloperBanner
@@ -39,7 +40,8 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
         $uSig           = (string) ($profileAddon['signature'] ?? 'Hello World!');
         $uNote          = (string) ($profileAddon['note'] ?? '');
         $cUid           = (int) ($currentUserId ?? 0);
-        $canAction      = (bool) ($canAction ?? true);
+        $canAction      = (bool) ($canAction ?? false);
+        $canView        = $canAction || (bool) ($canView ?? false);
         $showDevBanner  = (bool) ($showDeveloperBanner ?? true);
         $logs           = is_array($activityHistory ?? null) ? $activityHistory : [];
         $flashSuccess   = (string) (session()->getFlashdata('success') ?? session()->getFlashdata('message') ?? '');
@@ -99,7 +101,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
         <div
             x-show="statusMsg"
             x-cloak
-            class="p-4 rounded-md bg-lightsuccess dark:bg-darksuccess border border-success/30 text-successemphasis dark:text-success text-xs font-medium flex items-center justify-between gap-2.5"
+            class="alert-success justify-between items-center text-xs font-medium"
         >
             <div class="flex items-center gap-2.5">
                 <i class="pi pi-check-circle text-base text-success"></i>
@@ -113,7 +115,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
         <div
             x-show="errorMsg"
             x-cloak
-            class="p-4 rounded-md bg-lighterror dark:bg-darkerror border border-error/30 text-erroremphasis dark:text-error text-xs font-medium flex items-center justify-between gap-2.5"
+            class="alert-error justify-between items-center text-xs font-medium"
         >
             <div class="flex items-center gap-2.5">
                 <i class="pi pi-exclamation-triangle text-base text-error"></i>
@@ -162,9 +164,11 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
             </div>
 
             <div class="mt-6 space-y-4">
-                <p class="text-sm sm:text-base text-ld leading-relaxed">
-                    <?= nl2br(esc($helloMsg)) ?>
-                </p>
+                <?php if ($canView && $helloMsg !== ''): ?>
+                    <p class="text-sm sm:text-base text-ld leading-relaxed">
+                        <?= nl2br(esc($helloMsg)) ?>
+                    </p>
+                <?php endif; ?>
 
                 <div class="pt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
                     <span><?= esc(lang('Sample.view.module_dir_label')) ?> <code class="text-ld font-mono">app/Modules/Sample/</code></span>
@@ -336,6 +340,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
         <?php endif; ?>
 
         <!-- Sample Audit Trail / Activity History -->
+        <?php if ($canView): ?>
         <div class="card p-5 sm:p-6 space-y-4">
             <div class="flex items-center justify-between gap-2 pb-3 border-b border-ld">
                 <div class="flex items-center gap-2">
@@ -396,6 +401,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                 </template>
             </div>
         </div>
+        <?php endif; ?>
     </div>
     <?= $this->include('Modules\Sample\Views\sample\list\script') ?>
 <?php endif; ?>

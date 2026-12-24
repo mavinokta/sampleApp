@@ -65,7 +65,7 @@ final class InstallBiblioSchema extends Migration
                 'category_id'  => ['type' => 'INT', 'constraint' => 11, 'null' => true],
                 'editor'       => ['type' => 'VARCHAR', 'constraint' => 255, 'null' => true],
                 'image'        => ['type' => 'VARCHAR', 'constraint' => 255, 'null' => true],
-                'is_active'    => ['type' => 'TINYINT', 'constraint' => 4, 'default' => 0],
+                'is_active'    => ['type' => 'TINYINT', 'constraint' => 4, 'null' => false, 'default' => 0],
                 'created_at'   => ['type' => 'DATETIME', 'null' => true],
                 'updated_at'   => ['type' => 'DATETIME', 'null' => true],
                 'deleted_at'   => ['type' => 'DATETIME', 'null' => true],
@@ -77,8 +77,9 @@ final class InstallBiblioSchema extends Migration
             $this->forge->addKey('isbn', false, false, 'idx_biblio_books_isbn');
             $this->forge->addKey('deleted_at', false, false, 'idx_biblio_books_deleted_at');
             $this->forge->addKey('is_active', false, false, 'idx_biblio_books_is_active');
-            $this->forge->addForeignKey('author_id', 'biblio_authors', 'id', 'NO ACTION', 'NO ACTION', 'fk_biblio_books_author');
-            $this->forge->addForeignKey('category_id', 'biblio_categories', 'id', 'NO ACTION', 'NO ACTION', 'fk_biblio_books_category');
+            $isSqlite = $this->db->DBDriver === 'SQLite3';
+            $this->forge->addForeignKey('author_id', 'biblio_authors', 'id', 'NO ACTION', 'NO ACTION', $isSqlite ? '' : 'fk_biblio_books_author');
+            $this->forge->addForeignKey('category_id', 'biblio_categories', 'id', 'NO ACTION', 'NO ACTION', $isSqlite ? '' : 'fk_biblio_books_category');
             $this->forge->createTable('biblio_books', true);
         }
 
@@ -93,7 +94,7 @@ final class InstallBiblioSchema extends Migration
             ]);
             $this->forge->addKey('id', true);
             $this->forge->addKey('book_id', false, false, 'idx_biblio_singing_days_book_id');
-            $this->forge->addForeignKey('book_id', 'biblio_books', 'id', 'CASCADE', 'CASCADE', 'fk_biblio_singing_days_book');
+            $this->forge->addForeignKey('book_id', 'biblio_books', 'id', 'CASCADE', 'CASCADE', $this->db->DBDriver === 'SQLite3' ? '' : 'fk_biblio_singing_days_book');
             $this->forge->createTable('biblio_singing_days', true);
         }
 
@@ -102,13 +103,13 @@ final class InstallBiblioSchema extends Migration
                 'id'         => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'auto_increment' => true],
                 'book_id'    => ['type' => 'INT', 'constraint' => 11],
                 'image_file' => ['type' => 'VARCHAR', 'constraint' => 255],
-                'sort_order' => ['type' => 'INT', 'constraint' => 11, 'default' => 0],
+                'sort_order' => ['type' => 'INT', 'constraint' => 11, 'null' => false, 'default' => 0],
                 'created_at' => ['type' => 'DATETIME', 'null' => true],
                 'updated_at' => ['type' => 'DATETIME', 'null' => true],
             ]);
             $this->forge->addKey('id', true);
             $this->forge->addKey('book_id', false, false, 'idx_biblio_book_images_book_id');
-            $this->forge->addForeignKey('book_id', 'biblio_books', 'id', 'CASCADE', 'CASCADE', 'fk_biblio_book_images_book');
+            $this->forge->addForeignKey('book_id', 'biblio_books', 'id', 'CASCADE', 'CASCADE', $this->db->DBDriver === 'SQLite3' ? '' : 'fk_biblio_book_images_book');
             $this->forge->createTable('biblio_book_images', true);
         }
 
@@ -119,7 +120,7 @@ final class InstallBiblioSchema extends Migration
                 'member_card_no'       => ['type' => 'VARCHAR', 'constraint' => 64, 'null' => true],
                 'favorite_category_id' => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'null' => true],
                 'favorite_author_id'   => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'null' => true],
-                'reading_goal_annual'  => ['type' => 'INT', 'constraint' => 11, 'null' => true, 'default' => 12],
+                'reading_goal_annual'  => ['type' => 'INT', 'constraint' => 11, 'null' => false, 'default' => 12],
                 'curator_notes'        => ['type' => 'TEXT', 'null' => true],
                 'created_at'           => ['type' => 'DATETIME', 'null' => true],
                 'updated_at'           => ['type' => 'DATETIME', 'null' => true],

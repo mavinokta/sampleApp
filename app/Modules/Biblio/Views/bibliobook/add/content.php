@@ -12,8 +12,8 @@
  * @var bool|null                  $canCreateCategory
  */
 $vuePerms = [
-    'canCreateAuthor'   => (bool) ($canCreateAuthor ?? true),
-    'canCreateCategory' => (bool) ($canCreateCategory ?? true),
+    'canCreateAuthor'   => (bool) ($canCreateAuthor ?? false),
+    'canCreateCategory' => (bool) ($canCreateCategory ?? false),
 ];
 ?>
 <script <?= csp_script_nonce() ?>>

@@ -9,6 +9,7 @@
  * @var array<string, mixed>|null   $item
  * @var array<string, mixed>|null   $profileAddon
  * @var int|null                    $currentUserId
+ * @var bool|null                   $canView
  * @var bool|null                   $canAction
  * @var bool|null                   $canManageUsers
  * @var bool|null                   $showDeveloperBanner
@@ -30,7 +31,8 @@ $jsonFlags    = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JS
         'item'                => $item ?? [],
         'profileAddon'        => $profileAddon ?? [],
         'currentUserId'       => $currentUserId ?? 0,
-        'canAction'           => (bool) ($canAction ?? true),
+        'canView'             => (bool) ($canView ?? false),
+        'canAction'           => (bool) ($canAction ?? false),
         'canManageUsers'      => (bool) ($canManageUsers ?? false),
         'showDeveloperBanner' => (bool) ($showDeveloperBanner ?? true),
         'activityHistory'     => $activityHistory ?? [],

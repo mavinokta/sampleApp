@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Biblio\Database\Seeds;
 
 use CodeIgniter\Database\Seeder;
+use Modules\Biblio\Models\ActivityLogModel;
 
 /**
  * BiblioDemoSeeder (Gold Standard Module Demo Data Seeder)
@@ -248,21 +249,15 @@ final class BiblioDemoSeeder extends Seeder
                     ->update(['module' => $snakeMod]);
             }
 
-            // 5. Initial system activity log (if no seed log exists yet)
+            // 5. Initial Biblio system activity log (HMAC-protected via ActivityLogModel)
             $hasSeedLog = $this->db->table('activity_logs')
-                ->where('module', 'system')
+                ->where('module', 'biblio_system')
                 ->where('action', 'create')
                 ->countAllResults();
 
             if ($hasSeedLog === 0) {
-                $this->db->table('activity_logs')->insert([
-                    'user_id'    => null,
-                    'module'     => 'system',
-                    'action'     => 'create',
-                    'record_id'  => 0,
-                    'details'    => json_encode(['message' => 'Biblio demo catalog data seeded.'], JSON_UNESCAPED_UNICODE),
-                    'ip_address' => '127.0.0.1',
-                    'created_at' => $now,
+                (new ActivityLogModel($this->db))->logActivity('biblio_system', 'create', 0, [
+                    'message' => 'Biblio demo catalog data seeded.',
                 ]);
             }
 
@@ -272,6 +267,7 @@ final class BiblioDemoSeeder extends Seeder
             $this->db->transCommit();
         } catch (\Throwable $e) {
             $this->db->transRollback();
+            log_message('error', '[BiblioDemoSeeder] Seeding failed: {message}', ['message' => $e->getMessage()]);
 
             throw $e;
         }

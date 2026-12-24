@@ -29,5 +29,5 @@ $flashPayload = $flashSuccess
     window.vueFlash = <?= json_encode($flashPayload, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;
     window.totalRecords = <?= (int) ($dataoption->bookTotal ?? count($books ?? [])) ?>;
     window.limit = <?= (int) ($dataoption->bookLimit ?? 10) ?>;
-    window.vuePermissions = <?= json_encode(['canView' => (bool) ($canView ?? true), 'canAction' => (bool) ($canAction ?? true)], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    window.vuePermissions = <?= json_encode(['canView' => (bool) ($canView ?? false), 'canAction' => (bool) ($canAction ?? false)], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 </script>

@@ -14,7 +14,8 @@ $siteColorTheme    = (string) ($publicCtx['siteColorTheme'] ?? 'Blue_Theme');
 $defTheme          = (string) ($publicCtx['defTheme'] ?? ($publicCtx['landDefaultTheme'] ?? 'light'));
 $allowTheme        = (bool) ($publicCtx['allowTheme'] ?? ($publicCtx['landAllowThemeSwitch'] ?? true));
 $allowLang         = (bool) ($publicCtx['allowLang'] ?? ($publicCtx['landAllowLangSwitch'] ?? true));
-$supportedLangs    = (array) ($publicCtx['supportedLangs'] ?? ($publicCtx['landSupportedLangs'] ?? ['tr', 'en']));
+$supportedLangs    = (array) ($publicCtx['supportedLangs'] ?? ($publicCtx['landSupportedLangs'] ?? ['tr', 'en', 'de']));
+$siteTitle         = (string) ($publicCtx['siteTitle'] ?? 'SampleApp');
 $isLoggedIn        = (bool) ($publicCtx['isLoggedIn'] ?? false);
 $helloTitle        = (string) ($publicCtx['helloTitle'] ?? 'Hello World!');
 $helloMsg          = (string) ($publicCtx['helloMsg'] ?? lang('Sample.landing.default_msg'));
@@ -36,7 +37,7 @@ $hasViteCss        = ! empty($viteAssets['hasCss']);
     <?php if ($faviconDataUri !== ''): ?>
         <link rel="icon" type="image/svg+xml" href="<?= esc($faviconDataUri, 'attr') ?>">
     <?php endif; ?>
-    <title>SampleApp — <?= esc($helloTitle) ?></title>
+    <title><?= esc($siteTitle) ?> — <?= esc($helloTitle) ?></title>
     <script <?= csp_script_nonce() ?>>
         (function() {
             const def = <?= json_encode($defTheme, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
@@ -172,7 +173,7 @@ $hasViteCss        = ! empty($viteAssets['hasCss']);
 
     <!-- Footer -->
     <footer class="border-t border-ld py-6 text-center text-xs text-muted">
-        © <?= date('Y') ?> SampleApp — <?= esc(lang('Sample.landing.footer_desc')) ?> (<code>app/Modules/Sample</code>)
+        © <?= date('Y') ?> <?= esc($siteTitle) ?> — <?= esc(lang('Sample.landing.footer_desc')) ?> (<code>app/Modules/Sample</code>)
     </footer>
 
 </body>

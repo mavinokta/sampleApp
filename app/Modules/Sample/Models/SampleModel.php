@@ -80,7 +80,7 @@ final class SampleModel extends Model
             try {
                 $cfgGreeting = trim((string) (setting('Sample.defaultGreeting') ?? ''));
                 if ($cfgGreeting !== '') {
-                    $defaultGreeting = $cfgGreeting;
+                    $defaultGreeting = mb_substr($cfgGreeting, 0, 191);
                 }
             } catch (\Throwable $e) {
             }
@@ -139,7 +139,8 @@ final class SampleModel extends Model
         $profileCount    = 0;
         $recentItems     = [];
         $user            = function_exists('auth') ? auth()->user() : null;
-        $canAccessSample = $user !== null ? $user->can('sample.access') : false;
+        $canAccessSample = $user !== null && $user->can('sample.access');
+        $canViewSample   = $user !== null && ($user->can('sample.view') || $user->can('sample.action'));
 
         try {
             $totalItems   = (int) $this->countAllResults();
@@ -152,7 +153,7 @@ final class SampleModel extends Model
                 $recentItems[] = [
                     'id'          => (int) ($arr['id'] ?? 0),
                     'name'        => (string) ($arr['name'] ?? ''),
-                    'description' => (string) ($arr['description'] ?? ''),
+                    'description' => $canViewSample ? (string) ($arr['description'] ?? '') : '',
                     'updated_at'  => (string) ($arr['updated_at'] ?? ''),
                     'is_active'   => (int) ($arr['is_active'] ?? 1),
                 ];

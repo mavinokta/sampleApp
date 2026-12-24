@@ -25,7 +25,7 @@ const emit = defineEmits(['saved', 'error'])
 
 const initialValues = props.tab?.data?.values || props.tab?.values || {}
 const sampleItem = computed(() => props.tab?.data?.sampleItem || null)
-const canAccessSample = computed(() => props.tab?.data?.canAccessSample ?? true)
+const canAccessSample = computed(() => Boolean(props.tab?.data?.canAccessSample ?? false))
 
 const form = reactive({
   signature: initialValues.signature || 'Hello World!',

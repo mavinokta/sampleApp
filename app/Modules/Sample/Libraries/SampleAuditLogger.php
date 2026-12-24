@@ -6,6 +6,7 @@ namespace Modules\Sample\Libraries;
 
 use CodeIgniter\Model;
 use Config\Database;
+use Modules\ModuleMng\Models\SystemActivityLogModel;
 
 /**
  * Self-contained audit trail logger and diff reader for the Sample module (`activity_logs`).
@@ -201,7 +202,7 @@ final class SampleAuditLogger
     }
 
     /**
-     * Writes an audit log entry directly to the shared `activity_logs` table.
+     * Writes a tamper-evident HMAC-signed audit log entry via core `SystemActivityLogModel`.
      *
      * @param string                    $module   Target module or table name
      * @param string                    $action   Action type (`create`, `update`, `delete`)
@@ -212,41 +213,12 @@ final class SampleAuditLogger
      */
     public static function writeAuditLog(string $module, string $action, int $recordId, ?array $details = null): void
     {
+        if (! class_exists(SystemActivityLogModel::class)) {
+            return;
+        }
+
         try {
-            $db = Database::connect();
-            if (! $db->tableExists('activity_logs')) {
-                return;
-            }
-
-            $userId = null;
-            if (function_exists('auth')) {
-                try {
-                    $userId = auth()->id();
-                } catch (\Throwable $e) {
-                    $userId = null;
-                }
-            }
-
-            $ipAddress = '127.0.0.1';
-            try {
-                $request   = service('request');
-                $ipAddress = (string) ($request->getIPAddress() ?: '127.0.0.1');
-            } catch (\Throwable $e) {
-            }
-
-            $row = [
-                'user_id'    => $userId,
-                'module'     => $module,
-                'action'     => $action,
-                'record_id'  => $recordId,
-                'details'    => $details !== null
-                    ? json_encode($details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
-                    : null,
-                'ip_address' => $ipAddress,
-                'created_at' => date('Y-m-d H:i:s'),
-            ];
-
-            $db->table('activity_logs')->insert($row);
+            SystemActivityLogModel::recordModuleActivity($module, $action, $recordId, $details);
         } catch (\Throwable $e) {
             log_message('debug', 'SampleAuditLogger audit log skipped: ' . $e->getMessage());
         }
@@ -289,6 +261,9 @@ final class SampleAuditLogger
             $details = ! empty($row['details'])
                 ? (json_decode((string) $row['details'], true) ?? [])
                 : [];
+            if (is_array($details)) {
+                unset($details['_integrity']);
+            }
             if (! empty($details['changes']) && is_array($details['changes'])) {
                 foreach ($details['changes'] as $f => $diff) {
                     if (is_array($diff)) {

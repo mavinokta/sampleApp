@@ -4,16 +4,19 @@
  *
  * - Included By : `Modules\ThemeMng\Views\dashboard\main\index` (`ModuleAddTabsLibrary::getDashboardTabs()`)
  *
- * @var array<string, mixed> $tab
- * @var \CodeIgniter\View\View $this
+ * @var array<string, mixed>|null $tab
+ * @var array<string, mixed>|null $dTab
+ * @var array<string, mixed>|null $tabData
+ * @var \CodeIgniter\View\View    $this
  */
-$tabData         = (array) ($tab['data'] ?? []);
-$totalItems      = (int) ($tabData['totalItems'] ?? 0);
-$activeItems     = (int) ($tabData['activeItems'] ?? 0);
-$trashedItems    = (int) ($tabData['trashedItems'] ?? 0);
-$profileCount    = (int) ($tabData['profileCount'] ?? 0);
-$canAccessSample = (bool) ($tabData['canAccessSample'] ?? true);
-$recentItems     = (array) ($tabData['recentItems'] ?? []);
+$resolvedTab     = is_array($tab ?? null) ? $tab : (is_array($dTab ?? null) ? $dTab : []);
+$resolvedData    = is_array($tabData ?? null) ? $tabData : (array) ($resolvedTab['data'] ?? []);
+$totalItems      = (int) ($resolvedData['totalItems'] ?? 0);
+$activeItems     = (int) ($resolvedData['activeItems'] ?? 0);
+$trashedItems    = (int) ($resolvedData['trashedItems'] ?? 0);
+$profileCount    = (int) ($resolvedData['profileCount'] ?? 0);
+$canAccessSample = (bool) ($resolvedData['canAccessSample'] ?? false);
+$recentItems     = (array) ($resolvedData['recentItems'] ?? []);
 ?>
 <div class="space-y-6">
     <!-- Top Info & Quick Action Bar -->
@@ -24,13 +27,13 @@ $recentItems     = (array) ($tabData['recentItems'] ?? []);
             </div>
             <div>
                 <div class="flex flex-wrap items-center gap-2">
-                    <h3 class="text-base font-bold text-ld"><?= esc($tab['title'] ?? lang('SampleAddTabs.dashboard_tab.title')) ?></h3>
+                    <h3 class="text-base font-bold text-ld"><?= esc($resolvedTab['title'] ?? lang('SampleAddTabs.dashboard_tab.title')) ?></h3>
                     <span class="inline-flex items-center gap-1 rounded-full bg-white/80 dark:bg-dark/60 px-2.5 py-0.5 text-xs font-bold text-primary">
                         <i class="pi pi-bolt text-xs"></i> <?= esc(lang('SampleAddTabs.dashboard_tab.badge')) ?>
                     </span>
                 </div>
                 <p class="mt-1 text-xs text-muted">
-                    <?= esc($tab['subtitle'] ?? lang('SampleAddTabs.dashboard_tab.subtitle')) ?>
+                    <?= esc($resolvedTab['subtitle'] ?? lang('SampleAddTabs.dashboard_tab.subtitle')) ?>
                 </p>
             </div>
         </div>
@@ -128,7 +131,7 @@ $recentItems     = (array) ($tabData['recentItems'] ?? []);
                                 $itemDesc = (string) ($item['description'] ?? '');
                                 $itemUpd  = (string) ($item['updated_at'] ?? '');
                             ?>
-                            <tr class="hover:bg-lightgray/60 dark:hover:bg-darkgray/40 transition">
+                            <tr class="table-row">
                                 <td class="py-3 px-4 font-mono text-muted">#<?= (int) ($item['id'] ?? 0) ?></td>
                                 <td class="py-3 px-4 font-semibold text-ld"><?= esc((string) ($item['name'] ?? '')) ?></td>
                                 <td class="py-3 px-4 text-muted max-w-md truncate"><?= esc($itemDesc !== '' ? $itemDesc : '-') ?></td>

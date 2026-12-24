@@ -73,7 +73,7 @@ $tabJsonFlags           = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX
             </div>
         </div>
 
-        <?php if ($tabData['canAccessBooks'] ?? true): ?>
+        <?php if ($tabData['canAccessBooks'] ?? false): ?>
             <div class="flex items-center gap-2 self-start lg:self-center shrink-0">
                 <a
                     href="<?= esc(site_url('/bibliobook'), 'attr') ?>"

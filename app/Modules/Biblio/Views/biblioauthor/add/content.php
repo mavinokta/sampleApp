@@ -9,7 +9,7 @@
  * @var bool|null                $canBookAccess
  */
 $vuePerms = [
-    'canBookAccess' => (bool) ($canBookAccess ?? true),
+    'canBookAccess' => (bool) ($canBookAccess ?? false),
 ];
 ?>
 <script <?= csp_script_nonce() ?>>

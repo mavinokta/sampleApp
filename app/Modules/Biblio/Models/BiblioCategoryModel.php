@@ -15,6 +15,17 @@ use Modules\Biblio\Entities\BiblioCategory;
  */
 final class BiblioCategoryModel extends Model
 {
+    /** @var list<string> Strict whitelist of sortable columns for `ORDER BY` validation (`MDL-03`) */
+    public const SORTABLE_COLUMNS = [
+        'id',
+        'name',
+        'description',
+        'book_count',
+        'biblio_categories.id',
+        'biblio_categories.name',
+        'biblio_categories.description',
+    ];
+
     /** @var string Database table name */
     protected $table = 'biblio_categories';
 
@@ -189,10 +200,12 @@ final class BiblioCategoryModel extends Model
         $safeLimit = min(max($limit, 1), 100);
         $safeStart = max(0, $start);
 
-        $this->select('biblio_categories.*, (SELECT COUNT(*) FROM biblio_books b WHERE b.category_id = biblio_categories.id AND b.deleted_at IS NULL) as book_count');
+        $booksTable      = $this->db->prefixTable('biblio_books');
+        $categoriesTable = $this->db->prefixTable('biblio_categories');
+        $this->select("biblio_categories.*, (SELECT COUNT(*) FROM {$booksTable} b WHERE b.category_id = {$categoriesTable}.id AND b.deleted_at IS NULL) as book_count");
         $this->applyFilters($search, $where);
 
-        $safeOrder = ActivityLogModel::sanitizeOrderClause($order, self::class, 'name ASC');
+        $safeOrder = ActivityLogModel::sanitizeOrderClause($order, self::class, 'name ASC', self::SORTABLE_COLUMNS);
         $this->orderBy($safeOrder)->orderBy('biblio_categories.id', 'ASC');
 
         return $this->findAll($safeLimit, $safeStart);

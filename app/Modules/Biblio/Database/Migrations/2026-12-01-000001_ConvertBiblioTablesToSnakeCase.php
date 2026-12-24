@@ -72,7 +72,7 @@ final class ConvertBiblioTablesToSnakeCase extends Migration
                     'bookCategoryId'  => ['name' => 'category_id', 'type' => 'INT', 'constraint' => 11, 'null' => true],
                     'bookEditor'      => ['name' => 'editor', 'type' => 'VARCHAR', 'constraint' => 255, 'null' => true],
                     'bookImage'       => ['name' => 'image', 'type' => 'VARCHAR', 'constraint' => 255, 'null' => true],
-                    'bookActive'      => ['name' => 'is_active', 'type' => 'TINYINT', 'constraint' => 4, 'default' => 0],
+                    'bookActive'      => ['name' => 'is_active', 'type' => 'TINYINT', 'constraint' => 4, 'null' => false, 'default' => 0],
                     'bookCreatedAt'   => ['name' => 'created_at', 'type' => 'DATETIME', 'null' => true],
                     'bookUpdatedAt'   => ['name' => 'updated_at', 'type' => 'DATETIME', 'null' => true],
                     'bookDeletedAt'   => ['name' => 'deleted_at', 'type' => 'DATETIME', 'null' => true],
@@ -83,8 +83,9 @@ final class ConvertBiblioTablesToSnakeCase extends Migration
                 $this->forge->addKey('isbn', false, false, 'idx_biblio_books_isbn');
                 $this->forge->addKey('deleted_at', false, false, 'idx_biblio_books_deleted_at');
                 $this->forge->addKey('is_active', false, false, 'idx_biblio_books_is_active');
-                $this->forge->addForeignKey('author_id', 'biblio_authors', 'id', 'RESTRICT', 'NO ACTION', 'fk_biblio_books_author');
-                $this->forge->addForeignKey('category_id', 'biblio_categories', 'id', 'RESTRICT', 'NO ACTION', 'fk_biblio_books_category');
+                $isSqlite = $this->db->DBDriver === 'SQLite3';
+                $this->forge->addForeignKey('author_id', 'biblio_authors', 'id', 'RESTRICT', 'NO ACTION', $isSqlite ? '' : 'fk_biblio_books_author');
+                $this->forge->addForeignKey('category_id', 'biblio_categories', 'id', 'RESTRICT', 'NO ACTION', $isSqlite ? '' : 'fk_biblio_books_category');
                 $this->forge->processIndexes('biblio_books');
             }
 
@@ -95,12 +96,12 @@ final class ConvertBiblioTablesToSnakeCase extends Migration
                     'imageId'        => ['name' => 'id', 'type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'auto_increment' => true],
                     'imageBookId'    => ['name' => 'book_id', 'type' => 'INT', 'constraint' => 11, 'null' => false],
                     'imageFile'      => ['name' => 'image_file', 'type' => 'VARCHAR', 'constraint' => 255, 'null' => false],
-                    'imageSortOrder' => ['name' => 'sort_order', 'type' => 'INT', 'constraint' => 11, 'default' => 0],
+                    'imageSortOrder' => ['name' => 'sort_order', 'type' => 'INT', 'constraint' => 11, 'null' => false, 'default' => 0],
                     'imageCreatedAt' => ['name' => 'created_at', 'type' => 'DATETIME', 'null' => true],
                     'imageUpdatedAt' => ['name' => 'updated_at', 'type' => 'DATETIME', 'null' => true],
                 ]);
                 $this->forge->addKey('book_id', false, false, 'idx_biblio_book_images_book_id');
-                $this->forge->addForeignKey('book_id', 'biblio_books', 'id', 'CASCADE', 'CASCADE', 'fk_biblio_book_images_book');
+                $this->forge->addForeignKey('book_id', 'biblio_books', 'id', 'CASCADE', 'CASCADE', $this->db->DBDriver === 'SQLite3' ? '' : 'fk_biblio_book_images_book');
                 $this->forge->processIndexes('biblio_book_images');
             }
 
@@ -116,7 +117,7 @@ final class ConvertBiblioTablesToSnakeCase extends Migration
                     'singingUpdatedAt' => ['name' => 'updated_at', 'type' => 'DATETIME', 'null' => true],
                 ]);
                 $this->forge->addKey('book_id', false, false, 'idx_biblio_singing_days_book_id');
-                $this->forge->addForeignKey('book_id', 'biblio_books', 'id', 'CASCADE', 'CASCADE', 'fk_biblio_singing_days_book');
+                $this->forge->addForeignKey('book_id', 'biblio_books', 'id', 'CASCADE', 'CASCADE', $this->db->DBDriver === 'SQLite3' ? '' : 'fk_biblio_singing_days_book');
                 $this->forge->processIndexes('biblio_singing_days');
             }
         } finally {
@@ -160,7 +161,7 @@ final class ConvertBiblioTablesToSnakeCase extends Migration
                     'id'         => ['name' => 'imageId', 'type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'auto_increment' => true],
                     'book_id'    => ['name' => 'imageBookId', 'type' => 'INT', 'constraint' => 11, 'null' => false],
                     'image_file' => ['name' => 'imageFile', 'type' => 'VARCHAR', 'constraint' => 255, 'null' => false],
-                    'sort_order' => ['name' => 'imageSortOrder', 'type' => 'INT', 'constraint' => 11, 'default' => 0],
+                    'sort_order' => ['name' => 'imageSortOrder', 'type' => 'INT', 'constraint' => 11, 'null' => false, 'default' => 0],
                     'created_at' => ['name' => 'imageCreatedAt', 'type' => 'DATETIME', 'null' => true],
                     'updated_at' => ['name' => 'imageUpdatedAt', 'type' => 'DATETIME', 'null' => true],
                 ]);
@@ -181,7 +182,7 @@ final class ConvertBiblioTablesToSnakeCase extends Migration
                     'category_id'  => ['name' => 'bookCategoryId', 'type' => 'INT', 'constraint' => 11, 'null' => true],
                     'editor'       => ['name' => 'bookEditor', 'type' => 'VARCHAR', 'constraint' => 255, 'null' => true],
                     'image'        => ['name' => 'bookImage', 'type' => 'VARCHAR', 'constraint' => 255, 'null' => true],
-                    'is_active'    => ['name' => 'bookActive', 'type' => 'TINYINT', 'constraint' => 4, 'default' => 0],
+                    'is_active'    => ['name' => 'bookActive', 'type' => 'TINYINT', 'constraint' => 4, 'null' => false, 'default' => 0],
                     'created_at'   => ['name' => 'bookCreatedAt', 'type' => 'DATETIME', 'null' => true],
                     'updated_at'   => ['name' => 'bookUpdatedAt', 'type' => 'DATETIME', 'null' => true],
                     'deleted_at'   => ['name' => 'bookDeletedAt', 'type' => 'DATETIME', 'null' => true],

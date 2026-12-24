@@ -10,6 +10,7 @@ use CodeIgniter\HTTP\ResponseInterface;
 use Modules\Biblio\Libraries\BiblioBookService;
 use Modules\Biblio\Models\BiblioBookModel;
 use Modules\SettingsMng\Libraries\SettingsStateLibrary;
+use Modules\UserMng\Libraries\UserAccountLifecycleLibrary;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -89,7 +90,7 @@ final class BiblioCatalogV1Controller extends Controller
             unset($item);
         }
 
-        return $this->response->setJSON([
+        return $this->response->noCache()->setJSON([
             'status'     => true,
             'data'       => $items,
             'pagination' => [
@@ -117,20 +118,20 @@ final class BiblioCatalogV1Controller extends Controller
 
         $book = $id > 0 ? $this->bookModel->getBookShow($id) : null;
         if (! $book) {
-            return $this->response->setStatusCode(404)->setJSON([
+            return $this->response->noCache()->setStatusCode(404)->setJSON([
                 'status'  => false,
                 'message' => lang('Book.record_not_found'),
             ]);
         }
 
-        return $this->response->setJSON([
+        return $this->response->noCache()->setJSON([
             'status' => true,
             'data'   => $this->bookModel->formatBookDetailForClient($book),
         ]);
     }
 
     /**
-     * Verifies stateless Shield Bearer PAT user, user-level permission, and token scope.
+     * Verifies stateless Shield Bearer PAT user, account lifecycle state, user-level permission, and token scope.
      *
      * @param string $permission Required Shield permission (`book.access` | `book.view`)
      *
@@ -140,9 +141,16 @@ final class BiblioCatalogV1Controller extends Controller
     {
         $user = function_exists('auth') ? auth('tokens')->user() : null;
         if ($user === null) {
-            return $this->response->setStatusCode(401)->setJSON([
+            return $this->response->noCache()->setStatusCode(401)->setJSON([
                 'status'  => false,
                 'message' => lang('BiblioSystem.api.unauthorized'),
+            ]);
+        }
+
+        if (UserAccountLifecycleLibrary::isUserBlockedFromAuth($user)) {
+            return $this->response->noCache()->setStatusCode(403)->setJSON([
+                'status'  => false,
+                'message' => lang('BiblioSystem.api.forbidden'),
             ]);
         }
 
@@ -150,7 +158,7 @@ final class BiblioCatalogV1Controller extends Controller
         $hasTokenScope = $token !== null && ($user->tokenCan($permission) || $user->tokenCan('*'));
 
         if (! $user->can($permission) || ! $hasTokenScope) {
-            return $this->response->setStatusCode(403)->setJSON([
+            return $this->response->noCache()->setStatusCode(403)->setJSON([
                 'status'  => false,
                 'message' => lang('BiblioSystem.api.forbidden'),
             ]);

@@ -25,8 +25,8 @@
  * @var bool|null                                    $canAction
  */
 $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html');
-$canBookAccess = (bool) ($canBookAccess ?? true);
-$canAction     = (bool) ($canAction ?? true);
+$canBookAccess = (bool) ($canBookAccess ?? false);
+$canAction     = (bool) ($canAction ?? false);
 ?>
 <?php if ($currentEngine === 'vue'): ?>
     <?= $this->include("Modules\\Biblio\\Views\\{$viewFolder}\\{$subViewFolder}\\content"); ?>
@@ -174,7 +174,7 @@ $canAction     = (bool) ($canAction ?? true);
                                     $authorBiography = (string) ($row->biography ?? '');
                                     $bookCount       = (int) ($row->book_count ?? 0);
                                 ?>
-                                <tr class="light-dark-hoverbg transition-colors">
+                                <tr class="table-row">
                                     <td class="px-5 py-3.5 font-mono text-xs text-muted">#<?= (int) $authorId ?></td>
                                     <td class="px-5 py-3.5 font-medium text-ld">
                                         <span class="block truncate max-w-65" title="<?= esc($authorName, 'attr') ?>"><?= esc($authorName) ?></span>

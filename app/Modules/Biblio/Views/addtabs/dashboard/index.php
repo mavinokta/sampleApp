@@ -11,18 +11,19 @@
  * @var \CodeIgniter\View\View $this
  * @var array<string, mixed>   $tab Tab metadata and `data` payload returned by `BiblioTabDashboardController::getData()`
  */
-$tabData         = (array) ($tab['data'] ?? []);
+$tabObj          = is_array($tab ?? null) ? $tab : (is_array($dTab ?? null) ? $dTab : []);
+$tabData         = (array) ($tabData ?? ($tabObj['data'] ?? []));
 $booksCount      = (int) ($tabData['booksCount'] ?? 0);
 $authorsCount    = (int) ($tabData['authorsCount'] ?? 0);
 $categoriesCount = (int) ($tabData['categoriesCount'] ?? 0);
 $trashedCount    = (int) ($tabData['trashedCount'] ?? 0);
 $recentBooks     = (array) ($tabData['recentBooks'] ?? []);
 $perms           = (array) ($tabData['permissions'] ?? []);
-$canBookAccess   = (bool) ($perms['bookAccess'] ?? true);
-$canBookView     = (bool) ($perms['bookView'] ?? true);
-$canBookAction   = (bool) ($perms['bookAction'] ?? true);
-$canAutAccess    = (bool) ($perms['authorAccess'] ?? true);
-$canCatAccess    = (bool) ($perms['categoryAccess'] ?? true);
+$canBookAccess   = (bool) ($perms['bookAccess'] ?? false);
+$canBookView     = (bool) ($perms['bookView'] ?? false);
+$canBookAction   = (bool) ($perms['bookAction'] ?? false);
+$canAutAccess    = (bool) ($perms['authorAccess'] ?? false);
+$canCatAccess    = (bool) ($perms['categoryAccess'] ?? false);
 $canAdminAccess  = (bool) ($perms['adminAccess'] ?? false);
 ?>
 <div class="space-y-6">
@@ -143,7 +144,7 @@ $canAdminAccess  = (bool) ($perms['adminAccess'] ?? false);
                         </tr>
                     <?php else: ?>
                         <?php foreach ($recentBooks as $item): ?>
-                            <tr class="light-dark-hoverbg transition">
+                            <tr class="table-row">
                                 <td class="py-3 px-4 font-mono text-muted">#<?= (int) ($item['id'] ?? 0) ?></td>
                                 <td class="py-3 px-4 font-semibold text-ld">
                                     <?php if ($canBookView): ?>

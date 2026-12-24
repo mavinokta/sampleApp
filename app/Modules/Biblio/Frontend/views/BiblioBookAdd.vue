@@ -36,8 +36,8 @@ const { showToast } = useToast()
 hydrateBiblioBookMeta()
 
 const permissions = ref({
-  canCreateAuthor: window.vuePermissions?.canCreateAuthor ?? true,
-  canCreateCategory: window.vuePermissions?.canCreateCategory ?? true
+  canCreateAuthor: window.vuePermissions?.canCreateAuthor ?? false,
+  canCreateCategory: window.vuePermissions?.canCreateCategory ?? false
 })
 if (window.vuePermissions !== undefined) {
   window.vuePermissions = null

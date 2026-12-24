@@ -13,7 +13,7 @@
  */
 $resolvedCategoryId = isset($category) ? (int) ($category->id ?? 0) : 0;
 $vuePerms           = [
-    'canBookAccess' => (bool) ($canBookAccess ?? true),
+    'canBookAccess' => (bool) ($canBookAccess ?? false),
 ];
 ?>
 <script <?= csp_script_nonce() ?>>

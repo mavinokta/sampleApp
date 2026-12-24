@@ -5,6 +5,7 @@
  * to the shared core `createHttpClient()` factory.
  */
 import { createHttpClient, isRequestCancel } from '@/utils/httpClient'
+import { BIBLIO_API } from './biblioApi'
 
 /**
  * True when the error was produced by an aborted / superseded request.
@@ -15,6 +16,6 @@ import { createHttpClient, isRequestCancel } from '@/utils/httpClient'
 export const isBiblioCancel = isRequestCancel
 
 /** @type {import('axios').AxiosInstance} */
-const biblioHttp = createHttpClient()
+const biblioHttp = createHttpClient({ csrfUrl: BIBLIO_API.book.csrf })
 
 export default biblioHttp

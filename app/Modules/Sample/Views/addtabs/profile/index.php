@@ -16,7 +16,7 @@
  */
 $vals             = $tabData['values'] ?? ($mTab['values'] ?? []);
 $sampleItem       = $tabData['sampleItem'] ?? null;
-$canAccessSample  = (bool) ($tabData['canAccessSample'] ?? true);
+$canAccessSample  = (bool) ($tabData['canAccessSample'] ?? false);
 $isAdmin          = ($scope ?? 'profile') === 'usermng';
 $uid              = (int) ($targetUserId ?? 0);
 $actionUrl        = $isAdmin

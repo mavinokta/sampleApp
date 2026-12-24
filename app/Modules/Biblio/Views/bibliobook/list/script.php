@@ -153,12 +153,16 @@ function bookListPage() {
                 const nextHash = headerCsrf || (data && (data.csrfHash || data.csrf_hash)) || '';
                 if (nextHash) {
                     biblioBookListCsrf.hash = nextHash;
-                    if (csrfMetaEl) {
-                        csrfMetaEl.setAttribute('content', nextHash);
+                    if (typeof window.__syncCsrfTokenDom === 'function') {
+                        window.__syncCsrfTokenDom(nextHash);
+                    } else {
+                        if (csrfMetaEl) {
+                            csrfMetaEl.setAttribute('content', nextHash);
+                        }
+                        document.querySelectorAll(`input[name="${biblioBookListCsrf.tokenName}"]`).forEach(el => {
+                            el.value = nextHash;
+                        });
                     }
-                    document.querySelectorAll(`input[name="${biblioBookListCsrf.tokenName}"]`).forEach(el => {
-                        el.value = nextHash;
-                    });
                 }
                 if (data && data.success) {
                     this.activeStates[bookId] = (newActiveState === 1);

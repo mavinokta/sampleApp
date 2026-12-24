@@ -19,6 +19,11 @@ Events::on('landing.public_context', static function (\ArrayObject $payload): vo
         return;
     }
 
+    if (class_exists(\Modules\SettingsMng\Libraries\HostProfileLibrary::class)
+        && ! \Modules\SettingsMng\Libraries\HostProfileLibrary::isModuleAllowedForHost('biblio')) {
+        return;
+    }
+
     $activeLanding = is_array($payload['activeLanding'] ?? null) ? $payload['activeLanding'] : [];
     $key           = (string) ($activeLanding['key'] ?? '');
     $moduleKey     = (string) ($activeLanding['moduleKey'] ?? '');

@@ -91,6 +91,16 @@ final class BiblioBookApiController extends WebBaseController
     }
 
     /**
+     * Returns a fresh CSRF token pair for Biblio Vue/AJAX clients (`GET /bibliobook/csrf`).
+     *
+     * @return ResponseInterface
+     */
+    public function csrf(): ResponseInterface
+    {
+        return $this->csrfJsonResponse(['success' => true]);
+    }
+
+    /**
      * Returns the paginated, filtered, and sorted book list as JSON.
      *
      * @return ResponseInterface
@@ -129,8 +139,8 @@ final class BiblioBookApiController extends WebBaseController
         $books     = $this->bookModel->getRecordsAllLike($dataLikeSql, $dataWhere, $order, $limit, $offset);
         $booksData = $this->bookModel->formatBooksForClient($books);
         $user      = function_exists('auth') ? auth()->user() : null;
-        $canView   = $user !== null ? $user->can('book.view') : false;
         $canAction = $user !== null ? $user->can('book.action') : false;
+        $canView   = $canAction || ($user !== null ? $user->can('book.view') : false);
 
         if (! $canView) {
             foreach ($booksData as &$row) {
@@ -139,7 +149,7 @@ final class BiblioBookApiController extends WebBaseController
             unset($row);
         }
 
-        return $this->response->setJSON([
+        return $this->csrfJsonResponse([
             'success'      => true,
             'books'        => $booksData,
             'totalRecords' => $totalRecords,
@@ -160,7 +170,7 @@ final class BiblioBookApiController extends WebBaseController
     {
         $user = function_exists('auth') ? auth()->user() : null;
 
-        return $this->response->setJSON([
+        return $this->csrfJsonResponse([
             'success'     => true,
             'categories'  => $this->categoryModel->getDropdownOptions(),
             'authors'     => $this->authorModel->getDropdownOptions(),
@@ -178,41 +188,53 @@ final class BiblioBookApiController extends WebBaseController
      */
     public function save(): ResponseInterface
     {
-        $data      = BiblioBookService::collectPostData($this->request->getPost());
-        $coverFile = $this->request->getFile('image');
-        $hasImage  = $coverFile !== null && $coverFile->getError() !== UPLOAD_ERR_NO_FILE;
+        $rawPost    = $this->request->getPost();
+        $normalized = BiblioBookValidation::normalizeInput($rawPost);
+        $coverFile  = $this->request->getFile('image');
+        $hasImage   = $coverFile !== null && $coverFile->getError() !== UPLOAD_ERR_NO_FILE;
 
-        if (! $this->validateData($data, BiblioBookValidation::rules(null, $hasImage))) {
+        if (! $this->validateData($normalized, BiblioBookValidation::rules(null, $hasImage))) {
             $errs = $this->validator->getErrors();
 
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => implode(' ', $errs),
                 'errors'  => $errs,
-            ])->setStatusCode(400);
+            ], 422);
+        }
+
+        $galleryFiles = $this->request->getFileMultiple('gallery_images');
+        $galleryError = BiblioBookService::validateGalleryUploadErrors($galleryFiles);
+        if ($galleryError !== null) {
+            return $this->csrfJsonResponse([
+                'success' => false,
+                'message' => $galleryError,
+                'errors'  => ['gallery_images' => $galleryError],
+            ], 422);
         }
 
         $singing = $this->biblioSingingDayModel->parseSingingDays($this->request->getPost('singing_days'));
         if ($singing['error'] !== null) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => $singing['error'],
                 'errors'  => ['singing_days' => $singing['error']],
-            ])->setStatusCode(400);
+            ], 422);
         }
 
+        $data   = BiblioBookService::collectPostData($rawPost);
         $result = BiblioBookService::createBookWithRelations(
             $this->bookModel,
             $data,
             $coverFile,
-            $this->request->getFileMultiple('gallery_images'),
+            $galleryFiles,
             $singing['ranges']
         );
 
         $code = (int) ($result['code'] ?? 200);
         unset($result['code']);
 
-        return $this->response->setJSON($result)->setStatusCode($code);
+        return $this->csrfJsonResponse($result, $code);
     }
 
     /**
@@ -226,15 +248,15 @@ final class BiblioBookApiController extends WebBaseController
     {
         $book = $id > 0 ? $this->bookModel->getBookShow($id) : null;
         if (! $book) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('Book.record_not_found'),
-            ])->setStatusCode(404);
+            ], 404);
         }
 
         $user = function_exists('auth') ? auth()->user() : null;
 
-        return $this->response->setJSON([
+        return $this->csrfJsonResponse([
             'success'     => true,
             'book'        => $this->bookModel->formatBookDetailForClient($book),
             'permissions' => [
@@ -268,43 +290,55 @@ final class BiblioBookApiController extends WebBaseController
     {
         $existing = $id > 0 ? $this->bookModel->find($id) : null;
         if (! $existing) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('Book.record_not_found'),
-            ])->setStatusCode(404);
+            ], 404);
         }
 
         if (BiblioBookService::hasConcurrencyConflict($existing->updated_at ?? null, $this->request->getPost('expected_updated_at'))) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success'  => false,
                 'conflict' => true,
                 'message'  => lang('Book.concurrent_update_conflict'),
-            ])->setStatusCode(409);
+            ], 409);
         }
 
-        $data      = BiblioBookService::collectPostData($this->request->getPost());
-        $coverFile = $this->request->getFile('image');
-        $hasImage  = $coverFile !== null && $coverFile->getError() !== UPLOAD_ERR_NO_FILE;
+        $rawPost    = $this->request->getPost();
+        $normalized = BiblioBookValidation::normalizeInput($rawPost);
+        $coverFile  = $this->request->getFile('image');
+        $hasImage   = $coverFile !== null && $coverFile->getError() !== UPLOAD_ERR_NO_FILE;
 
-        if (! $this->validateData($data, BiblioBookValidation::rules($id, $hasImage))) {
+        if (! $this->validateData($normalized, BiblioBookValidation::rules($id, $hasImage))) {
             $errs = $this->validator->getErrors();
 
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => implode(' ', $errs),
                 'errors'  => $errs,
-            ])->setStatusCode(400);
+            ], 422);
+        }
+
+        $galleryFiles = $this->request->getFileMultiple('gallery_images');
+        $galleryError = BiblioBookService::validateGalleryUploadErrors($galleryFiles);
+        if ($galleryError !== null) {
+            return $this->csrfJsonResponse([
+                'success' => false,
+                'message' => $galleryError,
+                'errors'  => ['gallery_images' => $galleryError],
+            ], 422);
         }
 
         $singing = $this->biblioSingingDayModel->parseSingingDays($this->request->getPost('singing_days'));
         if ($singing['error'] !== null) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => $singing['error'],
                 'errors'  => ['singing_days' => $singing['error']],
-            ])->setStatusCode(400);
+            ], 422);
         }
 
+        $data        = BiblioBookService::collectPostData($rawPost);
         $rawRemove   = $this->request->getPost('remove_image');
         $removeImage = is_scalar($rawRemove) && (string) $rawRemove === '1';
         $result      = BiblioBookService::updateBookWithRelations(
@@ -314,14 +348,14 @@ final class BiblioBookApiController extends WebBaseController
             $data,
             $coverFile,
             $removeImage,
-            $this->request->getFileMultiple('gallery_images'),
+            $galleryFiles,
             $singing['ranges']
         );
 
         $code = (int) ($result['code'] ?? 200);
         unset($result['code']);
 
-        return $this->response->setJSON($result)->setStatusCode($code);
+        return $this->csrfJsonResponse($result, $code);
     }
 
     /**
@@ -335,14 +369,14 @@ final class BiblioBookApiController extends WebBaseController
     {
         $book = $id > 0 ? $this->bookModel->find($id) : null;
         if (! $book) {
-            return $this->response->setJSON(['success' => false, 'message' => lang('Book.record_not_found')])->setStatusCode(404);
+            return $this->csrfJsonResponse(['success' => false, 'message' => lang('Book.record_not_found')], 404);
         }
 
         if (! $this->bookModel->deleteRecord($id)) {
-            return $this->response->setJSON(['success' => false, 'message' => lang('Book.delete_error')])->setStatusCode(500);
+            return $this->csrfJsonResponse(['success' => false, 'message' => lang('Book.delete_error')], 500);
         }
 
-        return $this->response->setJSON([
+        return $this->csrfJsonResponse([
             'success' => true,
             'message' => lang('Book.deleted_success'),
         ]);
@@ -360,10 +394,10 @@ final class BiblioBookApiController extends WebBaseController
     {
         $result = BiblioBookService::executeBulkActionFromPost($this->bookModel, $this->request->getPost());
 
-        return $this->response->setJSON([
+        return $this->csrfJsonResponse([
             'success' => $result['success'],
             'message' => $result['message'],
-        ])->setStatusCode($result['code']);
+        ], $result['code']);
     }
 
     /**
@@ -379,7 +413,7 @@ final class BiblioBookApiController extends WebBaseController
         $code   = $result['code'];
         unset($result['code']);
 
-        return $this->response->setJSON($result)->setStatusCode($code);
+        return $this->csrfJsonResponse($result, $code);
     }
 
     /**
@@ -395,7 +429,7 @@ final class BiblioBookApiController extends WebBaseController
         $code   = $result['code'];
         unset($result['code']);
 
-        return $this->response->setJSON($result)->setStatusCode($code);
+        return $this->csrfJsonResponse($result, $code);
     }
 
     /**
@@ -410,16 +444,16 @@ final class BiblioBookApiController extends WebBaseController
         $rawDir    = $this->request->getPost('direction');
         $direction = is_scalar($rawDir) ? strtolower(trim((string) $rawDir)) : '';
         if (! $this->validateData(['direction' => $direction], BiblioBookValidation::reorderGalleryRules())) {
-            return $this->response->setJSON([
+            return $this->csrfJsonResponse([
                 'success' => false,
                 'message' => lang('Book.update_error'),
-            ])->setStatusCode(400);
+            ], 422);
         }
 
         $result = $this->biblioBookImageModel->reorderImage($imageId, $direction, $this->bookModel);
         $code   = $result['code'];
         unset($result['code']);
 
-        return $this->response->setJSON($result)->setStatusCode($code);
+        return $this->csrfJsonResponse($result, $code);
     }
 }

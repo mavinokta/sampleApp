@@ -18,7 +18,7 @@ const props = defineProps({
 const tabData = computed(() => props.tab?.data || {})
 const recentBooks = computed(() => Array.isArray(tabData.value.recentBooks) ? tabData.value.recentBooks : [])
 const perms = computed(() => tabData.value.permissions || {})
-const numberLocale = computed(() => (locale.value === 'tr' ? 'tr-TR' : 'en-US'))
+const numberLocale = computed(() => (locale.value === 'tr' ? 'tr-TR' : (locale.value === 'de' ? 'de-DE' : 'en-US')))
 </script>
 
 <template>
@@ -40,10 +40,10 @@ const numberLocale = computed(() => (locale.value === 'tr' ? 'tr-TR' : 'en-US'))
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <a v-if="perms.bookAccess !== false" href="/bibliobook" class="btn text-xs gap-1.5">
+        <a v-if="perms.bookAccess" href="/bibliobook" class="btn text-xs gap-1.5">
           <i class="pi pi-book text-xs"></i> {{ t('BiblioAddTabs.dashboard_tab.list_btn') }}
         </a>
-        <a v-if="perms.bookAction !== false" href="/bibliobook/add" class="btn-outline text-xs gap-1.5">
+        <a v-if="perms.bookAction" href="/bibliobook/add" class="btn-outline text-xs gap-1.5">
           <i class="pi pi-plus text-xs"></i> {{ t('BiblioAddTabs.dashboard_tab.add_btn') }}
         </a>
       </div>
@@ -59,7 +59,7 @@ const numberLocale = computed(() => (locale.value === 'tr' ? 'tr-TR' : 'en-US'))
           </span>
         </div>
         <div class="mt-3 text-2xl font-extrabold text-ld">{{ Number(tabData.booksCount || 0).toLocaleString(numberLocale) }}</div>
-        <p v-if="perms.bookAccess !== false" class="mt-1 text-xs text-muted"><a href="/bibliobook" class="text-primary hover:underline">/bibliobook →</a></p>
+        <p v-if="perms.bookAccess" class="mt-1 text-xs text-muted"><a href="/bibliobook" class="text-primary hover:underline">/bibliobook →</a></p>
       </div>
 
       <div class="card card-body p-5">
@@ -70,7 +70,7 @@ const numberLocale = computed(() => (locale.value === 'tr' ? 'tr-TR' : 'en-US'))
           </span>
         </div>
         <div class="mt-3 text-2xl font-extrabold text-ld">{{ Number(tabData.authorsCount || 0).toLocaleString(numberLocale) }}</div>
-        <p v-if="perms.authorAccess !== false" class="mt-1 text-xs text-muted"><a href="/biblioauthor" class="text-successemphasis dark:text-success hover:underline">/biblioauthor →</a></p>
+        <p v-if="perms.authorAccess" class="mt-1 text-xs text-muted"><a href="/biblioauthor" class="text-successemphasis dark:text-success hover:underline">/biblioauthor →</a></p>
       </div>
 
       <div class="card card-body p-5">
@@ -81,7 +81,7 @@ const numberLocale = computed(() => (locale.value === 'tr' ? 'tr-TR' : 'en-US'))
           </span>
         </div>
         <div class="mt-3 text-2xl font-extrabold text-ld">{{ Number(tabData.categoriesCount || 0).toLocaleString(numberLocale) }}</div>
-        <p v-if="perms.categoryAccess !== false" class="mt-1 text-xs text-muted"><a href="/bibliocategory" class="text-secondary dark:text-info hover:underline">/bibliocategory →</a></p>
+        <p v-if="perms.categoryAccess" class="mt-1 text-xs text-muted"><a href="/bibliocategory" class="text-secondary dark:text-info hover:underline">/bibliocategory →</a></p>
       </div>
 
       <div class="card card-body p-5">
@@ -103,7 +103,7 @@ const numberLocale = computed(() => (locale.value === 'tr' ? 'tr-TR' : 'en-US'))
           <h4 class="text-sm font-bold text-ld">{{ t('BiblioAddTabs.dashboard_tab.recent_title') }}</h4>
           <p class="text-xs text-muted">{{ t('BiblioAddTabs.dashboard_tab.recent_subtitle') }}</p>
         </div>
-        <a v-if="perms.bookAccess !== false" href="/bibliobook" class="text-xs font-semibold text-primary hover:underline">
+        <a v-if="perms.bookAccess" href="/bibliobook" class="text-xs font-semibold text-primary hover:underline">
           {{ t('BiblioAddTabs.dashboard_tab.view_all') }} →
         </a>
       </div>
@@ -121,10 +121,10 @@ const numberLocale = computed(() => (locale.value === 'tr' ? 'tr-TR' : 'en-US'))
             <tr v-if="!recentBooks.length">
               <td colspan="4" class="py-6 text-center text-muted">{{ t('BiblioAddTabs.dashboard_tab.empty_records') }}</td>
             </tr>
-            <tr v-for="item in recentBooks" :key="item.id" class="light-dark-hoverbg transition">
+            <tr v-for="item in recentBooks" :key="item.id" class="table-row">
               <td class="py-3 px-4 font-mono text-muted">#{{ item.id }}</td>
               <td class="py-3 px-4 font-semibold text-ld">
-                <a v-if="perms.bookView !== false" :href="`/bibliobook/show/${item.id}`" class="hover:text-primary hover:underline transition">
+                <a v-if="perms.bookView" :href="`/bibliobook/show/${item.id}`" class="hover:text-primary hover:underline transition">
                   {{ item.name }}
                 </a>
                 <span v-else>{{ item.name }}</span>

@@ -77,40 +77,40 @@ final class SampleController extends WebBaseController
     {
         $user = auth()->user();
         if ($user === null || ! $user->can('sample.access')) {
-            return $this->response->setStatusCode(403)->setJSON([
-                'success'  => false,
-                'message'  => lang('Sample.unauthorized'),
-                'csrfName' => csrf_token(),
-                'csrfHash' => csrf_hash(),
-            ]);
+            return $this->csrfJsonResponse([
+                'success' => false,
+                'message' => lang('Sample.unauthorized'),
+            ], 403);
         }
 
-        return $this->response->setJSON(array_merge(
+        return $this->csrfJsonResponse(array_merge(
             ['success' => true],
-            $this->resolveSampleViewContext(),
-            [
-                'csrfName' => csrf_token(),
-                'csrfHash' => csrf_hash(),
-            ]
+            $this->resolveSampleViewContext()
         ));
     }
 
     /**
      * Resolves the shared Sample record, user profile addon, permissions, settings, and audit history.
      *
-     * @return array{item: array<string, mixed>, profileAddon: array<string, mixed>, currentUserId: int, canAction: bool, canManageUsers: bool, showDeveloperBanner: bool, activityHistory: list<array<string, mixed>>}
+     * @return array{item: array<string, mixed>, profileAddon: array<string, mixed>, currentUserId: int, canView: bool, canAction: bool, canManageUsers: bool, showDeveloperBanner: bool, activityHistory: list<array<string, mixed>>}
      */
     private function resolveSampleViewContext(): array
     {
         $item            = $this->sampleModel->getHelloRecord();
+        $itemArray       = $item->toArray();
         $recordId        = (int) ($item->id ?? 1);
         $user            = auth()->user();
         $userId          = (int) (auth()->id() ?? 0);
-        $canAction       = $user !== null ? $user->can('sample.action') : false;
+        $canAction       = $user !== null && $user->can('sample.action');
+        $canView         = $canAction || ($user !== null && $user->can('sample.view'));
         $canManageUsers  = $user !== null && $user->can('usermng.access') && $user->can('usermng.action');
         $addon           = SampleTabProfileController::getData($userId, 'profile');
-        $activityHistory = $this->sampleModel->getActivityHistory($recordId, 15);
-        $showDevBanner   = true;
+        $activityHistory = $canView ? $this->sampleModel->getActivityHistory($recordId, 15) : [];
+        if (! $canView) {
+            $itemArray['description'] = '';
+        }
+
+        $showDevBanner = true;
 
         if (function_exists('setting')) {
             try {
@@ -122,9 +122,10 @@ final class SampleController extends WebBaseController
         }
 
         return [
-            'item'                => $item->toArray(),
+            'item'                => $itemArray,
             'profileAddon'        => $addon['values'] ?? [],
             'currentUserId'       => $userId,
+            'canView'             => $canView,
             'canAction'           => $canAction,
             'canManageUsers'      => $canManageUsers,
             'showDeveloperBanner' => $showDevBanner,
@@ -139,13 +140,9 @@ final class SampleController extends WebBaseController
      */
     public function csrf(): ResponseInterface
     {
-        return $this->response
-            ->setHeader('Cache-Control', 'no-store')
-            ->setJSON([
-                'success'  => true,
-                'csrfName' => csrf_token(),
-                'csrfHash' => csrf_hash(),
-            ]);
+        return $this->csrfJsonResponse([
+            'success' => true,
+        ]);
     }
 
     /**
@@ -155,89 +152,103 @@ final class SampleController extends WebBaseController
      */
     public function save(): ResponseInterface
     {
-        $user = auth()->user();
+        $wantsJson = $this->wantsJsonResponse();
+        $user      = auth()->user();
         if ($user === null || ! $user->can('sample.action')) {
-            if ($this->request->isAJAX()) {
-                return $this->response->setStatusCode(403)->setJSON([
-                    'success'  => false,
-                    'message'  => lang('Sample.unauthorized'),
-                    'csrfName' => csrf_token(),
-                    'csrfHash' => csrf_hash(),
-                ]);
+            if ($wantsJson) {
+                return $this->csrfJsonResponse([
+                    'success' => false,
+                    'message' => lang('Sample.unauthorized'),
+                ], 403);
             }
 
             return redirect()->to(site_url('/sample'))->with('error', lang('Sample.unauthorized'));
         }
 
-        $payload  = $this->request->getPost() ?: [];
-        $item     = $this->sampleModel->getHelloRecord();
-        $title    = trim((string) ($payload['name'] ?? ''));
-        $message  = trim((string) ($payload['description'] ?? ''));
-        $rawAct   = $payload['is_active'] ?? null;
-        $isActive = $rawAct !== null
-            ? ((int) in_array((string) $rawAct, ['1', 'true', 'on'], true))
-            : (int) ($item->is_active ?? 1);
+        $rawPayload = $this->readJsonOrPostPayload();
+        $normalized = SampleValidation::normalizeInput($rawPayload);
+        $item       = $this->sampleModel->getHelloRecord();
+        $rawAct     = $normalized['is_active'] ?? null;
+        if ($rawAct === null || $rawAct === '') {
+            $isActiveValue = (string) ((int) ($item->is_active ?? 1) === 1 ? 1 : 0);
+        } elseif (is_string($rawAct)) {
+            $isActiveValue = in_array(strtolower($rawAct), ['1', 'true', 'on'], true)
+                ? '1'
+                : (in_array(strtolower($rawAct), ['0', 'false', 'off'], true) ? '0' : $rawAct);
+        } else {
+            $isActiveValue = $rawAct;
+        }
 
-        $normalized = [
-            'name'        => $title,
-            'description' => $message,
-            'is_active'   => (string) ($isActive === 1 ? 1 : 0),
+        $validationInput = [
+            'name'        => $normalized['name'] ?? '',
+            'description' => $normalized['description'] ?? '',
+            'is_active'   => $isActiveValue,
         ];
 
-        if (! $this->validateData($normalized, SampleValidation::getSaveRules())) {
+        if (! $this->validateData($validationInput, SampleValidation::getSaveRules())) {
             $errors   = $this->validator ? $this->validator->getErrors() : [];
             $firstErr = reset($errors) ?: lang('Sample.save_err');
 
-            if ($this->request->isAJAX()) {
-                return $this->response->setStatusCode(422)->setJSON([
-                    'success'  => false,
-                    'message'  => (string) $firstErr,
-                    'errors'   => $errors,
-                    'csrfName' => csrf_token(),
-                    'csrfHash' => csrf_hash(),
-                ]);
+            if ($wantsJson) {
+                return $this->csrfJsonResponse([
+                    'success' => false,
+                    'message' => (string) $firstErr,
+                    'errors'  => $errors,
+                ], 422);
             }
 
             return redirect()->to(site_url('/sample'))->with('error', (string) $firstErr);
         }
 
         $recordId          = (int) ($item->id ?? 1);
-        $expectedUpdatedAt = trim((string) ($payload['expected_updated_at'] ?? ''));
-        $currentUpdatedAt  = (string) ($item->updated_at ?? '');
+        $expectedUpdatedAt = is_string($normalized['expected_updated_at'] ?? null)
+            ? $normalized['expected_updated_at']
+            : '';
+        $currentUpdatedAt = (string) ($item->updated_at ?? '');
         if ($expectedUpdatedAt !== '' && $currentUpdatedAt !== '' && $expectedUpdatedAt !== $currentUpdatedAt) {
             $freshHistory = $this->sampleModel->getActivityHistory($recordId, 15);
-            if ($this->request->isAJAX()) {
-                return $this->response->setStatusCode(409)->setJSON([
+            if ($wantsJson) {
+                return $this->csrfJsonResponse([
                     'success'         => false,
                     'conflict'        => true,
                     'message'         => lang('Sample.conflict_err'),
                     'item'            => $item->toArray(),
                     'activityHistory' => $freshHistory,
-                    'csrfName'        => csrf_token(),
-                    'csrfHash'        => csrf_hash(),
-                ]);
+                ], 409);
             }
 
             return redirect()->to(site_url('/sample'))->with('error', lang('Sample.conflict_err'));
         }
 
-        $this->sampleModel->update($recordId, [
+        $title    = (string) $validationInput['name'];
+        $message  = (string) $validationInput['description'];
+        $isActive = (int) $validationInput['is_active'];
+
+        if (! $this->sampleModel->update($recordId, [
             'name'        => $title,
             'description' => $message,
             'is_active'   => $isActive,
-        ]);
+        ])) {
+            log_message('error', '[SampleController] Failed to update sample_items #{id}', ['id' => $recordId]);
+            if ($wantsJson) {
+                return $this->csrfJsonResponse([
+                    'success' => false,
+                    'message' => lang('Sample.save_err'),
+                ], 500);
+            }
+
+            return redirect()->to(site_url('/sample'))->with('error', lang('Sample.save_err'));
+        }
 
         $updated         = $this->sampleModel->getHelloRecord();
         $activityHistory = $this->sampleModel->getActivityHistory($recordId, 15);
 
-        if ($this->request->isAJAX()) {
-            return $this->response->setJSON([
+        if ($wantsJson) {
+            return $this->csrfJsonResponse([
                 'success'         => true,
                 'message'         => lang('Sample.saved'),
                 'item'            => $updated->toArray(),
                 'activityHistory' => $activityHistory,
-                'csrfName'        => csrf_token(),
-                'csrfHash'        => csrf_hash(),
             ]);
         }
 
@@ -255,42 +266,43 @@ final class SampleController extends WebBaseController
     {
         $user = auth()->user();
         if ($user === null || ! $user->can('sample.action')) {
-            return $this->response->setStatusCode(403)->setJSON([
-                'success'  => false,
-                'message'  => lang('Sample.unauthorized'),
-                'csrfName' => csrf_token(),
-                'csrfHash' => csrf_hash(),
-            ]);
+            return $this->csrfJsonResponse([
+                'success' => false,
+                'message' => lang('Sample.unauthorized'),
+            ], 403);
         }
 
         $item = $this->sampleModel->find($id);
         if (! $item) {
-            return $this->response->setStatusCode(404)->setJSON([
-                'success'  => false,
-                'message'  => lang('Sample.not_found'),
-                'csrfName' => csrf_token(),
-                'csrfHash' => csrf_hash(),
-            ]);
+            return $this->csrfJsonResponse([
+                'success' => false,
+                'message' => lang('Sample.not_found'),
+            ], 404);
         }
 
         $recordId  = (int) $item->id;
         $newStatus = ((int) ($item->is_active ?? 1)) === 1 ? 0 : 1;
 
-        $this->sampleModel->update($recordId, [
+        if (! $this->sampleModel->update($recordId, [
             'is_active' => $newStatus,
-        ]);
+        ])) {
+            log_message('error', '[SampleController] Failed to toggle status for sample_items #{id}', ['id' => $recordId]);
+
+            return $this->csrfJsonResponse([
+                'success' => false,
+                'message' => lang('Sample.save_err'),
+            ], 500);
+        }
 
         $updated         = $this->sampleModel->find($recordId) ?: $this->sampleModel->getHelloRecord();
         $activityHistory = $this->sampleModel->getActivityHistory($recordId, 15);
 
-        return $this->response->setJSON([
+        return $this->csrfJsonResponse([
             'success'         => true,
             'is_active'       => $newStatus,
             'updated_at'      => (string) ($updated->updated_at ?? ''),
             'activityHistory' => $activityHistory,
             'message'         => $newStatus === 1 ? lang('Sample.activated_msg') : lang('Sample.deactivated_msg'),
-            'csrfName'        => csrf_token(),
-            'csrfHash'        => csrf_hash(),
         ]);
     }
 }

@@ -55,7 +55,7 @@ final class CreateBiblioUserProfilesTable extends Migration
             'reading_goal_annual' => [
                 'type'       => 'INT',
                 'constraint' => 11,
-                'null'       => true,
+                'null'       => false,
                 'default'    => 12,
             ],
             'curator_notes' => [

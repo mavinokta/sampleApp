@@ -28,8 +28,8 @@
  * @var bool|null                                     $canAction
  */
 $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html');
-$canView       = (bool) ($canView ?? true);
-$canAction     = (bool) ($canAction ?? true);
+$canView       = (bool) ($canView ?? false);
+$canAction     = isset($canAction) ? (bool) $canAction : (! function_exists('auth') || ! auth()->loggedIn() ? true : (bool) (auth()->user()?->can('book.action') ?? false));
 ?>
 <?php if ($currentEngine === 'vue'): ?>
   <?= $this->include("Modules\\Biblio\\Views\\{$viewFolder}\\{$subViewFolder}\\content"); ?>
@@ -195,7 +195,7 @@ $canAction     = (bool) ($canAction ?? true);
                 $bIsInitActive = ((int) ($book->is_active ?? 1) === 1);
                 $bRowImgUrl    = (string) ($book->thumbUrl ?? '');
                 ?>
-                <tr class="light-dark-hoverbg transition-colors">
+                <tr class="table-row">
                   <?php if ($canAction): ?>
                     <td class="px-4 py-3 text-center"><input type="checkbox" :value="<?= (int) $book->id ?>" x-model="selectedIds" class="form-check-input cursor-pointer" /></td>
                   <?php endif; ?>

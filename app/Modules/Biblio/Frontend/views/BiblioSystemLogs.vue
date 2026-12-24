@@ -45,6 +45,10 @@ const normalizeLogRow = (row) => {
       }
     }
   }
+  if (parsed && typeof parsed === 'object' && '_integrity' in parsed) {
+    const { _integrity, ...cleanParsed } = parsed
+    parsed = cleanParsed
+  }
   const newFields = parsed?.new && typeof parsed.new === 'object' ? parsed.new : null
   const recordName = row.logRecordName
     || parsed?.name
@@ -97,6 +101,15 @@ const detailModalOpen = ref(false)
 const activeLog = ref(null)
 const autoPurgeModalOpen = ref(false)
 const purging = ref(false)
+
+const ssrPerms = window.vuePermissions && typeof window.vuePermissions === 'object' ? window.vuePermissions : {}
+const permissions = ref({
+  canAutoPurge: Boolean(ssrPerms.canAutoPurge),
+  canTrash: Boolean(ssrPerms.canTrash)
+})
+if (window.vuePermissions !== undefined) {
+  window.vuePermissions = null
+}
 
 /**
  * Opens the JSON diff detail modal for the selected activity log row.
@@ -165,6 +178,12 @@ const fetchLogs = async ({ silent = false } = {}) => {
       }
       logs.value = (res.data.logs || []).map(normalizeLogRow)
       totalRecords.value = Number(res.data.total ?? 0)
+      if (res.data.permissions && typeof res.data.permissions === 'object') {
+        permissions.value = {
+          canAutoPurge: Boolean(res.data.permissions.canAutoPurge),
+          canTrash: Boolean(res.data.permissions.canTrash)
+        }
+      }
       if (page.value === 1 && !searchQuery.value.trim() && !selectedModule.value && !selectedAction.value) {
         biblioMemoryCache.logs = [...logs.value]
       }
@@ -288,7 +307,7 @@ const moduleBadge = (mod) => {
   if (mod === 'biblio_book_images') return { label: t('Book.gallery_title'), class: 'badge-md' }
   if (mod === 'biblio_singing_days') return { label: t('Book.singing_days'), class: 'badge-success' }
   if (mod === 'biblio_user_profiles') return { label: t('BiblioAddTabs.profile_tab.title'), class: 'badge-info' }
-  if (mod === 'system') return { label: t('BiblioSystem.logs.system'), class: 'badge-neutral' }
+  if (mod === 'biblio_system' || mod === 'system') return { label: t('BiblioSystem.logs.system'), class: 'badge-neutral' }
   return { label: mod, class: 'badge-neutral' }
 }
 
@@ -354,12 +373,12 @@ onUnmounted(() => {
     >
       <template #actions>
         <div class="flex flex-wrap items-center gap-2">
-          <button type="button" @click="autoPurgeModalOpen = true" class="btn-light-warning">
+          <button v-if="permissions.canAutoPurge" type="button" @click="autoPurgeModalOpen = true" class="btn-light-warning">
             <i class="pi pi-bolt text-xs"></i>
             <span>{{ t('BiblioSystem.logs.autopurge_btn') }}</span>
           </button>
 
-          <a href="/bibliosystem/trash" class="btn-light-error">
+          <a v-if="permissions.canTrash" href="/bibliosystem/trash" class="btn-light-error">
             <i class="pi pi-trash text-xs"></i>
             <span>{{ t('BiblioSystem.trash.title') }}</span>
           </a>
@@ -389,7 +408,7 @@ onUnmounted(() => {
             <option value="biblio_book_images">{{ t('Book.gallery_title') }}</option>
             <option value="biblio_singing_days">{{ t('Book.singing_days') }}</option>
             <option value="biblio_user_profiles">{{ t('BiblioAddTabs.profile_tab.title') }}</option>
-            <option value="system">{{ t('BiblioSystem.logs.system') }}</option>
+            <option value="biblio_system">{{ t('BiblioSystem.logs.system') }}</option>
           </select>
           <span class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted">
             <i class="pi pi-chevron-down text-xs"></i>
@@ -494,7 +513,7 @@ onUnmounted(() => {
               </td>
             </tr>
 
-            <tr v-else v-for="log in logs" :key="log.id" class="light-dark-hoverbg transition-colors">
+            <tr v-else v-for="log in logs" :key="log.id" class="table-row">
               <td class="px-4 py-3 font-mono text-xs text-muted">
                 #{{ log.id }}
               </td>

@@ -18,9 +18,17 @@ const props = defineProps({
 })
 
 const tabData = computed(() => props.tab?.data || {})
-const canAccessSample = computed(() => tabData.value.canAccessSample ?? true)
+const canAccessSample = computed(() => Boolean(tabData.value.canAccessSample ?? false))
 const recentItems = computed(() => Array.isArray(tabData.value.recentItems) ? tabData.value.recentItems : [])
-const numberLocale = computed(() => (locale.value === 'tr' ? 'tr-TR' : 'en-US'))
+const numberLocale = computed(() => {
+  if (locale.value === 'tr') {
+    return 'tr-TR'
+  }
+  if (locale.value === 'de') {
+    return 'de-DE'
+  }
+  return 'en-US'
+})
 </script>
 
 <template>
@@ -139,7 +147,7 @@ const numberLocale = computed(() => (locale.value === 'tr' ? 'tr-TR' : 'en-US'))
             <tr
               v-for="item in recentItems"
               :key="item.id"
-              class="hover:bg-lightgray/60 dark:hover:bg-darkgray/40 transition"
+              class="table-row"
             >
               <td class="py-3 px-4 font-mono text-muted">#{{ item.id }}</td>
               <td class="py-3 px-4 font-semibold text-ld">{{ item.name }}</td>
