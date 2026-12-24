@@ -149,7 +149,7 @@ return [
     'health_subtitle'       => 'Inspect runtime environment metrics, directory permissions, and active security filters.',
     'clear_cache_btn'       => 'Clear System Cache',
     'clearing_cache_btn'    => 'Clearing...',
-    'cache_cleared_msg'     => 'System, navigation menu, and OPcache caches cleared successfully.',
+    'cache_cleared_msg'     => 'System, module, and navigation menu caches cleared successfully.',
     'metric_php_ci'         => 'PHP & CodeIgniter Version',
     'metric_env_mem'        => 'Environment & Memory Limit',
     'metric_db_tables'      => 'Database & Table Count',

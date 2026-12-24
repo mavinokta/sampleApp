@@ -498,69 +498,16 @@ final class ProfileSelfTest extends BaseCommand
             $this->check('LocationService & ProfileService behavioral checks', false, $e->getMessage());
         }
 
-        // 17) DeviceSessionFilter path normalization & UserDeviceTracker fail-closed revocation
-        $logoutUid = 999999992;
-        $prevDevId = session()->get('_ci4_device_id');
+        // 17) DeviceSessionFilter path normalization, user_devices schema/FK/indexes & O(1) revocation
         try {
-            $dsf      = new DeviceSessionFilter();
-            $skipRef  = new \ReflectionMethod(DeviceSessionFilter::class, 'shouldSkipPath');
-            $normPath = \Modules\SettingsMng\Services\RequestContext::normalizePathString('/index.php/%2Flogin');
-            $skipOk   = $skipRef->invoke($dsf, $normPath)
-                && $skipRef->invoke($dsf, 'support/contact')
-                && ! $skipRef->invoke($dsf, 'profile');
-            $unknownRevoke = UserDeviceTracker::revokeSingleDevice(999999991, 'dev_0123456789abcdef');
-
-            // Verify single-device revocation also deletes the device's linked Shield remember-me token while keeping other tokens
-            $remRevokedOk = true;
-            $remModel     = model(\CodeIgniter\Shield\Models\RememberModel::class);
-            $realUser     = function_exists('auth') ? auth()->getProvider()->orderBy('id', 'ASC')->first() : null;
-            if ($realUser !== null && (int) ($realUser->id ?? 0) > 0) {
-                $remUid     = (int) $realUser->id;
-                $targetSel  = 'a1b2c3d4e5f60718293a4b5c';
-                $otherSel   = 'f6e5d4c3b2a1908172635445';
-                $remExpires = date('Y-m-d H:i:s', time() + 3600);
-                $origMap    = UserDeviceTracker::getRawDeviceMap($remUid);
-                $origRev    = UserDeviceTracker::getRevokedDeviceIds($remUid);
-                try {
-                    $remModel->whereIn('selector', [$targetSel, $otherSel])->delete();
-                    $remModel->insert(['user_id' => $remUid, 'selector' => $targetSel, 'hashedValidator' => hash('sha256', 'v1'), 'expires' => $remExpires]);
-                    $remModel->insert(['user_id' => $remUid, 'selector' => $otherSel, 'hashedValidator' => hash('sha256', 'v2'), 'expires' => $remExpires]);
-                    $testMap                        = $origMap;
-                    $testMap['dev_rem_revoke_probe'] = [
-                        'deviceId'         => 'dev_rem_revoke_probe',
-                        'sessionId'        => 'sid_rem_probe',
-                        'rememberSelector' => $targetSel,
-                    ];
-                    UserDeviceTracker::saveRawDeviceMap($remUid, $testMap);
-                    $remRevokedOk = UserDeviceTracker::revokeSingleDevice($remUid, 'dev_rem_revoke_probe')
-                        && $remModel->getRememberToken($targetSel) === null
-                        && $remModel->getRememberToken($otherSel) !== null;
-                } finally {
-                    $remModel->whereIn('selector', [$targetSel, $otherSel])->delete();
-                    UserDeviceTracker::saveRawDeviceMap($remUid, $origMap);
-                    UserDeviceTracker::saveRevokedDeviceIds($remUid, $origRev);
-                }
-            }
-
-            // Simulate Shield Session::logout() wiping `_ci4_device_id` before firing `Events::trigger('logout')`
-            UserDeviceTracker::saveRawDeviceMap($logoutUid, [
-                'dev_logout_probe' => ['deviceId' => 'dev_logout_probe', 'sessionId' => 'sid_probe'],
-            ]);
-            session()->set('_ci4_device_id', 'dev_logout_probe');
-            UserDeviceTracker::capturePreLogoutDevice();
-            session()->remove('_ci4_device_id');
-            \CodeIgniter\Events\Events::trigger('logout', (object) ['id' => $logoutUid]);
-            $logoutCleaned = UserDeviceTracker::getRawDeviceMap($logoutUid) === [];
-
+            $devCheck = \Modules\Profile\Libraries\ProfileSelfTestHelperLibrary::verifyDeviceTrackingAndSchema($db);
             $this->check(
-                'DeviceSessionFilter decodes/skips auth & contact paths, logout removes device, single revoke clears linked remember token, and unknown fails closed',
-                $normPath === 'login' && $skipOk && $unknownRevoke === false && $remRevokedOk && $logoutCleaned
+                'DeviceSessionFilter, user_devices schema/FK/indexes, O(1) revocation, logout cleanup & legacy migration verified',
+                $devCheck['ok'],
+                $devCheck['detail']
             );
         } catch (\Throwable $e) {
-            $this->check('DeviceSessionFilter decodes/skips auth & contact paths', false, $e->getMessage());
-        } finally {
-            UserDeviceTracker::purgeUserSettings($logoutUid);
-            $prevDevId === null ? session()->remove('_ci4_device_id') : session()->set('_ci4_device_id', $prevDevId);
+            $this->check('DeviceSessionFilter & user_devices behavioral checks', false, $e->getMessage());
         }
 
         // 18) Zero optional-module leakage in Language files & zero service()/config() calls in Views

@@ -184,16 +184,6 @@ final class UserAccountLifecycleLibrary
                 log_message('warning', 'Device revocation skipped for user #' . $userId . ': ' . $e->getMessage());
             }
         }
-
-        if ($db instanceof BaseConnection) {
-            try {
-                if ($db->tableExists('user_devices')) {
-                    $db->table('user_devices')->where('user_id', $userId)->delete();
-                }
-            } catch (\Throwable $e) {
-                log_message('warning', 'User devices table cleanup skipped for user #' . $userId . ': ' . $e->getMessage());
-            }
-        }
     }
 
     /**

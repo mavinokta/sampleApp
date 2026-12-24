@@ -149,7 +149,7 @@ return [
     'health_subtitle'       => 'Çalışma zamanı ortam metriklerini, yazma izinlerini ve aktif güvenlik filtrelerini denetleyin.',
     'clear_cache_btn'       => 'Önbelleği Temizle',
     'clearing_cache_btn'    => 'Temizleniyor...',
-    'cache_cleared_msg'     => 'Sistem, menü ve OPcache önbelleği başarıyla temizlendi.',
+    'cache_cleared_msg'     => 'Sistem, modül ve menü önbellekleri başarıyla temizlendi.',
     'metric_php_ci'         => 'PHP & CodeIgniter Sürümü',
     'metric_env_mem'        => 'Çalışma Ortamı & Bellek',
     'metric_db_tables'      => 'Veritabanı & Tablo Sayısı',

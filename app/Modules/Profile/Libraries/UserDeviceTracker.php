@@ -5,20 +5,37 @@ declare(strict_types=1);
 namespace Modules\Profile\Libraries;
 
 use CodeIgniter\HTTP\IncomingRequest;
+use Modules\Profile\Entities\UserDevice;
+use Modules\Profile\Models\UserDeviceModel;
 
 /**
  * UserDeviceTracker (Authenticated User Device & Session Security Tracker Library)
  *
  * Tracks authenticated user devices/browsers (`Google Chrome · Windows`, `Microsoft Edge · Windows`,
- * `Safari · iOS`, etc.) for Law 5651 & KVKK data security compliance, lists them under `/profile?tab=security`,
- * and allows the user to revoke individual devices or all other active device sessions immediately.
+ * `Safari · iOS`, etc.) in the indexed `user_devices` table for Law 5651 & KVKK security compliance,
+ * lists them under `/profile?tab=security`, and revokes individual or all other device sessions in O(1).
  */
 final class UserDeviceTracker
 {
-    /** @var string In-memory `_ci4_device_id` captured before Shield `Session::logout()` clears session keys */
+    /**
+     * Maximum number of concurrently active (non-revoked) devices retained per user.
+     *
+     * @var int
+     */
+    public const MAX_ACTIVE_DEVICES = 15;
+
+    /**
+     * In-memory `_ci4_device_id` captured before Shield `Session::logout()` clears session keys.
+     *
+     * @var string
+     */
     private static string $capturedDeviceId = '';
 
-    /** @var string In-memory `session_id()` captured before Shield `Session::logout()` regenerates the session ID */
+    /**
+     * In-memory `session_id()` captured before Shield `Session::logout()` regenerates the session ID.
+     *
+     * @var string
+     */
     private static string $capturedSessionId = '';
 
     /**
@@ -34,111 +51,8 @@ final class UserDeviceTracker
     }
 
     /**
-     * Retrieves the user's device registry map using user-contextual settings (`user:{id}`).
-     *
-     * @param int $userId Target Shield user ID
-     *
-     * @return array<string, array<string, mixed>>
-     */
-    public static function getRawDeviceMap(int $userId): array
-    {
-        if ($userId <= 0) {
-            return [];
-        }
-
-        try {
-            $raw = service('settings')->get('Profile.userDevices', 'user:' . $userId);
-            if (is_string($raw) && $raw !== '') {
-                $decoded = json_decode($raw, true);
-
-                return is_array($decoded) ? $decoded : [];
-            }
-            if (is_array($raw)) {
-                return $raw;
-            }
-        } catch (\Throwable $e) {
-        }
-
-        return [];
-    }
-
-    /**
-     * Saves the user's device registry map using user-contextual settings (`user:{id}`).
-     *
-     * @param int                                 $userId Target Shield user ID
-     * @param array<string, array<string, mixed>> $map    Device map keyed by `deviceId`
-     *
-     * @return void
-     */
-    public static function saveRawDeviceMap(int $userId, array $map): void
-    {
-        if ($userId <= 0) {
-            return;
-        }
-
-        try {
-            service('settings')->set(
-                'Profile.userDevices',
-                json_encode($map, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-                'user:' . $userId
-            );
-        } catch (\Throwable $e) {
-        }
-    }
-
-    /**
-     * Retrieves the list of revoked device IDs for the given user using contextual settings (`user:{id}`).
-     *
-     * @param int $userId Target Shield user ID
-     *
-     * @return list<string>
-     */
-    public static function getRevokedDeviceIds(int $userId): array
-    {
-        if ($userId <= 0) {
-            return [];
-        }
-
-        try {
-            $raw = service('settings')->get('Profile.revokedDevices', 'user:' . $userId);
-            if (is_string($raw) && $raw !== '') {
-                $decoded = json_decode($raw, true);
-
-                return is_array($decoded) ? array_values($decoded) : [];
-            }
-        } catch (\Throwable $e) {
-        }
-
-        return [];
-    }
-
-    /**
-     * Saves the list of revoked device IDs for the given user using contextual settings (`user:{id}`).
-     *
-     * @param int          $userId Target Shield user ID
-     * @param list<string> $ids    Revoked device IDs
-     *
-     * @return void
-     */
-    public static function saveRevokedDeviceIds(int $userId, array $ids): void
-    {
-        if ($userId <= 0) {
-            return;
-        }
-
-        $trimmed = array_slice(array_values(array_unique($ids)), -50);
-        try {
-            service('settings')->set(
-                'Profile.revokedDevices',
-                json_encode($trimmed, JSON_UNESCAPED_UNICODE),
-                'user:' . $userId
-            );
-        } catch (\Throwable $e) {
-        }
-    }
-
-    /**
-     * Removes all contextual device tracker settings for the given user (GDPR / KVKK purge).
+     * Removes all tracked `user_devices` rows and any legacy contextual device settings
+     * for the given user (GDPR / KVKK permanent account erasure).
      *
      * @param int $userId Target Shield user ID
      *
@@ -150,12 +64,18 @@ final class UserDeviceTracker
             return;
         }
 
-        $context = 'user:' . $userId;
+        try {
+            (new UserDeviceModel())->purgeAllForUser($userId);
+        } catch (\Throwable $e) {
+            // Non-fatal during account cleanup
+        }
 
+        $context = 'user:' . $userId;
         try {
             service('settings')->forget('Profile.userDevices', $context);
             service('settings')->forget('Profile.revokedDevices', $context);
         } catch (\Throwable $e) {
+            // Non-fatal when legacy settings keys are absent
         }
     }
 
@@ -213,15 +133,16 @@ final class UserDeviceTracker
                 self::$capturedSessionId = $sid;
             }
         } catch (\Throwable $e) {
+            // Non-fatal when session is unavailable
         }
     }
 
     /**
-     * Removes the signing-out browser device from `Profile.userDevices` via live or pre-captured device/session ID.
+     * Removes the signing-out browser device from `user_devices` via live or pre-captured device/session ID.
      *
      * @param int $userId Target Shield user ID
      *
-     * @return bool True when a device entry was matched and removed
+     * @return bool True when an active device entry was matched and removed
      */
     public static function removeCurrentDeviceOnLogout(int $userId): bool
     {
@@ -238,32 +159,15 @@ final class UserDeviceTracker
             self::$capturedDeviceId  = '';
             self::$capturedSessionId = '';
 
-            $map = self::getRawDeviceMap($userId);
-            if ($devId !== '' && isset($map[$devId])) {
-                unset($map[$devId]);
-                self::saveRawDeviceMap($userId, $map);
-
-                return true;
-            }
-            if ($sid !== '') {
-                foreach ($map as $key => $info) {
-                    if ((string) ($info['sessionId'] ?? '') === $sid) {
-                        unset($map[$key]);
-                        self::saveRawDeviceMap($userId, $map);
-
-                        return true;
-                    }
-                }
-            }
+            return (new UserDeviceModel())->deleteActiveOnLogout($userId, $devId, $sid);
         } catch (\Throwable $e) {
+            return false;
         }
-
-        return false;
     }
 
     /**
-     * Checks whether the current browser session was revoked from another device;
-     * updates the device heartbeat if still valid.
+     * Checks whether the current browser session was revoked from another device using the
+     * unique `(user_id, device_id)` index; updates the single device row heartbeat at most every 45s.
      *
      * @param int  $userId        Target Shield user ID
      * @param bool $forceNewLogin When true, clears any previous revocation on this device after a fresh login
@@ -283,9 +187,16 @@ final class UserDeviceTracker
                 return true;
             }
 
-            $revoked = self::getRevokedDeviceIds($userId);
-            if (! $forceNewLogin && in_array($devId, $revoked, true)) {
-                // This device was remotely revoked by the user from another session
+            $model  = new UserDeviceModel();
+            $device = $model->findByUserAndDevice($userId, $devId);
+
+            if ($device === null && ! (bool) ($sess->get('_ci4_dev_tbl_migrated') ?? false)) {
+                $model->importLegacySettingsIfPresent($userId);
+                $sess->set('_ci4_dev_tbl_migrated', true);
+                $device = $model->findByUserAndDevice($userId, $devId);
+            }
+
+            if ($device !== null && ! $forceNewLogin && $device->isRevoked()) {
                 $selector = ProfileSecurityLifecycleLibrary::resolveCurrentRememberSelector();
                 if ($selector !== '') {
                     ProfileSecurityLifecycleLibrary::revokeRememberTokenBySelector($userId, $selector);
@@ -294,16 +205,11 @@ final class UserDeviceTracker
 
                 $sessField = (string) (config('Auth')->sessionConfig['field'] ?? 'user');
                 $sess->remove($sessField);
-                $sess->remove(['_ci4_device_id', '_ci4_device_synced_at', '_ci4_device_last_sid']);
+                $sess->remove(['_ci4_device_id', '_ci4_device_synced_at', '_ci4_device_last_sid', '_ci4_dev_tbl_migrated']);
                 $sess->regenerate(true);
                 \Config\Services::resetSingle('auth');
 
                 return false;
-            }
-
-            if ($forceNewLogin && in_array($devId, $revoked, true)) {
-                $revoked = array_values(array_diff($revoked, [$devId]));
-                self::saveRevokedDeviceIds($userId, $revoked);
             }
 
             $nowTs    = time();
@@ -311,47 +217,79 @@ final class UserDeviceTracker
             $curSid   = (string) session_id();
             $lastSid  = (string) ($sess->get('_ci4_device_last_sid') ?? '');
 
-            if (! $forceNewLogin && ($nowTs - $lastSync) < 45 && $curSid === $lastSid) {
+            if ($device !== null && ! $forceNewLogin && ($nowTs - $lastSync) < 45 && $curSid === $lastSid) {
                 return true;
             }
 
-            $req    = service('request');
-            $ipAddr = method_exists($req, 'getIPAddress') ? (string) ($req->getIPAddress() ?: '127.0.0.1') : '127.0.0.1';
-            $ua     = method_exists($req, 'getUserAgent') ? (string) $req->getUserAgent() : '';
-            $parsed = self::parseUserAgent($ua);
+            $req              = service('request');
+            $ipAddr           = method_exists($req, 'getIPAddress') ? (string) ($req->getIPAddress() ?: '127.0.0.1') : '127.0.0.1';
+            $ua               = method_exists($req, 'getUserAgent') ? (string) $req->getUserAgent() : '';
+            $parsed           = self::parseUserAgent($ua);
+            $currentSelector  = ProfileSecurityLifecycleLibrary::resolveCurrentRememberSelector();
+            $existingSelector = $device instanceof UserDevice ? trim((string) ($device->remember_selector ?? '')) : '';
+            $rememberSelector = $currentSelector !== '' ? $currentSelector : $existingSelector;
+            $nowStr           = date('Y-m-d H:i:s', $nowTs);
 
-            $map               = self::getRawDeviceMap($userId);
-            $existingCreatedAt = $map[$devId]['createdAt'] ?? date('Y-m-d H:i:s');
-            $currentSelector   = ProfileSecurityLifecycleLibrary::resolveCurrentRememberSelector();
-            $rememberSelector  = $currentSelector !== ''
-                ? $currentSelector
-                : trim((string) ($map[$devId]['rememberSelector'] ?? ''));
+            $model->upsertActiveDevice($userId, $devId, [
+                'session_id'        => $curSid !== '' ? $curSid : null,
+                'remember_selector' => $rememberSelector !== '' ? $rememberSelector : null,
+                'device_name'       => mb_substr($parsed['deviceName'], 0, 120),
+                'device_icon'       => mb_substr($parsed['deviceIcon'], 0, 40),
+                'ip_address'        => mb_substr($ipAddr, 0, 45),
+                'user_agent'        => mb_substr($ua, 0, 255),
+                'last_active_at'    => $nowStr,
+            ]);
 
-            $map[$devId] = [
-                'deviceId'         => $devId,
-                'sessionId'        => $curSid,
-                'rememberSelector' => $rememberSelector,
-                'deviceName'       => $parsed['deviceName'],
-                'deviceIcon'       => $parsed['deviceIcon'],
-                'ipAddress'        => $ipAddr,
-                'userAgent'        => mb_substr($ua, 0, 160),
-                'createdAt'        => $existingCreatedAt,
-                'lastActiveAt'     => date('Y-m-d H:i:s'),
-                'type'             => 'session',
-            ];
-
-            // Keep at most the latest 15 devices
-            if (count($map) > 15) {
-                $map = array_slice($map, -15, 15, true);
+            if ($device === null || $forceNewLogin) {
+                self::evictExcessActiveDevices($model, $userId, $devId, $nowStr);
             }
 
-            self::saveRawDeviceMap($userId, $map);
             $sess->set('_ci4_device_synced_at', $nowTs);
             $sess->set('_ci4_device_last_sid', $curSid);
+            $sess->set('_ci4_dev_tbl_migrated', true);
         } catch (\Throwable $e) {
+            // Fail-open on transient DB errors to avoid locking out active sessions
         }
 
         return true;
+    }
+
+    /**
+     * Evicts oldest active devices beyond `MAX_ACTIVE_DEVICES` by deleting their backing session
+     * and remember-me selector and marking them revoked so no untracked active sessions remain.
+     *
+     * @param UserDeviceModel $model           Active device model
+     * @param int             $userId          Target Shield user ID
+     * @param string          $currentDeviceId Current device ID to preserve
+     * @param string          $nowStr          Formatted `Y-m-d H:i:s` timestamp
+     *
+     * @return void
+     */
+    private static function evictExcessActiveDevices(UserDeviceModel $model, int $userId, string $currentDeviceId, string $nowStr): void
+    {
+        $active = $model->findActiveByUser($userId);
+        if (count($active) <= self::MAX_ACTIVE_DEVICES) {
+            return;
+        }
+
+        $overflow = array_slice($active, self::MAX_ACTIVE_DEVICES);
+        $curSid   = (string) session_id();
+        foreach ($overflow as $oldDevice) {
+            if ((string) $oldDevice->device_id === $currentDeviceId) {
+                continue;
+            }
+            $sid = trim((string) ($oldDevice->session_id ?? ''));
+            if ($sid !== '' && $sid !== $curSid) {
+                self::deleteSessionRecord($sid, (string) ($oldDevice->ip_address ?? ''));
+            }
+            $selector = trim((string) ($oldDevice->remember_selector ?? ''));
+            if ($selector !== '') {
+                ProfileSecurityLifecycleLibrary::revokeRememberTokenBySelector($userId, $selector);
+            }
+            $model->markRevokedById((int) $oldDevice->id, $nowStr);
+        }
+
+        $model->pruneExcessRevokedRows($userId);
     }
 
     /**
@@ -416,7 +354,7 @@ final class UserDeviceTracker
     }
 
     /**
-     * Synchronizes the current device's stored `sessionId` after `session()->regenerate()`.
+     * Synchronizes the current device's stored `session_id` after `session()->regenerate()`.
      *
      * @param int $userId Target Shield user ID
      *
@@ -429,19 +367,14 @@ final class UserDeviceTracker
         }
 
         try {
-            $sess  = session();
-            $devId = (string) ($sess->get('_ci4_device_id') ?? '');
+            $sess   = session();
+            $devId  = (string) ($sess->get('_ci4_device_id') ?? '');
             $curSid = (string) session_id();
             if ($devId === '' || $curSid === '') {
                 return;
             }
 
-            $map = self::getRawDeviceMap($userId);
-            if (isset($map[$devId])) {
-                $map[$devId]['sessionId']    = $curSid;
-                $map[$devId]['lastActiveAt'] = date('Y-m-d H:i:s');
-                self::saveRawDeviceMap($userId, $map);
-            }
+            (new UserDeviceModel())->syncSessionId($userId, $devId, $curSid, date('Y-m-d H:i:s'));
             $sess->set('_ci4_device_last_sid', $curSid);
             $sess->set('_ci4_device_synced_at', time());
         } catch (\Throwable $e) {
@@ -468,51 +401,48 @@ final class UserDeviceTracker
             self::verifyAndTouchCurrentDevice($userId, false);
             $currentDeviceId = self::getOrCreateCurrentDeviceId();
         }
-        $map          = self::getRawDeviceMap($userId);
+
+        $model = new UserDeviceModel();
+        $model->importLegacySettingsIfPresent($userId);
+
+        $rows         = $model->findActiveByUser($userId);
         $isFileDriver = self::isFileSessionDriver();
         $expiration   = (int) (config('Session')->expiration ?: 259200);
         $minMtime     = time() - max($expiration, 86400);
+        $activeList   = [];
 
-        $activeList = [];
-        $dirty      = false;
-
-        foreach ($map as $devId => $info) {
+        foreach ($rows as $row) {
+            $devId     = (string) $row->device_id;
             $isCurrent = ($currentDeviceId !== '' && $devId === $currentDeviceId);
-            $sid       = (string) ($info['sessionId'] ?? '');
-            $devIp     = (string) ($info['ipAddress'] ?? '');
+            $sid       = trim((string) ($row->session_id ?? ''));
+            $devIp     = (string) ($row->ip_address ?? '');
 
             if (! $isCurrent) {
                 if ($isFileDriver && $sid !== '') {
                     $sessFile = self::resolveSessionFilePath($sid, $devIp);
                     if ($sessFile === null || ! is_file($sessFile) || @filemtime($sessFile) < $minMtime) {
-                        unset($map[$devId]);
-                        $dirty = true;
+                        $model->delete((int) $row->id);
                         continue;
                     }
                 } elseif (! $isFileDriver) {
-                    $lastTs = strtotime((string) ($info['lastActiveAt'] ?? ''));
+                    $lastTs = strtotime((string) ($row->last_active_at ?? ''));
                     if ($lastTs !== false && $lastTs < $minMtime) {
-                        unset($map[$devId]);
-                        $dirty = true;
+                        $model->delete((int) $row->id);
                         continue;
                     }
                 }
             }
 
             $activeList[] = [
-                'deviceId'     => (string) $devId,
-                'deviceName'   => (string) ($info['deviceName'] ?? lang('Profile.device_web_browser')),
-                'deviceIcon'   => (string) ($info['deviceIcon'] ?? 'pi-desktop'),
-                'ipAddress'    => (string) ($info['ipAddress'] ?? '127.0.0.1'),
-                'userAgent'    => (string) ($info['userAgent'] ?? ''),
-                'lastActiveAt' => (string) ($info['lastActiveAt'] ?? date('Y-m-d H:i:s')),
+                'deviceId'     => $devId,
+                'deviceName'   => (string) ($row->device_name ?: lang('Profile.device_web_browser')),
+                'deviceIcon'   => (string) ($row->device_icon ?: 'pi-desktop'),
+                'ipAddress'    => (string) ($row->ip_address ?: '127.0.0.1'),
+                'userAgent'    => (string) ($row->user_agent ?? ''),
+                'lastActiveAt' => (string) ($row->last_active_at ?: date('Y-m-d H:i:s')),
                 'isCurrent'    => $isCurrent,
                 'type'         => 'session',
             ];
-        }
-
-        if ($dirty) {
-            self::saveRawDeviceMap($userId, $map);
         }
 
         // Also include active "Remember Me" tokens via Shield RememberModel
@@ -539,9 +469,9 @@ final class UserDeviceTracker
                 ];
             }
         } catch (\Throwable $e) {
+            // Non-fatal if RememberModel is unavailable
         }
 
-        // Current device first, others sorted descending by last active timestamp
         usort($activeList, static function (array $a, array $b): int {
             if ($a['isCurrent'] !== $b['isCurrent']) {
                 return $a['isCurrent'] ? -1 : 1;
@@ -591,32 +521,33 @@ final class UserDeviceTracker
             }
         }
 
-        $map = self::getRawDeviceMap($userId);
-        if (! isset($map[$targetDeviceId])) {
+        $model = new UserDeviceModel();
+        $model->importLegacySettingsIfPresent($userId);
+
+        $device = $model->findByUserAndDevice($userId, $targetDeviceId);
+        if ($device === null || $device->isRevoked()) {
             return false;
         }
 
-        $sid              = (string) ($map[$targetDeviceId]['sessionId'] ?? '');
-        $devIp            = (string) ($map[$targetDeviceId]['ipAddress'] ?? '');
-        $rememberSelector = trim((string) ($map[$targetDeviceId]['rememberSelector'] ?? ''));
+        $sid              = trim((string) ($device->session_id ?? ''));
+        $devIp            = (string) ($device->ip_address ?? '');
+        $rememberSelector = trim((string) ($device->remember_selector ?? ''));
         if ($sid !== '' && $sid !== (string) session_id()) {
             self::deleteSessionRecord($sid, $devIp);
         }
         if ($rememberSelector !== '') {
             ProfileSecurityLifecycleLibrary::revokeRememberTokenBySelector($userId, $rememberSelector);
         }
-        unset($map[$targetDeviceId]);
-        self::saveRawDeviceMap($userId, $map);
 
-        $revoked   = self::getRevokedDeviceIds($userId);
-        $revoked[] = $targetDeviceId;
-        self::saveRevokedDeviceIds($userId, $revoked);
+        $model->markRevokedById((int) $device->id, date('Y-m-d H:i:s'));
+        $model->pruneExcessRevokedRows($userId);
 
         return true;
     }
 
     /**
-     * Revokes device sessions, deletes their session records, and clears Remember-Me/PAT tokens.
+     * Revokes device sessions in O(K) via `user_devices`, deletes their backing session records,
+     * marks revocation tombstones (`revoked_at`), and clears Remember-Me/PAT tokens via Shield APIs.
      *
      * @param int  $userId            Target Shield user ID
      * @param bool $keepCurrentDevice When false (or when actor != target), revokes 100% of sessions including current
@@ -633,54 +564,35 @@ final class UserDeviceTracker
         $preserveCurrent = $keepCurrentDevice && $isSelfActor;
         $currentDeviceId = $preserveCurrent ? self::getOrCreateCurrentDeviceId() : '';
         $currentSessId   = $preserveCurrent ? (string) session_id() : '';
-        $map             = self::getRawDeviceMap($userId);
-        $revoked         = self::getRevokedDeviceIds($userId);
-        $sessSavePath    = rtrim((string) (config('Session')->savePath ?: (WRITEPATH . 'session')), '/\\');
-        $cookieName      = (string) (config('Session')->cookieName ?: 'ci_session');
-        $revokedCount    = 0;
 
-        foreach ($map as $devId => $info) {
-            if ($preserveCurrent && $devId === $currentDeviceId) {
+        $model = new UserDeviceModel();
+        $model->importLegacySettingsIfPresent($userId);
+
+        $activeRows   = $model->findActiveByUser($userId);
+        $nowStr       = date('Y-m-d H:i:s');
+        $revokedCount = 0;
+
+        foreach ($activeRows as $row) {
+            if ($preserveCurrent && (string) $row->device_id === $currentDeviceId) {
                 continue;
             }
-            $sid   = (string) ($info['sessionId'] ?? '');
-            $devIp = (string) ($info['ipAddress'] ?? '');
+
+            $sid   = trim((string) ($row->session_id ?? ''));
+            $devIp = (string) ($row->ip_address ?? '');
             if ($sid !== '' && ($currentSessId === '' || $sid !== $currentSessId)) {
                 self::deleteSessionRecord($sid, $devIp);
             }
-            $revoked[] = (string) $devId;
-            unset($map[$devId]);
+
+            $selector = trim((string) ($row->remember_selector ?? ''));
+            if ($selector !== '') {
+                ProfileSecurityLifecycleLibrary::revokeRememberTokenBySelector($userId, $selector);
+            }
+
+            $model->markRevokedById((int) $row->id, $nowStr);
             $revokedCount++;
         }
 
-        self::saveRawDeviceMap($userId, $map);
-        self::saveRevokedDeviceIds($userId, $revoked);
-
-        // Also purge any remaining file-backed session files belonging to this user
-        if (self::isFileSessionDriver()) {
-            try {
-                $pattern     = $sessSavePath . DIRECTORY_SEPARATOR . $cookieName . '*';
-                $files       = glob($pattern) ?: [];
-                $sessField   = (string) (config('Auth')->sessionConfig['field'] ?? 'user');
-                $quotedField = preg_quote($sessField, '/');
-                $userPattern = '/' . $quotedField . '\|a:\d+:\{[^|]{0,2048}?s:2:"id";(?:i:' . $userId . ';|s:\d+:"' . $userId . '";)/s';
-
-                foreach ($files as $file) {
-                    $base = basename($file);
-                    if ($currentSessId !== '' && str_ends_with($base, $currentSessId)) {
-                        continue;
-                    }
-                    $raw = @file_get_contents($file);
-                    if (is_string($raw) && preg_match($userPattern, $raw) === 1) {
-                        if (@unlink($file)) {
-                            $revokedCount++;
-                        }
-                    }
-                }
-            } catch (\Throwable $e) {
-                log_message('warning', 'Session file scan failed during device revocation: ' . $e->getMessage());
-            }
-        }
+        $model->pruneExcessRevokedRows($userId);
 
         // Purge Remember-Me and Access Token records via official Shield APIs
         try {
@@ -690,6 +602,7 @@ final class UserDeviceTracker
                 $user->revokeAllAccessTokens();
             }
         } catch (\Throwable $e) {
+            // Non-fatal if Shield provider is unavailable
         }
 
         return $revokedCount;

@@ -24,6 +24,7 @@ return [
     'tables' => [
         'profiles',
         'user_email_verifications',
+        'user_devices',
     ],
     'menus' => [
         [

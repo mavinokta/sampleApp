@@ -208,7 +208,8 @@ final class SettingsController extends WebBaseController
     }
 
     /**
-     * Clears CI4, module, host, security, menu caches, and PHP OPcache (`POST /settings/clear-cache`).
+     * Clears application module, host, security policy, menu, and public layout caches (`POST /settings/clear-cache`).
+     * Resets PHP OPcache only when a `superadmin` explicitly passes `reset_opcache=1`.
      *
      * @return ResponseInterface
      */
@@ -223,8 +224,13 @@ final class SettingsController extends WebBaseController
             return redirect()->to(site_url('/settings'))->with('error', lang('Settings.no_save_access'));
         }
 
-        SettingsStateLibrary::flushAllSystemCaches();
-        SettingsStateLibrary::logSettingsDiff(['cache' => 'cached'], ['cache' => 'cleared']);
+        $payload      = $this->readRequestPayload();
+        $rawOpcache   = $payload['reset_opcache'] ?? false;
+        $resetOpcache = $user->inGroup('superadmin')
+            && (is_bool($rawOpcache) ? $rawOpcache : in_array(strtolower(trim((string) $rawOpcache)), ['1', 'true', 'yes', 'on'], true));
+
+        SettingsStateLibrary::flushAllSystemCaches($resetOpcache);
+        SettingsStateLibrary::logSettingsDiff(['cache' => 'cached'], ['cache' => $resetOpcache ? 'cleared_with_opcache' : 'cleared']);
 
         if ($this->wantsJsonResponse()) {
             $healthService = $this->healthService ?? new SettingsHealthService();

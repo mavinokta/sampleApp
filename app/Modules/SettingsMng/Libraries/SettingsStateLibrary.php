@@ -383,26 +383,19 @@ final class SettingsStateLibrary
     }
 
     /**
-     * Flushes CI4 cache, module/host/security/menu/public caches, notifies listeners, and resets OPcache.
+     * Flushes application-level module, host, security policy, menu, and public layout caches
+     * via targeted invalidation without wiping rate-limiters, IP bans/strikes, or OTP lockouts.
+     * PHP OPcache is only reset when `$resetOpcache` is explicitly requested by CLI or a `superadmin`.
+     *
+     * @param bool $resetOpcache Whether to reset PHP OPcache (default false to protect shared FPM pools)
      *
      * @return void
      */
-    public static function flushAllSystemCaches(): void
+    public static function flushAllSystemCaches(bool $resetOpcache = false): void
     {
-        $preservedBans = IpStrikeBoxLibrary::getBlockedIps();
-        $imapUidSnap   = SupportImapReaderLibrary::snapshotLastSeenUid();
-
-        try {
-            cache()->clean();
-        } catch (\Throwable $e) {
-            // Ignore cache driver notice
-        }
-
-        IpStrikeBoxLibrary::restorePreservedBans($preservedBans);
-        SupportImapReaderLibrary::restoreLastSeenUid($imapUidSnap);
-
         ModuleManager::clearCache();
         HostProfileLibrary::clearCache();
+        HostProfileLibrary::syncAllowedHostsCache(HostProfileLibrary::getProfiles());
         SecurityPolicyLibrary::clearCache();
         if (class_exists(MenuModel::class)) {
             MenuModel::clearCache();
@@ -411,8 +404,22 @@ final class SettingsStateLibrary
             PublicLayoutContextLibrary::clearCache();
         }
 
+        try {
+            $cache = cache();
+            foreach (['module_manifests_*', 'menumng_*', 'settings_*', 'theme_*', 'legal_*'] as $pattern) {
+                $cache->deleteMatching($pattern);
+            }
+        } catch (\Throwable $e) {
+            // Non-fatal if cache driver does not support pattern deletion
+        }
+
         Events::trigger('system.cache_cleared');
-        if (function_exists('opcache_reset')) {
+
+        $canResetOpcache = $resetOpcache && function_exists('opcache_reset') && (
+            is_cli()
+            || (function_exists('auth') && auth()->loggedIn() && auth()->user()?->inGroup('superadmin'))
+        );
+        if ($canResetOpcache) {
             @opcache_reset();
         }
     }

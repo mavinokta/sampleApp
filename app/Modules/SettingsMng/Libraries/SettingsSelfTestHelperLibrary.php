@@ -595,6 +595,37 @@ final class SettingsSelfTestHelperLibrary
         if (is_dir(APPPATH . 'Modules/AuditMng') && ! HostProfileLibrary::isAdminScopedModule('auditmng')) {
             $failures[] = 'HostProfileLibrary::isAdminScopedModule did not honor AuditMng hostAdminScoped manifest flag';
         }
+
+        // Verify B6 hardening: flushAllSystemCaches(false) clears app caches without wiping throttler/OTP security counters
+        $stateSrc    = (string) file_get_contents(APPPATH . 'Modules/SettingsMng/Libraries/SettingsStateLibrary.php');
+        $thrKey      = 'throttler_selftest_b6_probe';
+        $otpKey      = 'email_verify_attempts_999999999';
+        $appSetKey   = 'settings_selftest_b6_probe';
+        $appMenuKey  = 'menumng_selftest_b6_probe';
+        try {
+            cache()->save($thrKey, 5, 120);
+            cache()->save($otpKey, 3, 120);
+            cache()->save($appSetKey, 'stale', 120);
+            cache()->save($appMenuKey, 'stale', 120);
+
+            SettingsStateLibrary::flushAllSystemCaches(false);
+
+            if (
+                str_contains($stateSrc, 'cache()->clean()')
+                || ! str_contains($stateSrc, 'bool $resetOpcache = false')
+                || cache()->get($thrKey) !== 5
+                || cache()->get($otpKey) !== 3
+                || cache()->get($appSetKey) !== null
+                || cache()->get($appMenuKey) !== null
+            ) {
+                $failures[] = 'SettingsStateLibrary::flushAllSystemCaches(false) must preserve security counters while clearing app caches';
+            }
+        } finally {
+            cache()->delete($thrKey);
+            cache()->delete($otpKey);
+            cache()->delete($appSetKey);
+            cache()->delete($appMenuKey);
+        }
     }
 
     /**

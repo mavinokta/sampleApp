@@ -149,7 +149,7 @@ return [
     'health_subtitle'       => 'Überprüfen Sie Laufzeitumgebungsmetriken, Verzeichnisberechtigungen und aktive Sicherheitsfilter.',
     'clear_cache_btn'       => 'System-Cache leeren',
     'clearing_cache_btn'    => 'Wird geleert...',
-    'cache_cleared_msg'     => 'System-, Navigationsmenü- und OPcache-Zwischenspeicher wurden erfolgreich geleert.',
+    'cache_cleared_msg'     => 'System-, Modul- und Navigationsmenü-Zwischenspeicher wurden erfolgreich geleert.',
     'metric_php_ci'         => 'PHP- & CodeIgniter-Version',
     'metric_env_mem'        => 'Umgebung & Speicherlimit',
     'metric_db_tables'      => 'Datenbank & Tabellenanzahl',
