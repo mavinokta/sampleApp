@@ -626,6 +626,7 @@ return [
         'session_expired'           => 'Google kayıt oturumunuzun süresi doldu. Lütfen Google ile tekrar devam edin.',
         'account_inactive'          => 'Bu hesap devre dışı veya askıya alınmış olduğu için giriş yapılamadı.',
         'link_conflict'             => 'Bu Google hesabı sistemde başka bir kullanıcıya bağlı.',
+        'link_requires_password'    => 'Bu e-posta adresiyle şifreli bir hesap zaten var. Güvenliğiniz için önce şifrenizle giriş yapın, ardından Profil > Güvenlik sekmesinden Google hesabınızı bağlayın.',
         'create_failed'             => 'Hesap oluşturulurken beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.',
         'login_success'             => 'Google hesabınızla başarıyla giriş yaptınız.',
         'register_success'          => 'Google hesabınızla kaydınız tamamlandı ve giriş yapıldı.',

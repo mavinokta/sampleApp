@@ -239,6 +239,27 @@ final class RoleMngSelfTest extends BaseCommand
                     && str_contains($cacheHdr, 'no-store')
             );
 
+            // [A1] Authenticated RBAC denials must not feed the shared NAT/proxy IP strike counter
+            $permFilterSrc = (string) file_get_contents(APPPATH . 'Modules/RoleMng/Filters/CustomPermissionFilter.php');
+            \Modules\SettingsMng\Libraries\IpStrikeBoxLibrary::resetRequestFlag();
+            \Modules\SettingsMng\Libraries\IpStrikeBoxLibrary::suppressStrikeForRequest();
+            $strikeSuppressed = \Modules\SettingsMng\Libraries\IpStrikeBoxLibrary::hasRecordedStrikeForRequest();
+            \Modules\SettingsMng\Libraries\IpStrikeBoxLibrary::resetRequestFlag();
+            $this->check(
+                '[A1] Authenticated RBAC 403 suppresses IP strikes (zero recordStrike in CustomPermissionFilter)',
+                $strikeSuppressed
+                    && ! str_contains($permFilterSrc, 'recordStrike(')
+                    && str_contains($permFilterSrc, 'IpStrikeBoxLibrary::suppressStrikeForRequest()')
+            );
+
+            // [A6] Matrix save and per-user group/permission updates require Sudo Mode (HTTP 428 contract)
+            $permCtrlSrc = (string) file_get_contents(APPPATH . 'Modules/RoleMng/Controllers/UserMngPermissionController.php');
+            $this->check(
+                '[A6] saveGroup + updateUserPermissions enforce Sudo Mode (requireSudo -> 428 SUDO_REQUIRED)',
+                substr_count($permCtrlSrc, '$this->requireSudo($input,') === 2
+                    && str_contains($permCtrlSrc, 'SudoModeLibrary::requiredPayload(), 428')
+            );
+
             session()->removeTempdata('beforeLoginUrl');
             Services::injectMock('request', $origReq);
             Services::resetSingle('response');
@@ -441,6 +462,8 @@ final class RoleMngSelfTest extends BaseCommand
                 && str_contains($vueOut, 'canViewDetails');
 
             $this->check('Runtime Dual-Engine DOM assertions (`TestResponse` HTML & Vue SSR bridge)', $htmlOk && $vueOk);
+            $lockOk = RoleAccessPolicyLibrary::withAuthMatrixLock(static fn (): string => 'locked_ok') === 'locked_ok';
+            $this->check('AuthGroups.matrix advisory lock & fresh settings re-hydration helper works (`A10`)', $lockOk);
         } catch (\Throwable $e) {
             $this->check('Unexpected exception during RoleMngSelfTest execution', false, $e->getMessage());
         } finally {

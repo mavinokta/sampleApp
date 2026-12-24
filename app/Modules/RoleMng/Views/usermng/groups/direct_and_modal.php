@@ -303,3 +303,39 @@
         </div>
     </div>
 </template>
+
+<!-- Sudo Mode Confirmation Modal (`428 SUDO_REQUIRED`) -->
+<template x-teleport="body">
+    <div x-show="sudoModal.open" x-cloak role="dialog" aria-modal="true" @keydown.escape.window="sudoModal.open && !saving && (sudoModal.open = false)" @click.self="!saving && (sudoModal.open = false)" class="modal-backdrop">
+        <div class="modal-card max-w-md p-6 space-y-4">
+            <div class="flex items-start justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="section-icon-box-warning"><i class="pi pi-lock text-base"></i></div>
+                    <div>
+                        <h3 class="text-base font-bold text-ld"><?= esc(lang('App.sudo.title')) ?></h3>
+                        <p class="text-xs text-muted mt-0.5"><?= esc(lang('App.sudo.desc')) ?></p>
+                    </div>
+                </div>
+                <button type="button" @click="sudoModal.open = false" aria-label="<?= esc(lang('RoleMng.cancel_btn'), 'attr') ?>" class="text-muted hover:text-ld cursor-pointer">
+                    <i class="pi pi-times text-base"></i>
+                </button>
+            </div>
+            <div @keydown.enter.prevent="sudoModal.password.trim() ? saveGroup(sudoModal.password) : (sudoModal.error = '<?= esc(lang('App.sudo.required'), 'js') ?>')" class="space-y-4">
+                <div>
+                    <label for="rolemng-sudo-pwd" class="form-label"><?= esc(lang('Settings.sec_policy.sudo_password_label')) ?></label>
+                    <input id="rolemng-sudo-pwd" type="password" maxlength="72" x-model="sudoModal.password" autocomplete="current-password" class="form-control text-sm">
+                    <p x-show="sudoModal.error !== ''" x-cloak class="form-error mt-1" x-text="sudoModal.error"></p>
+                </div>
+                <div class="form-actions">
+                    <button type="button" @click="sudoModal.open = false" :disabled="saving" class="btn-outline">
+                        <span><?= esc(lang('RoleMng.cancel_btn')) ?></span>
+                    </button>
+                    <button type="button" @click="sudoModal.password.trim() ? saveGroup(sudoModal.password) : (sudoModal.error = '<?= esc(lang('App.sudo.required'), 'js') ?>')" :disabled="saving" class="btn">
+                        <i :class="saving ? 'pi pi-spin pi-spinner text-xs' : 'pi pi-check text-xs'"></i>
+                        <span><?= esc(lang('App.sudo.confirm_btn')) ?></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</template>

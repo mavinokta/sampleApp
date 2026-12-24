@@ -194,6 +194,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
    <?= csrf_field() ?>
    <input type="hidden" name="active_tab" :value="activeTab">
    <input type="hidden" name="expected_snapshot_hash" :value="settingsHash">
+   <input type="hidden" name="sudo_password" :value="mainSudoPassword">
    <input type="hidden" name="defaultColorTheme" :value="selectedColorTheme">
    <input type="hidden" name="allowEngineSwitch" :value="allowEngineSwitch ? 1 : 0">
    <input type="hidden" name="allowLanguageSwitch" :value="allowLanguageSwitch ? 1 : 0">
@@ -336,6 +337,42 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
    <?= $this->include('Modules\SettingsMng\Views\settings\host_profiles_tab'); ?>
    <?= $this->include('Modules\SettingsMng\Views\settings\audit_history_tab'); ?>
   <?php endif; ?>
+
+  <!-- Sudo Mode Confirmation Modal for Auth Security Toggles -->
+  <template x-teleport="body">
+   <div x-show="mainSudoModalOpen" x-cloak @click.self="mainSudoModalOpen = false" @keydown.escape.window="mainSudoModalOpen = false" role="dialog" aria-modal="true" class="modal-backdrop">
+    <div class="modal-card max-w-md p-6 space-y-4">
+     <div class="flex items-start justify-between gap-3">
+      <div class="flex items-center gap-3">
+       <div class="section-icon-box-warning"><i class="pi pi-lock text-base"></i></div>
+       <div>
+        <h3 class="text-base font-bold text-ld"><?= esc(lang('App.sudo.title')) ?></h3>
+        <p class="text-xs text-muted mt-0.5"><?= esc(lang('App.sudo.desc')) ?></p>
+       </div>
+      </div>
+      <button type="button" @click="mainSudoModalOpen = false" aria-label="<?= esc(lang('Settings.cancel_btn'), 'attr') ?>" class="text-muted hover:text-ld cursor-pointer">
+       <i class="pi pi-times text-base"></i>
+      </button>
+     </div>
+     <div @keydown.enter.prevent="submitMainSudo()" class="space-y-4">
+      <div>
+       <label for="settings-main-sudo-pwd" class="form-label"><?= esc(lang('Settings.sec_policy.sudo_password_label')) ?></label>
+       <input id="settings-main-sudo-pwd" type="password" maxlength="72" x-model="mainSudoPassword" autocomplete="current-password" class="form-control text-sm">
+       <p x-show="mainSudoError !== ''" x-cloak class="form-error mt-1" x-text="mainSudoError"></p>
+      </div>
+      <div class="form-actions">
+       <button type="button" @click="mainSudoModalOpen = false" class="btn-outline">
+        <span><?= esc(lang('Settings.cancel_btn')) ?></span>
+       </button>
+       <button type="button" @click="submitMainSudo()" :disabled="isSubmitting" class="btn">
+        <i class="pi pi-check text-xs"></i>
+        <span><?= esc(lang('App.sudo.confirm_btn')) ?></span>
+       </button>
+      </div>
+     </div>
+    </div>
+   </div>
+  </template>
  </div>
 <?php endif; ?>
 <?= $this->endSection() ?>

@@ -530,6 +530,26 @@ final class ThemeMngSelfTestHelperLibrary
             return false;
         }
 
+        $headerlessGet = Services::incomingrequest(null, false);
+        $headerlessGet->setMethod('GET');
+        if (ThemeRedirectGuardLibrary::isSafeSwitcherRequest($headerlessGet)) {
+            return false;
+        }
+
+        $noneNoRefGet = Services::incomingrequest(null, false);
+        $noneNoRefGet->setMethod('GET');
+        $noneNoRefGet->setHeader('Sec-Fetch-Site', 'none');
+        if (ThemeRedirectGuardLibrary::isSafeSwitcherRequest($noneNoRefGet)) {
+            return false;
+        }
+
+        $sameOriginGet = Services::incomingrequest(null, false);
+        $sameOriginGet->setMethod('GET');
+        $sameOriginGet->setHeader('Sec-Fetch-Site', 'same-origin');
+        if (! ThemeRedirectGuardLibrary::isSafeSwitcherRequest($sameOriginGet)) {
+            return false;
+        }
+
         $postReq = Services::incomingrequest(null, false);
         $postReq->setMethod('POST');
 

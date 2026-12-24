@@ -49,6 +49,7 @@ document.addEventListener('alpine:init', () => {
         showNewPassword: false,
         showConfirmPassword: false,
         passwordCopied: false,
+        sudoModal: { open: false, password: '', error: '', targetRef: '', flagName: '' },
 
         /**
          * Generates a random 16-character password meeting Shield complexity rules.
@@ -110,18 +111,55 @@ document.addEventListener('alpine:init', () => {
         },
 
         /**
-         * Prevents duplicate submission and password confirmation mismatch on the security tab form.
-         * @param {SubmitEvent} event Form submit event
-         * @returns {void}
+         * Submits a Sudo-protected edit form (password reset or Shield permissions) via AJAX POST,
+         * opening the Sudo password modal on HTTP 428 (`SUDO_REQUIRED`) and replaying with `sudo_password`.
+         *
+         * @param {string} formRefName Alpine `$refs` key (`securityForm` or `permissionsForm`)
+         * @param {string} flagName    Busy lock property name
+         * @param {string} [inlinePwd=''] Optional Sudo Mode confirmation password
+         * @returns {Promise<void>}
          */
-        handleSecurityFormSubmit(event) {
-            if (this.securitySubmitting || this.newPassword !== this.confirmPassword) {
-                if (event && typeof event.preventDefault === 'function') {
-                    event.preventDefault();
-                }
+        async submitSudoProtectedForm(formRefName, flagName, inlinePwd = '') {
+            const formEl = this.$refs[formRefName];
+            if (!formEl || this[flagName]) {
                 return;
             }
-            this.securitySubmitting = true;
+            this[flagName] = true;
+            this.ajaxError = '';
+            this.ajaxSuccess = '';
+            this.sudoModal.error = '';
+            try {
+                const fd = new FormData(formEl);
+                if (inlinePwd) {
+                    fd.set('sudo_password', inlinePwd);
+                }
+                const data = await this.postFormWithCsrf(formEl.action, fd);
+                if (data && data.sudoRequired) {
+                    const err = this.sudoModal.open ? (data.message || <?= json_encode(lang('App.sudo.required'), $bEditJsonFlags) ?>) : '';
+                    this.sudoModal = { open: true, password: '', error: err, targetRef: formRefName, flagName };
+                    return;
+                }
+                if (data && data.success) {
+                    this.sudoModal = { open: false, password: '', error: '', targetRef: '', flagName: '' };
+                    if (formRefName === 'permissionsForm') {
+                        this.savedGroups = [...this.userGroups];
+                        this.savedPermissions = [...this.userPermissions];
+                    } else if (formRefName === 'securityForm') {
+                        this.newPassword = '';
+                        this.confirmPassword = '';
+                        formEl.reset();
+                    }
+                    this.ajaxSuccess = data.message || <?= json_encode(lang('App.operation_success'), $bEditJsonFlags) ?>;
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                } else {
+                    this.ajaxError = (data && data.message) || <?= json_encode(lang('UserMng.ajax_error'), $bEditJsonFlags) ?>;
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+            } catch (_) {
+                this.ajaxError = <?= json_encode(lang('UserMng.ajax_error'), $bEditJsonFlags) ?>;
+            } finally {
+                this[flagName] = false;
+            }
         },
 
         /**
@@ -191,7 +229,11 @@ document.addEventListener('alpine:init', () => {
             if (rotated) {
                 syncDomToken(rotated, headerName);
             }
-            return res.json().catch(() => ({}));
+            const json = await res.json().catch(() => ({}));
+            if (res.status === 428 && json && typeof json === 'object') {
+                json.sudoRequired = true;
+            }
+            return json;
         },
 
         /**

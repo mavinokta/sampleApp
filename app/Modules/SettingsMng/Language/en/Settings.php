@@ -96,6 +96,7 @@ return [
     // Messages
     'no_access'            => 'You do not have permission to access site settings.',
     'no_save_access'       => 'You do not have permission to modify site settings.',
+    'auth_security_superadmin_only' => 'Only a superadmin can change 2FA enforcement, registration, and Google sign-in settings.',
     'unauthorized'         => 'Unauthorized access.',
     'saved_success'        => 'Site settings saved successfully.',
     'updated_success'      => 'Site settings updated successfully.',

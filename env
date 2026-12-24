@@ -34,6 +34,13 @@
 # app.allowedHostnames.0 = 'example.com'
 # app.allowedHostnames.1 = 'app.example.com'
 
+# Trusted reverse proxies / load balancers / CDN edges (comma-separated IP or CIDR).
+# Injected into Config\App::$proxyIPs by SettingsMng Registrar. Leave empty on direct-to-PHP
+# hosting; when behind a proxy, IP bans and GET rate limits otherwise hit every visitor at once.
+# Catch-all ranges (IPv4 mask < 8, IPv6 mask < 16) are rejected.
+# TRUSTED_PROXY_IPS = '10.0.0.0/8,172.16.0.0/12'
+# TRUSTED_PROXY_HEADER = 'X-Forwarded-For'
+
 #--------------------------------------------------------------------
 # DATABASE
 #--------------------------------------------------------------------

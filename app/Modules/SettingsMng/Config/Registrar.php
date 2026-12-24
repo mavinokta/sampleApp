@@ -6,6 +6,7 @@ namespace Modules\SettingsMng\Config;
 
 use Modules\SettingsMng\Filters\CoreRuntimeFilter;
 use Modules\SettingsMng\Filters\CspFilter;
+use Modules\SettingsMng\Filters\CsrfProtectionFilter;
 use Modules\SettingsMng\Filters\HostScopeFilter;
 use Modules\SettingsMng\Filters\IpGuardFilter;
 use Modules\SettingsMng\Filters\MaintenanceFilter;
@@ -15,7 +16,7 @@ use Modules\SettingsMng\Libraries\HostRegistrarCacheLibrary;
 /**
  * CodeIgniter 4 Official Config Registrar for the SettingsMng Module.
  *
- * Automatically registers `Config\App` (`allowedHostnames`, `indexPage`, `supportedLocales`),
+ * Automatically registers `Config\App` (`allowedHostnames`, `indexPage`, `supportedLocales`, `proxyIPs`),
  * `Config\Security` (`csrfProtection`, `regenerate`), `Config\Session`, `Config\AuthToken`,
  * `Config\Exceptions`, `Config\AuthGroups` (`settings.*`), and global filters into `Config\Filters`.
  */
@@ -23,11 +24,12 @@ final class Registrar
 {
     /**
      * Registers baseline URL/locale defaults (`indexPage`, `supportedLocales`), native CI4 CSP
-     * (`CSPEnabled = true`), and dynamic allowed hostnames (local loopback in non-production,
-     * `.env` `app.allowedHostnames.*`, and saved Host Profiles cache) into `Config\App` without
+     * (`CSPEnabled = true`), dynamic allowed hostnames (local loopback in non-production,
+     * `.env` `app.allowedHostnames.*`, and saved Host Profiles cache), and trusted reverse proxies
+     * (`proxyIPs` from `.env` `TRUSTED_PROXY_IPS` / `TRUSTED_PROXY_HEADER`) into `Config\App` without
      * altering stock `app/Config/App.php`.
      *
-     * @return array{allowedHostnames: list<string>, indexPage: string, supportedLocales: list<string>, CSPEnabled: bool}
+     * @return array{allowedHostnames: list<string>, indexPage: string, supportedLocales: list<string>, CSPEnabled: bool, proxyIPs: array<string, string>}
      */
     public static function App(): array
     {
@@ -37,12 +39,39 @@ final class Registrar
             : [];
         $allowedHosts = array_values(array_unique(array_merge($localHosts, $dynamicHosts)));
 
-        return [
+        $overrides = [
             'allowedHostnames' => $allowedHosts,
             'indexPage'        => '',
             'supportedLocales' => ['tr', 'de'],
             'CSPEnabled'       => true,
+            'proxyIPs'         => HostRegistrarCacheLibrary::resolveTrustedProxyIps(
+                (string) env('TRUSTED_PROXY_IPS', ''),
+                (string) env('TRUSTED_PROXY_HEADER', 'X-Forwarded-For')
+            ),
         ];
+
+        if (defined('ENVIRONMENT') && ENVIRONMENT === 'production') {
+            $overrides['forceGlobalSecureRequests'] = true;
+        }
+
+        return $overrides;
+    }
+
+    /**
+     * Enforces `Secure` cookies by default in `production` without modifying locked `app/Config/Cookie.php`.
+     * `.env` (`cookie.secure`) always overrides Registrar values via `BaseConfig::__construct()`.
+     *
+     * @return array<string, bool>
+     */
+    public static function Cookie(): array
+    {
+        if (defined('ENVIRONMENT') && ENVIRONMENT === 'production') {
+            return [
+                'secure' => true,
+            ];
+        }
+
+        return [];
     }
 
     /**
@@ -79,15 +108,17 @@ final class Registrar
     }
 
     /**
-     * Enforces session-backed CSRF protection (`Synchronizer Token Pattern`) and multi-tab safe token persistence
+     * Enforces session-backed CSRF protection (`Synchronizer Token Pattern`), BREACH-mitigating token
+     * randomization (`tokenRandomize`), and multi-tab safe token persistence (`regenerate = false`)
      * into `Config\Security` without altering stock `app/Config/Security.php`.
      *
-     * @return array{csrfProtection: string, regenerate: bool}
+     * @return array{csrfProtection: string, tokenRandomize: bool, regenerate: bool}
      */
     public static function Security(): array
     {
         return [
             'csrfProtection' => 'session',
+            'tokenRandomize' => true,
             'regenerate'     => false,
         ];
     }
@@ -127,6 +158,7 @@ final class Registrar
     {
         return [
             'aliases' => [
+                'csrf'         => CsrfProtectionFilter::class,
                 'core_runtime' => CoreRuntimeFilter::class,
                 'ip_guard'     => IpGuardFilter::class,
                 'csp_guard'    => CspFilter::class,

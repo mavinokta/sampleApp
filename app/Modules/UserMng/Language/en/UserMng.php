@@ -626,6 +626,7 @@ return [
         'session_expired'           => 'Your Google registration session expired. Please continue with Google again.',
         'account_inactive'          => 'This account is inactive or suspended and cannot sign in.',
         'link_conflict'             => 'This Google account is already linked to another user.',
+        'link_requires_password'    => 'A password-protected account already exists for this email. For your security, sign in with your password first, then link Google from Profile > Security.',
         'create_failed'             => 'An unexpected error occurred while creating your account. Please try again.',
         'login_success'             => 'Signed in successfully with your Google account.',
         'register_success'          => 'Your account has been created and signed in with Google.',

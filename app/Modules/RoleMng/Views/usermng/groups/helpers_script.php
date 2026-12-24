@@ -254,6 +254,10 @@
                 this.syncCsrfHash(csrfState, headerName, rotated);
             }
 
+            if (res.status === 428 && data && typeof data === 'object') {
+                data.sudoRequired = true;
+            }
+
             return data;
         }
     };

@@ -8,6 +8,8 @@ use CodeIgniter\Filters\FilterInterface;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\ModuleMng\Libraries\ModuleManager;
+use Modules\SettingsMng\Libraries\HostProfileLibrary;
+use Modules\SettingsMng\Libraries\IpStrikeBoxLibrary;
 use Modules\SettingsMng\Libraries\SettingsStateLibrary;
 use RuntimeException;
 
@@ -19,13 +21,14 @@ use RuntimeException;
  * (even on unrouted 404 error responses):
  * 1. Mandatory 8 core modules are verified on disk before any vendor Shield controller, stateless
  *    API endpoint, or web controller executes.
- * 2. Active request and Language service locales are synchronized (`[KI-17]`) without starting
+ * 2. Bootstrap module/host JSON snapshots are self-healed post-discovery when missing or expired.
+ * 3. Active request and Language service locales are synchronized (`[KI-17]`) without starting
  *    a PHP session on cookie-less guest requests (`[KI-21]`).
  */
 final class CoreRuntimeFilter implements FilterInterface
 {
     /**
-     * Verifies mandatory core modules and synchronizes runtime locale before controller execution.
+     * Verifies mandatory core modules, warms expired bootstrap snapshots, and synchronizes runtime locale.
      *
      * @param RequestInterface  $request   Current HTTP or CLI request
      * @param list<string>|null $arguments Optional filter arguments
@@ -38,9 +41,12 @@ final class CoreRuntimeFilter implements FilterInterface
             throw new RuntimeException('Core Integrity Error: Mandatory ModuleMng core module is missing.');
         }
 
+        IpStrikeBoxLibrary::resetRequestFlag();
         ModuleManager::verifyCoreModulesOrFail();
+        ModuleManager::ensureBootstrapEnabledMapReady();
 
         if (! is_cli()) {
+            HostProfileLibrary::refreshAllowedHostsCacheIfStale();
             SettingsStateLibrary::syncRuntimeLocale($request);
         }
     }

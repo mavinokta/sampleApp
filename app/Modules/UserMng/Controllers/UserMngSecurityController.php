@@ -7,6 +7,7 @@ namespace Modules\UserMng\Controllers;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\Profile\Libraries\UserDeviceTracker;
+use Modules\SettingsMng\Libraries\SudoModeLibrary;
 use Modules\ThemeMng\Controllers\WebBaseController;
 use Modules\UserMng\Libraries\UserAccountLifecycleLibrary;
 use Modules\UserMng\Models\UserModel;
@@ -138,6 +139,13 @@ final class UserMngSecurityController extends WebBaseController
 
                 return $this->securityRedirect((int) $user->id, 'error', $badCurErr);
             }
+        } elseif (! SudoModeLibrary::ensureConfirmedOrVerify(SudoModeLibrary::resolveInlinePassword($rawPayload))) {
+            // Resetting another account's password requires a fresh Sudo Mode confirmation (`SEC-05`, `[A6]`)
+            if ($this->isAjaxRequest()) {
+                return $this->csrfJsonResponse(SudoModeLibrary::requiredPayload(), 428);
+            }
+
+            return $this->securityRedirect((int) $user->id, 'error', lang('Settings.sec_policy.sudo_required'));
         }
 
         $postData = UserMngValidation::normalizeInput($rawPayload);

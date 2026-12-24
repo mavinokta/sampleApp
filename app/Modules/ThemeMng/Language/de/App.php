@@ -240,4 +240,13 @@ return [
         'support_contact' => 'Support:',
         'no_access'       => 'Sie haben keine Berechtigung, auf diese Seite zuzugreifen.',
     ],
+
+    // Sudo Mode password re-confirmation dialog
+    'sudo' => [
+        'title'          => 'Administrator-Kennwortbestätigung (Sudo-Modus)',
+        'desc'           => 'Bitte bestätigen Sie Ihr aktuelles Kennwort, um diese sensible Aktion abzuschließen.',
+        'password_label' => 'Aktuelles Kennwort',
+        'confirm_btn'    => 'Bestätigen & anwenden',
+        'required'       => 'Für diese Aktion ist eine Kennwortbestätigung im Sudo-Modus erforderlich.',
+    ],
 ];

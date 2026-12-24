@@ -6,6 +6,7 @@
  */
 import { ref, computed, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
+import SudoConfirmModal from '@/components/common/SudoConfirmModal.vue'
 import UserMngEditProfilePanel from './UserMngEditProfilePanel.vue'
 import UserMngEditSecurityPanel from './UserMngEditSecurityPanel.vue'
 import UserMngEditPermissionsPanel from './UserMngEditPermissionsPanel.vue'
@@ -14,12 +15,11 @@ import ZeroBuildHtmlFallback from '@/components/common/ZeroBuildHtmlFallback.vue
 import { navigateTo } from '@/composables/usePageRouter'
 import usermngHttp, { isUserMngCancel } from '../utils/usermngHttp'
 import {
-  USERMNG_API, usermngMemoryCache, resolveGroupBadgeClass,
-  resolveUserInitials,
-  resolveInitialEditCategory, extractUserMngErrorMessage,
-  syncUserMngDetailMemoryCache, applyUserMngDetailApiPayload,
+  USERMNG_API, usermngMemoryCache, resolveGroupBadgeClass, resolveUserInitials, resolveInitialEditCategory,
+  extractUserMngErrorMessage, syncUserMngDetailMemoryCache, applyUserMngDetailApiPayload,
   buildUserMngProfileFormData, applyUserMngImageSaved, applyUserMngModuleTabSaved,
-  applyUserMngProfileSaved, applyUserMngConflictRecovery
+  applyUserMngProfileSaved, applyUserMngConflictRecovery, validateUserMngPasswordPayload,
+  buildUserMngSecurityFormData, buildUserMngPermissionsFormData
 } from '../utils/usermngApi'
 
 const moduleProfileTabModules = import.meta.glob(['../../../../Modules/*/Frontend/views/*Tab*.vue'])
@@ -378,43 +378,45 @@ const handleNotesSubmit = async () => {
   }
 }
 
+const sudoState = ref({ open: false, error: '', action: '', payload: null })
+
 /**
- * Validates and saves a password update via the administrator security endpoint.
+ * Replays the pending Sudo-protected password or permissions mutation with the confirmed password.
+ * @param {string} password Entered current password
+ * @returns {void}
+ */
+const handleSudoConfirm = (password) => {
+  if (sudoState.value.action === 'password' && sudoState.value.payload) {
+    handleSecuritySubmit(sudoState.value.payload, password)
+  } else if (sudoState.value.action === 'permissions') {
+    saveShieldPermissions(password)
+  }
+}
+
+/**
+ * Validates and saves a password update via the administrator security endpoint (with Sudo Mode).
  * @param {{ currentPassword?: string, newPassword: string, confirmPassword: string }} payload Password payload
+ * @param {string} [inlinePwd=''] Optional Sudo Mode confirmation password
  * @returns {Promise<void>}
  */
-const handleSecuritySubmit = async (payload) => {
-  if (passwordSaving.value || !payload) {
+const handleSecuritySubmit = async (payload, inlinePwd = '') => {
+  if (passwordSaving.value) {
     return
   }
-  if (isSelf.value && !String(payload.currentPassword || '').trim()) {
-    showError(t('UserMng.security_tab.current_password_required'))
-    return
-  }
-  if (!payload.newPassword) {
-    showError(t('UserMng.password_new_req'))
-    return
-  }
-  if (payload.newPassword.length < 8) {
-    showError(t('UserMng.password_min_length'))
-    return
-  }
-  if (payload.newPassword !== payload.confirmPassword) {
-    showError(t('UserMng.security_tab.passwords_not_match'))
+  const validationErr = validateUserMngPasswordPayload(payload, isSelf.value, t)
+  if (validationErr) {
+    showError(validationErr)
     return
   }
   passwordSaving.value = true
   errorMsg.value = ''
   successMsg.value = ''
+  sudoState.value.error = ''
   try {
-    const fd = new FormData()
-    if (isSelf.value) {
-      fd.append('currentPassword', payload.currentPassword || '')
-    }
-    fd.append('newPassword', payload.newPassword)
-    fd.append('confirmPassword', payload.confirmPassword)
+    const fd = buildUserMngSecurityFormData(payload, isSelf.value, inlinePwd)
     const { data } = await usermngHttp.post(USERMNG_API.changePassword(user.value.id), fd)
     if (data?.success) {
+      sudoState.value = { open: false, error: '', action: '', payload: null }
       passwordResetTick.value++
       if (Array.isArray(data.auditHistory)) {
         auditHistory.value = data.auditHistory
@@ -425,29 +427,35 @@ const handleSecuritySubmit = async (payload) => {
       showError(data?.message || t('UserMng.security_tab.password_error'))
     }
   } catch (err) {
-    showError(err?.response?.data?.message || t('UserMng.security_tab.password_error'))
+    const resp = err?.response?.data || {}
+    if (err?.response?.status === 428 || resp.sudoRequired) {
+      sudoState.value = { open: true, error: sudoState.value.open ? (resp.message || t('App.sudo.required')) : '', action: 'password', payload }
+      return
+    }
+    showError(resp.message || t('UserMng.security_tab.password_error'))
   } finally {
     passwordSaving.value = false
   }
 }
 
 /**
- * Saves Shield role groups and direct custom permissions via RoleMng endpoint.
+ * Saves Shield role groups and direct custom permissions via RoleMng endpoint (with Sudo Mode).
+ * @param {string} [inlinePwd=''] Optional Sudo Mode confirmation password
  * @returns {Promise<void>}
  */
-const saveShieldPermissions = async () => {
+const saveShieldPermissions = async (inlinePwd = '') => {
   if (permissionsSaving.value) {
     return
   }
   permissionsSaving.value = true
   errorMsg.value = ''
   successMsg.value = ''
+  sudoState.value.error = ''
   try {
-    const fd = new FormData()
-    userGroups.value.forEach((g) => fd.append('groups[]', g))
-    userPermissions.value.forEach((p) => fd.append('permissions[]', p))
+    const fd = buildUserMngPermissionsFormData(userGroups.value, userPermissions.value, inlinePwd)
     const { data } = await usermngHttp.post(USERMNG_API.updateUserPermissions(user.value.id), fd)
     if (data?.success) {
+      sudoState.value = { open: false, error: '', action: '', payload: null }
       savedGroups.value = [...userGroups.value]
       savedPermissions.value = [...userPermissions.value]
       if (Array.isArray(data.moduleProfileTabs)) {
@@ -461,7 +469,12 @@ const saveShieldPermissions = async () => {
       showError(data?.message || t('UserMng.permission_update_error'))
     }
   } catch (err) {
-    showError(err?.response?.data?.message || t('UserMng.permission_update_error'))
+    const resp = err?.response?.data || {}
+    if (err?.response?.status === 428 || resp.sudoRequired) {
+      sudoState.value = { open: true, error: sudoState.value.open ? (resp.message || t('App.sudo.required')) : '', action: 'permissions', payload: null }
+      return
+    }
+    showError(resp.message || t('UserMng.permission_update_error'))
   } finally {
     permissionsSaving.value = false
   }
@@ -600,14 +613,8 @@ onUnmounted(() => {
           <span :class="userActiveBool ? 'badge-success' : 'badge-error'">{{ userActiveBool ? t('UserMng.active') : t('UserMng.inactive') }}</span>
           <span class="badge-primary">{{ t('UserMng.id') }}: #{{ user.id }}</span>
           <span v-if="isReadOnly" class="badge-warning"><i class="pi pi-eye text-xs"></i><span>{{ t('UserMng.readonly_badge') }}</span></span>
-          <span v-for="gKey in userGroups" :key="'hdr-grp-' + gKey" :class="resolveGroupBadgeClass(gKey)">
-            <i v-if="String(gKey).toLowerCase() === 'superadmin'" class="pi pi-shield text-xs"></i>
-            <span>{{ allGroups[gKey]?.title || shieldAllGroups[gKey]?.title || gKey }}</span>
-          </span>
-          <button v-if="userPermissions.length > 0 && canManagePermissions" type="button" @click="switchTab('permissions'); selectedCategory = '__direct__'" class="badge-warning cursor-pointer hover:opacity-85 transition-opacity">
-            <i class="pi pi-key text-xs"></i>
-            <span>+{{ userPermissions.length }} {{ t('UserMng.direct_perms_sfx') }}</span>
-          </button>
+          <span v-for="gKey in userGroups" :key="'hdr-grp-' + gKey" :class="resolveGroupBadgeClass(gKey)"><i v-if="String(gKey).toLowerCase() === 'superadmin'" class="pi pi-shield text-xs"></i><span>{{ allGroups[gKey]?.title || shieldAllGroups[gKey]?.title || gKey }}</span></span>
+          <button v-if="userPermissions.length > 0 && canManagePermissions" type="button" @click="switchTab('permissions'); selectedCategory = '__direct__'" class="badge-warning cursor-pointer hover:opacity-85 transition-opacity"><i class="pi pi-key text-xs"></i><span>+{{ userPermissions.length }} {{ t('UserMng.direct_perms_sfx') }}</span></button>
           <span v-else-if="userPermissions.length > 0" class="badge-warning">
             <i class="pi pi-key text-xs"></i>
             <span>+{{ userPermissions.length }} {{ t('UserMng.direct_perms_sfx') }}</span>
@@ -637,20 +644,10 @@ onUnmounted(() => {
         :avatarDisplayUrl="avatarDisplayUrl"
         :avatarPreviewUrl="avatarPreviewUrl"
         :avatarFileName="avatarFileName"
-        :userInitials="userInitials"
-        :isSelf="isSelf"
-        :isReadOnly="isReadOnly"
-        v-model:userActive="userActiveBool"
-        :imageUploading="imageUploading"
-        :profileSaving="profileSaving"
-        :citiesLoading="citiesLoading"
-        :yxlOptions="yxlOptions"
-        :phoneCodes="phoneCodes"
-        :allCountries="allCountries"
-        :cities="cities"
-        @country-change="handleCountryChange"
-        @image-change="handleImageFileChange"
-        @submit="handleProfileSubmit"
+        :userInitials="userInitials" :isSelf="isSelf" :isReadOnly="isReadOnly" v-model:userActive="userActiveBool"
+        :imageUploading="imageUploading" :profileSaving="profileSaving" :citiesLoading="citiesLoading" :yxlOptions="yxlOptions"
+        :phoneCodes="phoneCodes" :allCountries="allCountries" :cities="cities"
+        @country-change="handleCountryChange" @image-change="handleImageFileChange" @submit="handleProfileSubmit"
       />
 
       <!-- 2. DYNAMIC MODULE PROFILE TABS (Sub-View Component Architecture) -->
@@ -693,7 +690,8 @@ onUnmounted(() => {
       <UserMngEditSecurityPanel v-else-if="activeTab === 'security'" :user="user" :auditHistory="auditHistory" :isSelf="isSelf" :isReadOnly="isReadOnly" :passwordSaving="passwordSaving" :resetTick="passwordResetTick" @submit="handleSecuritySubmit" />
 
       <!-- 5. TAB: ROLES & PERMISSIONS -->
-      <UserMngEditPermissionsPanel v-else-if="activeTab === 'permissions' && canManagePermissions" :username="user.username || ''" :shieldAllGroups="shieldAllGroups" v-model:userGroups="userGroups" :shieldPermissionGroups="shieldPermissionGroups" v-model:userPermissions="userPermissions" :shieldMatrix="shieldMatrix" :shieldCategoryMeta="shieldCategoryMeta" v-model:selectedCategory="selectedCategory" :permissionsSaving="permissionsSaving" :isDirty="isPermissionsDirty" @save="saveShieldPermissions" @reset="resetShieldPermissions" />
+      <UserMngEditPermissionsPanel v-else-if="activeTab === 'permissions' && canManagePermissions" :username="user.username || ''" :shieldAllGroups="shieldAllGroups" v-model:userGroups="userGroups" :shieldPermissionGroups="shieldPermissionGroups" v-model:userPermissions="userPermissions" :shieldMatrix="shieldMatrix" :shieldCategoryMeta="shieldCategoryMeta" v-model:selectedCategory="selectedCategory" :permissionsSaving="permissionsSaving" :isDirty="isPermissionsDirty" @save="saveShieldPermissions()" @reset="resetShieldPermissions" />
     </div>
+    <SudoConfirmModal v-model:is-open="sudoState.open" :loading="passwordSaving || permissionsSaving" :error="sudoState.error" input-id="vue-usermng-edit-sudo-pwd" @confirm="handleSudoConfirm" />
   </div>
 </template>

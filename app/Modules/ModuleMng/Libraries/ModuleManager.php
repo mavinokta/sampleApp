@@ -59,68 +59,56 @@ final class ModuleManager
         }
     }
 
-    /**
-     * All discovered module manifests on disk keyed by locale, then lowercase module `key`.
-     *
-     * @var array<string, array<string, array<string, mixed>>>
-     */
+    /** @var array<string, array<string, array<string, mixed>>> Discovered manifests keyed by locale and module key */
     protected static array $allModulesCache = [];
 
-    /**
-     * Cached rows from `systemmodules` table keyed by lowercase `module_key`.
-     *
-     * @var array<string, array<string, mixed>>|null
-     */
+    /** @var array<string, array<string, mixed>>|null Cached `systemmodules` rows keyed by lowercase `module_key` */
     protected static ?array $dbModuleStatesCache = null;
 
-    /**
-     * Lightweight lookup map of enabled module keys/folders (`is_installed = 1 AND is_active = 1`) for fast early-boot checks.
-     *
-     * @var array<string, bool>|null
-     */
+    /** @var array<string, bool>|null Lightweight lookup map of enabled module keys/folders */
     protected static ?array $enabledLookupCache = null;
 
-    /**
-     * Per-request raw `systemmodules` table rows cache to prevent duplicate `SELECT * FROM systemmodules` queries.
-     *
-     * @var list<array<string, mixed>>|null
-     */
+    /** @var list<array<string, mixed>>|null Per-request raw `systemmodules` table rows cache */
     protected static ?array $rawSystemModulesRows = null;
 
-    /**
-     * Static re-entrancy guard preventing recursive DB/Config discovery loops inside `isModuleFolderEnabled()`.
-     *
-     * @var bool
-     */
+    /** @var bool Static re-entrancy guard preventing recursive discovery loops */
     private static bool $isResolvingEnabled = false;
 
     /**
-     * Clear in-memory, file-backed, and cross-module static caches when module state changes.
+     * Resets only in-memory per-request static caches (safe for FrankenPHP Worker Mode between requests).
      *
      * @return void
      */
-    public static function clearCache(): void
+    public static function resetRequestState(): void
     {
         self::$allModulesCache      = [];
         self::$dbModuleStatesCache  = null;
         self::$enabledLookupCache   = null;
         self::$rawSystemModulesRows = null;
-        $cacheFile                  = ModuleDiscoveryLibrary::enabledCacheFilePath();
-        if (is_file($cacheFile)) {
-            @unlink($cacheFile);
-        }
-        ModuleDiscoveryLibrary::clearManifestCache();
-        $menuDictCache = WRITEPATH . 'cache' . DIRECTORY_SEPARATOR . 'menu_manifest_dicts.php';
-        if (is_file($menuDictCache)) {
-            @unlink($menuDictCache);
-        }
+        self::$isResolvingEnabled   = false;
         ModuleAddTabsLibrary::clearShieldUsersCache();
+    }
+
+    /**
+     * Clear in-memory, file-backed, and cross-module static caches when module state changes,
+     * and immediately re-warm the bootstrap enabled-modules JSON map so subsequent requests never boot cold.
+     *
+     * @return void
+     */
+    public static function clearCache(): void
+    {
+        self::resetRequestState();
+        ModuleDiscoveryLibrary::clearManifestCache();
+        if (class_exists(\Modules\MenuMng\Models\MenuModel::class)) {
+            \Modules\MenuMng\Models\MenuModel::clearCache();
+        }
         if (class_exists(\Modules\ThemeMng\Libraries\PublicLayoutContextLibrary::class)) {
             \Modules\ThemeMng\Libraries\PublicLayoutContextLibrary::clearCache();
         }
         if (class_exists(\Modules\SettingsMng\Libraries\HostProfileLibrary::class)) {
             \Modules\SettingsMng\Libraries\HostProfileLibrary::clearCache();
         }
+        self::$enabledLookupCache = ModuleDiscoveryLibrary::warmEnabledLookupCache(self::REQUIRED_CORE_MODULES);
     }
 
     /**
@@ -248,7 +236,7 @@ final class ModuleManager
     }
 
     /**
-     * Check whether a module folder is installed and enabled (file-cached for early boot).
+     * Check whether a module folder is installed and enabled (JSON-cached for early boot, fail-closed on cold boot).
      *
      * @param string $folderName PascalCase folder or module key
      * @return bool
@@ -256,7 +244,7 @@ final class ModuleManager
     public static function isModuleFolderEnabled(string $folderName): bool
     {
         $folderLower = strtolower(trim($folderName));
-        if ($folderLower === '' || in_array($folderLower, ['settingsmng', 'thememng', 'modulemng', 'usermng', 'rolemng', 'profile', 'menumng', 'legalmng', 'core'], true)) {
+        if (ModuleDiscoveryLibrary::isCoreModuleFolder($folderLower)) {
             return true;
         }
 
@@ -275,20 +263,18 @@ final class ModuleManager
         }
 
         if (self::$enabledLookupCache === null) {
-            $cacheFile = ModuleDiscoveryLibrary::enabledCacheFilePath();
-            if (is_file($cacheFile)) {
-                $cached = @include $cacheFile;
-                if (is_array($cached)) {
-                    self::$enabledLookupCache = $cached;
+            $cachedEntry = ModuleDiscoveryLibrary::readEnabledLookupCache();
+            if ($cachedEntry !== null) {
+                self::$enabledLookupCache = $cachedEntry['modules'];
 
-                    return isset(self::$enabledLookupCache[$folderLower]);
-                }
+                return isset(self::$enabledLookupCache[$folderLower]);
             }
 
             try {
                 $discoveringProp = new \ReflectionProperty(\CodeIgniter\Config\BaseConfig::class, 'discovering');
                 if ($discoveringProp->getValue() === true) {
-                    return true;
+                    // Fail-closed during Registrar discovery when bootstrap map is absent; CoreRuntimeFilter warms it post-boot.
+                    return false;
                 }
             } catch (\Throwable $e) {
             }
@@ -309,6 +295,19 @@ final class ModuleManager
         }
 
         return isset(self::$enabledLookupCache[$folderLower]);
+    }
+
+    /**
+     * Ensures the bootstrap enabled-modules JSON map exists and is within TTL after Config discovery.
+     *
+     * @return void
+     */
+    public static function ensureBootstrapEnabledMapReady(): void
+    {
+        $warmed = ModuleDiscoveryLibrary::ensureBootstrapEnabledMapReady(self::REQUIRED_CORE_MODULES);
+        if ($warmed !== null) {
+            self::$enabledLookupCache = $warmed;
+        }
     }
 
     /**

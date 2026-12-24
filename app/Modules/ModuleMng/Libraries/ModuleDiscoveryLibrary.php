@@ -13,11 +13,64 @@ namespace Modules\ModuleMng\Libraries;
 final class ModuleDiscoveryLibrary
 {
     /**
+     * Dedicated directory under `WRITEPATH` for the bootstrap enabled-modules JSON map.
+     * Kept outside `writable/cache/` so `cache()->clean()` never deletes it during runtime.
+     *
+     * @var string
+     */
+    public const ENABLED_MAP_DIR = 'modules';
+
+    /**
+     * Bootstrap enabled-modules JSON filename (`WRITEPATH/modules/enabled_modules_map.json`).
+     *
+     * @var string
+     */
+    public const ENABLED_MAP_FILE = 'enabled_modules_map.json';
+
+    /**
+     * Soft TTL in seconds before a node refreshes its local bootstrap enabled-modules snapshot.
+     *
+     * @var int
+     */
+    public const BOOTSTRAP_MAP_TTL = 300;
+
+    /**
+     * CI4 Cache TTL in seconds for locale-scoped module manifest snapshots.
+     *
+     * @var int
+     */
+    private const MANIFEST_CACHE_TTL = 3600;
+
+    /**
      * Cached raw contents of Vite manifest (`public/dist/.vite/manifest.json`).
      *
      * @var string|null
      */
     private static ?string $viteManifestRaw = null;
+
+    /**
+     * Checks whether a folder name or module key belongs to the mandatory core module set.
+     * Acts as the single canonical source of truth preventing drop-in manifest `isCore` self-elevation.
+     *
+     * @param string $folderOrKey PascalCase folder name or lowercase module key
+     *
+     * @return bool
+     */
+    public static function isCoreModuleFolder(string $folderOrKey): bool
+    {
+        $norm = strtolower(trim($folderOrKey));
+        if ($norm === '' || $norm === 'core') {
+            return true;
+        }
+
+        foreach (ModuleManager::REQUIRED_CORE_MODULES as $coreFolder) {
+            if (strtolower($coreFolder) === $norm) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /**
      * Checks whether a Vue 3 component (`{ComponentName}.vue`) is present in the compiled Vite manifest.
@@ -80,12 +133,23 @@ final class ModuleDiscoveryLibrary
     }
 
     /**
-     * Removes all locale-scoped module manifest cache files and `FileLocatorCache` from `writable/cache/`.
+     * Removes all locale-scoped module manifest cache entries, legacy PHP cache files,
+     * and `FileLocatorCache` from the active cache store.
      *
      * @return void
      */
     public static function clearManifestCache(): void
     {
+        try {
+            $cache = cache();
+            $cache->deleteMatching('module_manifests_v1_*');
+            foreach (array_unique(['tr', 'en', 'de', self::resolveActiveLocale()]) as $loc) {
+                $cache->delete('module_manifests_v1_' . $loc);
+            }
+        } catch (\Throwable $e) {
+            // Non-fatal if cache driver does not support pattern deletion or is temporarily unavailable
+        }
+
         foreach (glob(WRITEPATH . 'cache' . DIRECTORY_SEPARATOR . 'module_manifests_*.php') ?: [] as $file) {
             if (is_file($file)) {
                 @unlink($file);
@@ -108,17 +172,51 @@ final class ModuleDiscoveryLibrary
     }
 
     /**
-     * Returns the absolute file path of the atomic enabled-modules lookup cache.
+     * Returns the absolute file path of the atomic enabled-modules JSON lookup cache
+     * stored outside `writable/cache/` so `cache()->clean()` never deletes it.
      *
      * @return string
      */
     public static function enabledCacheFilePath(): string
     {
-        return WRITEPATH . 'cache' . DIRECTORY_SEPARATOR . 'enabled_modules_map.php';
+        return rtrim(WRITEPATH, '\\/') . DIRECTORY_SEPARATOR . self::ENABLED_MAP_DIR . DIRECTORY_SEPARATOR . self::ENABLED_MAP_FILE;
     }
 
     /**
-     * Persists the enabled module lookup map atomically into `writable/cache/enabled_modules_map.php`.
+     * Reads the bootstrap enabled-modules JSON map without invoking database or CI4 services.
+     * Returns `null` when missing or unreadable, or `['modules' => map, 'stale' => bool]` when present.
+     *
+     * @return array{modules: array<string, bool>, stale: bool}|null
+     */
+    public static function readEnabledLookupCache(): ?array
+    {
+        $path = self::enabledCacheFilePath();
+        if (! is_file($path)) {
+            return null;
+        }
+
+        $decoded = json_decode((string) @file_get_contents($path), true);
+        if (! is_array($decoded) || ! is_array($decoded['modules'] ?? null)) {
+            return null;
+        }
+
+        $generatedAt = (int) ($decoded['generated_at'] ?? 0);
+        $modules     = [];
+        foreach ($decoded['modules'] as $k => $v) {
+            if (is_string($k) && $k !== '' && $v) {
+                $modules[strtolower($k)] = true;
+            }
+        }
+
+        return [
+            'modules' => $modules,
+            'stale'   => $generatedAt <= 0 || (time() - $generatedAt) > self::BOOTSTRAP_MAP_TTL,
+        ];
+    }
+
+    /**
+     * Persists the enabled module lookup map atomically into `writable/modules/enabled_modules_map.json`
+     * with a `generated_at` timestamp (immune to `opcache.validate_timestamps=0` staleness).
      *
      * @param array<string, bool> $lookup Lowercase module key/folder lookup map
      *
@@ -126,19 +224,27 @@ final class ModuleDiscoveryLibrary
      */
     public static function writeEnabledLookupCacheFile(array $lookup): void
     {
-        $cacheDir = WRITEPATH . 'cache';
+        $target   = self::enabledCacheFilePath();
+        $cacheDir = dirname($target);
         if (! is_dir($cacheDir)) {
             @mkdir($cacheDir, 0755, true);
         }
 
-        $target  = self::enabledCacheFilePath();
         $tmpFile = $target . '.' . bin2hex(random_bytes(4)) . '.tmp';
-        $content = "<?php\n\ndeclare(strict_types=1);\n\nreturn " . var_export($lookup, true) . ";\n";
+        $payload = json_encode([
+            'generated_at' => time(),
+            'modules'      => $lookup,
+        ], JSON_UNESCAPED_SLASHES);
 
-        if (@file_put_contents($tmpFile, $content, LOCK_EX) !== false) {
+        if (is_string($payload) && @file_put_contents($tmpFile, $payload, LOCK_EX) !== false) {
             if (! @rename($tmpFile, $target)) {
                 @unlink($tmpFile);
             }
+        }
+
+        $legacyPhp = WRITEPATH . 'cache' . DIRECTORY_SEPARATOR . 'enabled_modules_map.php';
+        if (is_file($legacyPhp)) {
+            @unlink($legacyPhp);
         }
     }
 
@@ -208,6 +314,41 @@ final class ModuleDiscoveryLibrary
     }
 
     /**
+     * Ensures the bootstrap enabled-modules JSON map exists and is within TTL after Config discovery.
+     * On cold boot where optional modules were skipped fail-closed, warms the map from DB and resets
+     * Config factories once so active optional Registrars apply to the current request.
+     *
+     * @param list<string> $coreModules Mandatory core module folder names
+     *
+     * @return array<string, bool>|null Rebuilt lookup map when refreshed, or null when already fresh/unavailable
+     */
+    public static function ensureBootstrapEnabledMapReady(array $coreModules): ?array
+    {
+        $cachedEntry = self::readEnabledLookupCache();
+        if ($cachedEntry !== null && ! $cachedEntry['stale']) {
+            return null;
+        }
+
+        $wasMissing = ($cachedEntry === null);
+        $warmed     = self::warmEnabledLookupCache($coreModules);
+        if ($warmed === null) {
+            return null;
+        }
+
+        if ($wasMissing) {
+            foreach (array_keys($warmed) as $enabledKey) {
+                if (! self::isCoreModuleFolder($enabledKey)) {
+                    \CodeIgniter\Config\BaseConfig::reset();
+                    \CodeIgniter\Config\Factories::reset('config');
+                    break;
+                }
+            }
+        }
+
+        return $warmed;
+    }
+
+    /**
      * Resolves the currently active, sanitized language locale code from the Language service.
      *
      * @return string Normalized active locale code (for example `tr`, `en`, or `de`)
@@ -267,14 +408,15 @@ final class ModuleDiscoveryLibrary
             }
         }
         $fingerprint = md5($safeLocale . '|' . implode('|', $sigParts));
-        $cacheDir    = WRITEPATH . 'cache';
-        $cacheFile   = $cacheDir . DIRECTORY_SEPARATOR . 'module_manifests_' . $safeLocale . '.php';
+        $cacheKey    = 'module_manifests_v1_' . $safeLocale;
 
-        if (is_file($cacheFile)) {
-            $cached = @include $cacheFile;
+        try {
+            $cached = cache()->get($cacheKey);
             if (is_array($cached) && ($cached['fingerprint'] ?? '') === $fingerprint && is_array($cached['modules'] ?? null)) {
                 return $cached['modules'];
             }
+        } catch (\Throwable $e) {
+            // Proceed to disk scan when cache driver is unavailable
         }
 
         $modules     = [];
@@ -300,7 +442,7 @@ final class ModuleDiscoveryLibrary
                         $config['key']             = $key;
                         $config['folder']          = $dir;
                         $config['dir']             = $modDir;
-                        $config['isCore']          = ! empty($config['isCore']);
+                        $config['isCore']          = ! empty($config['isCore']) && self::isCoreModuleFolder($dir);
                         $config['hasDashboardTab'] = ! empty($config['dashboardTabs']);
                         $config['hasProfileTab']   = ! empty($config['profileTabs']);
                         $config['hasUsermngTab']   = ! empty($config['usermngTabs']) || $config['hasProfileTab'];
@@ -347,18 +489,13 @@ final class ModuleDiscoveryLibrary
             return strcmp((string) ($a['title'] ?? $a['name'] ?? ''), (string) ($b['title'] ?? $b['name'] ?? ''));
         });
 
-        if (! is_dir($cacheDir)) {
-            @mkdir($cacheDir, 0755, true);
-        }
-        $tmpFile = $cacheFile . '.' . bin2hex(random_bytes(4)) . '.tmp';
-        $payload = "<?php\n\ndeclare(strict_types=1);\n\nreturn " . var_export([
-            'fingerprint' => $fingerprint,
-            'modules'     => $modules,
-        ], true) . ";\n";
-        if (@file_put_contents($tmpFile, $payload, LOCK_EX) !== false) {
-            if (! @rename($tmpFile, $cacheFile)) {
-                @unlink($tmpFile);
-            }
+        try {
+            cache()->save($cacheKey, [
+                'fingerprint' => $fingerprint,
+                'modules'     => $modules,
+            ], self::MANIFEST_CACHE_TTL);
+        } catch (\Throwable $e) {
+            // Non-fatal if cache driver is temporarily unavailable
         }
 
         return $modules;

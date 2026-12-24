@@ -6,6 +6,7 @@ namespace Modules\SettingsMng\Controllers;
 
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
+use CodeIgniter\Shield\Entities\User;
 use Modules\MenuMng\Models\MenuModel;
 use Modules\ModuleMng\Libraries\ModuleManager;
 use Modules\SettingsMng\Libraries\HostProfileLibrary;
@@ -140,9 +141,52 @@ final class SettingsController extends WebBaseController
                 ->with('error', implode(' ', $errors));
         }
 
+        $authGuard = $this->guardAuthSecurityChanges($user, $normalized, $currentSettings, $rawPost, $tabUrl);
+        if ($authGuard !== null) {
+            return $authGuard;
+        }
+
         SettingsStateLibrary::persistSettings($normalized);
 
         return redirect()->to($tabUrl)->with('message', lang('Settings.saved_success'));
+    }
+
+    /**
+     * Restricts authentication-weakening toggles (`force2FA`, `allowRegistration`, `allowGoogleLogin`)
+     * to `superadmin` with a fresh Sudo Mode confirmation (`SEC-05`, `[A6]`).
+     *
+     * @param User                 $user      Authenticated actor
+     * @param array<string, mixed> $submitted Normalized settings payload
+     * @param array<string, mixed> $current   Current site settings snapshot
+     * @param array<string, mixed> $raw       Raw request payload carrying optional `sudo_password`
+     * @param string|null          $htmlUrl   Redirect target for HTML form posts, or null for JSON responses
+     *
+     * @return ResponseInterface|null Null when the save may proceed
+     */
+    private function guardAuthSecurityChanges(User $user, array $submitted, array $current, array $raw, ?string $htmlUrl): ?ResponseInterface
+    {
+        if (SudoModeLibrary::changedAuthSecurityFlags($submitted, $current) === []) {
+            return null;
+        }
+
+        if (! $user->inGroup('superadmin')) {
+            $msg = lang('Settings.auth_security_superadmin_only');
+            if ($htmlUrl !== null) {
+                return redirect()->to($htmlUrl)->withInput()->with('error', $msg);
+            }
+
+            return $this->forbiddenJson($msg);
+        }
+
+        if (SudoModeLibrary::ensureConfirmedOrVerify(SudoModeLibrary::resolveInlinePassword($raw))) {
+            return null;
+        }
+
+        if ($htmlUrl !== null) {
+            return redirect()->to($htmlUrl)->withInput()->with('error', lang('Settings.sec_policy.sudo_required'));
+        }
+
+        return $this->csrfJsonResponse(SudoModeLibrary::requiredPayload(), 428);
     }
 
     /**
@@ -286,6 +330,11 @@ final class SettingsController extends WebBaseController
                 'message' => implode(' ', $errors),
                 'errors'  => $errors,
             ], 422);
+        }
+
+        $authGuard = $this->guardAuthSecurityChanges($user, $normalized, $currentSettings, $rawPayload, null);
+        if ($authGuard !== null) {
+            return $authGuard;
         }
 
         $oldEngine = session()->get('frontend_engine') ?? (setting('Site.defaultEngine') ?? 'html');

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Modules\Profile\Libraries;
 
 use CodeIgniter\Database\BaseConnection;
+use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\Shield\Entities\User as ShieldUser;
+use CodeIgniter\Shield\Models\RememberModel;
 use Modules\Profile\Models\UserEmailVerificationModel;
 use Modules\Profile\Validation\ProfileValidation;
 use Modules\UserMng\Libraries\UserAccountLifecycleLibrary;
@@ -251,5 +253,92 @@ final class ProfileSecurityLifecycleLibrary
             'browser'    => $browser,
             'os'         => $os,
         ];
+    }
+
+    /**
+     * Extracts the Shield remember-me token selector (`selector:validator`) from the active request or queued response cookie.
+     *
+     * @return string Non-secret hex selector string, or empty string when absent
+     */
+    public static function resolveCurrentRememberSelector(): string
+    {
+        try {
+            $cookieName = (string) (setting('Auth.sessionConfig')['rememberCookieName'] ?? 'remember');
+            if ($cookieName === '') {
+                return '';
+            }
+
+            $rawToken = '';
+            $req      = service('request');
+            if ($req instanceof IncomingRequest) {
+                $rawToken = (string) ($req->getCookie($cookieName) ?? '');
+            }
+
+            if ($rawToken === '') {
+                $cookiePrefix = (string) (setting('Cookie.prefix') ?? '');
+                $respCookie   = service('response')->getCookie($cookieName, $cookiePrefix);
+                if ($respCookie !== null) {
+                    $rawToken = (string) $respCookie->getValue();
+                }
+            }
+
+            if ($rawToken === '' || ! str_contains($rawToken, ':')) {
+                return '';
+            }
+
+            [$selector] = explode(':', $rawToken, 2);
+            $selector   = trim($selector);
+
+            return preg_match('/\A[a-f0-9]{16,64}\z/i', $selector) === 1 ? $selector : '';
+        } catch (\Throwable $e) {
+            return '';
+        }
+    }
+
+    /**
+     * Deletes a single Shield remember-me token row by selector for the given user via `RememberModel`.
+     *
+     * @param int    $userId   Target Shield user ID
+     * @param string $selector Remember-me selector value
+     *
+     * @return void
+     */
+    public static function revokeRememberTokenBySelector(int $userId, string $selector): void
+    {
+        if ($userId <= 0 || $selector === '') {
+            return;
+        }
+
+        try {
+            $rememberModel = model(RememberModel::class);
+            $rememberModel
+                ->where('user_id', $userId)
+                ->where('selector', $selector)
+                ->delete();
+        } catch (\Throwable $e) {
+        }
+    }
+
+    /**
+     * Expires the Shield remember-me cookie on the outgoing HTTP response.
+     *
+     * @return void
+     */
+    public static function expireCurrentRememberCookie(): void
+    {
+        try {
+            $cookieName = (string) (setting('Auth.sessionConfig')['rememberCookieName'] ?? 'remember');
+            if ($cookieName === '') {
+                return;
+            }
+
+            service('response')->deleteCookie(
+                $cookieName,
+                (string) (setting('Cookie.domain') ?? ''),
+                (string) (setting('Cookie.path') ?? '/'),
+                (string) (setting('Cookie.prefix') ?? '')
+            );
+        } catch (\Throwable $e) {
+        }
     }
 }

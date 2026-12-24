@@ -85,6 +85,7 @@ $alpinePayload = [
             membersModal: { open: false, loading: false, group: null, members: [], search: '' },
             membersRequestSeq: 0,
             confirmModal: { open: false, busy: false, action: '', title: '', desc: '', detail: '', confirmLabel: '', payload: null },
+            sudoModal: { open: false, password: '', error: '' },
             saving: false,
             toasts: [],
             toastCounter: 0,
@@ -490,18 +491,28 @@ $alpinePayload = [
              *
              * @returns {Promise<void>}
              */
-            async saveGroup() {
+            async saveGroup(inlinePwd = '') {
                 if (!this.canEditSelectedGroup || !this.selectedGroup || !this.selectedGroup.name || this.saving) {
                     return;
                 }
                 this.saving = true;
+                this.sudoModal.error = '';
                 try {
                     const fd = new FormData();
                     fd.append('name', this.selectedGroup.name);
                     fd.append('expected_matrix_hash', String((this.groupMatrixHashes && this.groupMatrixHashes[this.selectedGroup.name]) || ''));
+                    if (inlinePwd) {
+                        fd.append('sudo_password', inlinePwd);
+                    }
                     this.selectedPermissions.forEach((p) => fd.append('permissions[]', p));
                     const data = await ui.requestJson(this.csrf, this.urls, this.urls.saveGroup, { method: 'POST', body: fd });
                     if (data && data.redirected) {
+                        return;
+                    }
+                    if (data && data.sudoRequired) {
+                        this.sudoModal = this.sudoModal.open
+                            ? { open: true, password: '', error: data.message || <?= json_encode(lang('App.sudo.required'), $jsonFlags) ?> }
+                            : { open: true, password: '', error: '' };
                         return;
                     }
                     if (data && data.conflict) {
@@ -511,6 +522,7 @@ $alpinePayload = [
                         return;
                     }
                     if (data && data.success) {
+                        this.sudoModal = { open: false, password: '', error: '' };
                         const synced = Array.isArray(data.savedPermissions) ? [...data.savedPermissions] : [...this.selectedPermissions];
                         this.selectedPermissions = synced;
                         this.groupMatrix[this.selectedGroup.name] = [...synced];

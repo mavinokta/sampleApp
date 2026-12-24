@@ -227,6 +227,13 @@ final class GoogleLoginController extends WebBaseController
                     ->withCookies();
             }
 
+            // Pre-account takeover guard: password accounts must sign in first and link from Profile
+            if (UserAccountLifecycleLibrary::hasLocalPasswordCredential($emailUser)) {
+                return redirect()->to(site_url('/login'))
+                    ->with('error', lang('UserMng.google_auth.link_requires_password'))
+                    ->withCookies();
+            }
+
             try {
                 (new UserEmailVerificationModel())->linkGoogleIdentity(
                     (int) $emailUser->id,

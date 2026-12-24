@@ -9,7 +9,7 @@ import {
   writeCsrfTokenToDom,
   registerWindowCsrfKey,
   refreshCsrfToken,
-  isBusinessOrPermission403,
+  isCsrfMismatch403,
   updateRequestBodyCsrfToken
 } from './globalCsrf'
 
@@ -194,7 +194,7 @@ export function createHttpClient({ csrfUrl = '', windowCsrfKey = '' } = {}) {
         error?.response?.status === 403 &&
         original &&
         !original._csrfRetried &&
-        !isBusinessOrPermission403(error?.response?.data) &&
+        isCsrfMismatch403(error?.response?.data, error?.response?.headers) &&
         !SAFE_METHODS.has(method)
       ) {
         original._csrfRetried = true

@@ -505,32 +505,10 @@ final class ModuleLifecycleLibrary
             // 2. Remove this module's permission overrides from saved `setting('AuthGroups.matrix')` if present
             $authDef  = is_array($mod['auth'] ?? null) ? $mod['auth'] : [];
             $modPerms = array_keys(is_array($authDef['permissions'] ?? null) ? $authDef['permissions'] : []);
-
+            $permKeysAndWildcards = [];
             if (! empty($modPerms)) {
-                $modPrefixes = [];
-                foreach ($modPerms as $pk) {
-                    $modPrefixes[] = explode('.', (string) $pk)[0] . '.*';
-                }
-                $permKeysAndWildcards = array_values(array_unique(array_merge($modPerms, $modPrefixes)));
-                $settingsTable        = (string) (config('Settings')->database['table'] ?? 'settings');
-                $hasMatrixOverride    = $db->tableExists($settingsTable)
-                    && $db->table($settingsTable)
-                        ->where('class', \Config\AuthGroups::class)
-                        ->where('key', 'matrix')
-                        ->countAllResults() > 0;
-
-                if ($hasMatrixOverride) {
-                    $savedMatrix = setting('AuthGroups.matrix');
-                    if (is_array($savedMatrix)) {
-                        foreach ($savedMatrix as $gName => $perms) {
-                            $savedMatrix[$gName] = array_values(array_filter(
-                                (array) $perms,
-                                static fn ($p): bool => ! in_array((string) $p, $permKeysAndWildcards, true)
-                            ));
-                        }
-                        service('settings')->set('AuthGroups.matrix', $savedMatrix);
-                    }
-                }
+                $exclusiveWildcards   = ModuleSyncSetupLibrary::resolveExclusiveModuleWildcards($moduleKey, $modPerms);
+                $permKeysAndWildcards = array_values(array_unique(array_merge($modPerms, $exclusiveWildcards)));
             }
             ModuleSyncSetupLibrary::purgeUninstalledModuleArtifacts($db, $moduleKey, $folder, $mod, $modPerms);
 
@@ -561,6 +539,29 @@ final class ModuleLifecycleLibrary
                 return ['success' => false, 'message' => lang('ModuleMng.manager.uninstall_err', [lang('ModuleMng.conn_error')])];
             }
             $db->transCommit();
+
+            if ($permKeysAndWildcards !== []) {
+                $settingsTable     = (string) (config('Settings')->database['table'] ?? 'settings');
+                $hasMatrixOverride = $db->tableExists($settingsTable)
+                    && $db->table($settingsTable)
+                        ->where('class', \Config\AuthGroups::class)
+                        ->where('key', 'matrix')
+                        ->countAllResults() > 0;
+                if ($hasMatrixOverride) {
+                    ModuleSyncSetupLibrary::withAuthMatrixLock($db, static function () use ($permKeysAndWildcards): void {
+                        $savedMatrix = setting('AuthGroups.matrix');
+                        if (is_array($savedMatrix)) {
+                            foreach ($savedMatrix as $gName => $perms) {
+                                $savedMatrix[$gName] = array_values(array_filter(
+                                    (array) $perms,
+                                    static fn ($p): bool => ! in_array((string) $p, $permKeysAndWildcards, true)
+                                ));
+                            }
+                            service('settings')->set('AuthGroups.matrix', $savedMatrix);
+                        }
+                    });
+                }
+            }
 
             ModuleManager::clearCache();
 

@@ -13,6 +13,104 @@ namespace Modules\ModuleMng\Libraries;
 final class ModuleSyncSetupLibrary
 {
     /**
+     * Resolves wildcard permission patterns (`<prefix>.*`) that belong exclusively to `$moduleKey`.
+     * Protects stock `Config\AuthGroups` permissions (`admin.*`, `users.*`, `beta.*`) and sibling
+     * module permissions sharing the same scope prefix from being stripped during sync or uninstall.
+     *
+     * @param string       $moduleKey Lowercase module key being synced or uninstalled
+     * @param list<string> $modPerms  Concrete permission keys declared by `$moduleKey`
+     *
+     * @return list<string> Exclusive `<prefix>.*` wildcard patterns owned solely by `$moduleKey`
+     */
+    public static function resolveExclusiveModuleWildcards(string $moduleKey, array $modPerms): array
+    {
+        if ($modPerms === []) {
+            return [];
+        }
+
+        $targetKey    = strtolower(trim($moduleKey));
+        $externalKeys = [];
+
+        try {
+            $stockDefaults = (new \ReflectionClass(\Config\AuthGroups::class))->getDefaultProperties();
+            foreach (array_keys((array) ($stockDefaults['permissions'] ?? [])) as $stockPerm) {
+                $externalKeys[] = (string) $stockPerm;
+            }
+        } catch (\Throwable $e) {
+            $externalKeys = ['admin.access', 'users.create', 'beta.access'];
+        }
+
+        foreach (ModuleManager::getAllDiscoveredModules() as $otherKey => $otherMod) {
+            if (strtolower((string) $otherKey) === $targetKey) {
+                continue;
+            }
+            $otherPerms = is_array($otherMod['auth']['permissions'] ?? null) ? array_keys($otherMod['auth']['permissions']) : [];
+            foreach ($otherPerms as $op) {
+                $externalKeys[] = (string) $op;
+            }
+        }
+
+        $externalPrefixes = [];
+        foreach ($externalKeys as $extPerm) {
+            $prefix = explode('.', $extPerm, 2)[0];
+            if ($prefix !== '') {
+                $externalPrefixes[$prefix] = true;
+            }
+        }
+
+        $exclusiveWildcards = [];
+        foreach ($modPerms as $pk) {
+            $prefix = explode('.', (string) $pk, 2)[0];
+            if ($prefix !== '' && ! isset($externalPrefixes[$prefix])) {
+                $exclusiveWildcards[] = $prefix . '.*';
+            }
+        }
+
+        return array_values(array_unique($exclusiveWildcards));
+    }
+
+    /**
+     * Executes an `AuthGroups.matrix` read-modify-write callback under a MySQL advisory lock
+     * while resetting the `settings` singleton so `DatabaseHandler` re-hydrates the latest DB row.
+     *
+     * @param \CodeIgniter\Database\BaseConnection $db       Active database connection
+     * @param callable                             $callback Critical-section mutation callback
+     *
+     * @return mixed Callback return value
+     */
+    public static function withAuthMatrixLock(\CodeIgniter\Database\BaseConnection $db, callable $callback): mixed
+    {
+        $lockName   = 'ci4shield_auth_matrix';
+        $isMySql    = stripos((string) ($db->DBDriver ?? ''), 'mysql') !== false;
+        $lockHeld   = false;
+
+        if ($isMySql) {
+            try {
+                $row      = $db->query('SELECT GET_LOCK(?, 5) AS acquired', [$lockName])->getRowArray();
+                $lockHeld = (int) ($row['acquired'] ?? 0) === 1;
+            } catch (\Throwable $e) {
+                $lockHeld = false;
+            }
+        }
+
+        try {
+            if (class_exists(\Config\Services::class)) {
+                \Config\Services::resetSingle('settings');
+            }
+
+            return $callback();
+        } finally {
+            if ($lockHeld) {
+                try {
+                    $db->query('SELECT RELEASE_LOCK(?)', [$lockName]);
+                } catch (\Throwable $e) {
+                    // Best-effort advisory lock release
+                }
+            }
+        }
+    }
+
+    /**
      * Executes deferred core module seeders discovered during initial state hydration.
      *
      * @param list<string> $seederClasses FQCN list of Seeder classes
@@ -205,52 +303,51 @@ final class ModuleSyncSetupLibrary
                         ->countAllResults() > 0;
 
                 if ($hasMatrixOverride && ! empty($modMatrix)) {
-                    $modPermKeys = array_map('strval', array_keys($modPerms));
-                    $modPrefixes = [];
-                    foreach ($modPermKeys as $pk) {
-                        $modPrefixes[] = explode('.', $pk)[0] . '.*';
-                    }
-                    $modKeysAndWildcards = array_values(array_unique(array_merge($modPermKeys, $modPrefixes)));
+                    $modPermKeys         = array_map('strval', array_keys($modPerms));
+                    $exclusiveWildcards  = self::resolveExclusiveModuleWildcards($moduleKey, $modPermKeys);
+                    $modKeysAndWildcards = array_values(array_unique(array_merge($modPermKeys, $exclusiveWildcards)));
 
-                    $currentMatrix = setting('AuthGroups.matrix');
-                    if (! is_array($currentMatrix)) {
-                        $currentMatrix = (array) (config('AuthGroups')->matrix ?? []);
-                    }
-
-                    // Remove previous permissions of this module before applying factory matrix defaults
-                    foreach ($currentMatrix as $gName => $perms) {
-                        $currentMatrix[$gName] = array_values(array_filter(
-                            (array) $perms,
-                            static fn ($p): bool => ! in_array((string) $p, $modKeysAndWildcards, true)
-                        ));
-                    }
-
-                    foreach ($modMatrix as $gName => $permsList) {
-                        $gNameStr = (string) $gName;
-                        if (! isset($currentMatrix[$gNameStr])) {
-                            $currentMatrix[$gNameStr] = [];
+                    self::withAuthMatrixLock($db, static function () use ($modKeysAndWildcards, $modMatrix, $modPermKeys): void {
+                        $currentMatrix = setting('AuthGroups.matrix');
+                        if (! is_array($currentMatrix)) {
+                            $currentMatrix = (array) (config('AuthGroups')->matrix ?? []);
                         }
-                        foreach ((array) $permsList as $pPattern) {
-                            $expanded = [];
-                            if (str_ends_with((string) $pPattern, '.*')) {
-                                $pfx = substr((string) $pPattern, 0, -2) . '.';
-                                foreach ($modPermKeys as $mpk) {
-                                    if (str_starts_with($mpk, $pfx)) {
-                                        $expanded[] = $mpk;
+
+                        // Remove previous permissions of this module before applying factory matrix defaults
+                        foreach ($currentMatrix as $gName => $perms) {
+                            $currentMatrix[$gName] = array_values(array_filter(
+                                (array) $perms,
+                                static fn ($p): bool => ! in_array((string) $p, $modKeysAndWildcards, true)
+                            ));
+                        }
+
+                        foreach ($modMatrix as $gName => $permsList) {
+                            $gNameStr = (string) $gName;
+                            if (! isset($currentMatrix[$gNameStr])) {
+                                $currentMatrix[$gNameStr] = [];
+                            }
+                            foreach ((array) $permsList as $pPattern) {
+                                $expanded = [];
+                                if (str_ends_with((string) $pPattern, '.*')) {
+                                    $pfx = substr((string) $pPattern, 0, -2) . '.';
+                                    foreach ($modPermKeys as $mpk) {
+                                        if (str_starts_with($mpk, $pfx)) {
+                                            $expanded[] = $mpk;
+                                        }
+                                    }
+                                } else {
+                                    $expanded[] = (string) $pPattern;
+                                }
+                                foreach ($expanded as $pName) {
+                                    if (! in_array($pName, $currentMatrix[$gNameStr], true)) {
+                                        $currentMatrix[$gNameStr][] = $pName;
                                     }
                                 }
-                            } else {
-                                $expanded[] = (string) $pPattern;
-                            }
-                            foreach ($expanded as $pName) {
-                                if (! in_array($pName, $currentMatrix[$gNameStr], true)) {
-                                    $currentMatrix[$gNameStr][] = $pName;
-                                }
                             }
                         }
-                    }
 
-                    service('settings')->set('AuthGroups.matrix', $currentMatrix);
+                        service('settings')->set('AuthGroups.matrix', $currentMatrix);
+                    });
                 }
 
                 if ($scope === 'rbac') {
@@ -493,8 +590,8 @@ final class ModuleSyncSetupLibrary
             && class_exists(\CodeIgniter\Shield\Authentication\Authenticators\AccessTokens::class)
         ) {
             $scopeSet = array_flip($modPerms);
-            foreach ($modPerms as $pk) {
-                $scopeSet[explode('.', (string) $pk)[0] . '.*'] = true;
+            foreach (self::resolveExclusiveModuleWildcards($moduleKey, $modPerms) as $exclusiveWildcard) {
+                $scopeSet[$exclusiveWildcard] = true;
             }
             $identityModel = model(\CodeIgniter\Shield\Models\UserIdentityModel::class);
             $identitiesTbl = config('Auth')->tables['identities'] ?? 'shield_auth_identities';

@@ -585,6 +585,18 @@ final class ThemeMngSelfTest extends BaseCommand
             $faviconOk ? 'Purple_Theme, Biblio sky book, fail-closed SVG sanitizer & image/svg+xml verified' : 'BrandFaviconSvgLibrary or Home::favicon() failed'
         );
 
+        // 21. ZeroBuildHtmlFallback.vue CSP nonce verification gate (prevents re-noncing injected inline scripts)
+        $fallbackSrc   = (string) file_get_contents(ROOTPATH . 'frontend/src/components/common/ZeroBuildHtmlFallback.vue');
+        $fallbackCspOk = str_contains($fallbackSrc, 'getActiveDocumentNonce')
+            && str_contains($fallbackSrc, 'extractNonceFromCspHeaders')
+            && str_contains($fallbackSrc, 'isTrustedInlineScript')
+            && str_contains($fallbackSrc, 'parsedNonce === trustedNonce');
+        $this->assertCheck(
+            '21. ZeroBuildHtmlFallback.vue verifies server-issued CSP nonce before re-executing inline scripts',
+            $fallbackCspOk,
+            $fallbackCspOk ? 'Nonce-matching gate active for both HTTP fallback and props.html fragments' : 'Missing CSP nonce gate in ZeroBuildHtmlFallback.vue'
+        );
+
         CLI::write('------------------------------------------------------------------', 'cyan');
         if ($this->failed === 0) {
             CLI::write(" RESULT: {$this->passed}/{$this->passed} ALL CHECKS PASSED", 'green');

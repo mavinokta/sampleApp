@@ -111,14 +111,17 @@ $fullTitle            = $pageTitle !== '' ? $pageTitle . ' - ' . $authSiteTitle 
                         $langTitle = $langLabel;
                     }
                     ?>
-                    <a
-                        href="<?= esc(site_url('/switch-language/' . $lCode), 'attr') ?>"
-                        class="px-2.5 py-1.5 rounded text-xs font-bold uppercase transition-colors <?= $currentLang === $lCode ? 'bg-primary text-white shadow-xs' : 'text-muted hover:text-ld' ?>"
-                        title="<?= esc($langTitle, 'attr') ?>"
-                        aria-label="<?= esc($langTitle, 'attr') ?>"
-                    >
-                        <?= esc($langLabel) ?>
-                    </a>
+                    <form method="post" action="<?= esc(site_url('/switch-language/' . $lCode), 'attr') ?>" class="inline">
+                        <?= csrf_field() ?>
+                        <button
+                            type="submit"
+                            class="px-2.5 py-1.5 rounded text-xs font-bold uppercase transition-colors cursor-pointer <?= $currentLang === $lCode ? 'bg-primary text-white shadow-xs' : 'text-muted hover:text-ld' ?>"
+                            title="<?= esc($langTitle, 'attr') ?>"
+                            aria-label="<?= esc($langTitle, 'attr') ?>"
+                        >
+                            <?= esc($langLabel) ?>
+                        </button>
+                    </form>
                 <?php endforeach; ?>
             </div>
         <?php endif; ?>

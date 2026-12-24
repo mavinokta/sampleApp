@@ -410,4 +410,70 @@ export function applyUserMngConflictRecovery(uid, refs, err) {
   }
 }
 
+/**
+ * Validates password change form fields and returns a localized error message or empty string.
+ *
+ * @param {Record<string, any>|null} payload Submitted password fields
+ * @param {boolean}                  isSelf  Whether the actor edits their own account
+ * @param {Function}                 t       I18n translator helper
+ * @returns {string} Validation error text, or empty string when valid
+ */
+export function validateUserMngPasswordPayload(payload, isSelf, t) {
+  if (!payload) {
+    return t('UserMng.password_new_req')
+  }
+  if (isSelf && !String(payload.currentPassword || '').trim()) {
+    return t('UserMng.security_tab.current_password_required')
+  }
+  if (!payload.newPassword) {
+    return t('UserMng.password_new_req')
+  }
+  if (payload.newPassword.length < 8) {
+    return t('UserMng.password_min_length')
+  }
+  if (payload.newPassword !== payload.confirmPassword) {
+    return t('UserMng.security_tab.passwords_not_match')
+  }
+  return ''
+}
+
+/**
+ * Builds the `FormData` payload for `POST /usermng/changepassword/{id}` with optional Sudo password.
+ *
+ * @param {Record<string, any>} payload   Password fields
+ * @param {boolean}             isSelf    Whether the actor edits their own account
+ * @param {string}              inlinePwd Optional Sudo Mode password
+ * @returns {FormData}
+ */
+export function buildUserMngSecurityFormData(payload, isSelf, inlinePwd = '') {
+  const fd = new FormData()
+  if (isSelf) {
+    fd.append('currentPassword', payload.currentPassword || '')
+  }
+  if (inlinePwd) {
+    fd.append('sudo_password', inlinePwd)
+  }
+  fd.append('newPassword', payload.newPassword)
+  fd.append('confirmPassword', payload.confirmPassword)
+  return fd
+}
+
+/**
+ * Builds the `FormData` payload for `POST /rolemng/updateuserpermissions/{id}` with optional Sudo password.
+ *
+ * @param {string[]} groups    Selected Shield groups
+ * @param {string[]} perms     Selected direct permissions
+ * @param {string}   inlinePwd Optional Sudo Mode password
+ * @returns {FormData}
+ */
+export function buildUserMngPermissionsFormData(groups, perms, inlinePwd = '') {
+  const fd = new FormData()
+  groups.forEach((g) => fd.append('groups[]', g))
+  perms.forEach((p) => fd.append('permissions[]', p))
+  if (inlinePwd) {
+    fd.append('sudo_password', inlinePwd)
+  }
+  return fd
+}
+
 export default USERMNG_API

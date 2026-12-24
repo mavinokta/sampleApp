@@ -145,6 +145,16 @@ final class SecurityPolicyLibrary
     }
 
     /**
+     * Resets only the in-memory per-request policy cache (safe for FrankenPHP Worker Mode).
+     *
+     * @return void
+     */
+    public static function resetRequestState(): void
+    {
+        self::$runtimeCache = null;
+    }
+
+    /**
      * Clears both in-memory and CI4 cache snapshots so updated settings apply immediately.
      *
      * @return void

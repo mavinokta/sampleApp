@@ -240,4 +240,13 @@ return [
         'support_contact' => 'İletişim & Destek:',
         'no_access'       => 'Bu sayfaya erişim yetkiniz bulunmuyor.',
     ],
+
+    // Sudo Mode password re-confirmation dialog
+    'sudo' => [
+        'title'          => 'Yönetici Parola Doğrulaması (Sudo Mode)',
+        'desc'           => 'Bu hassas işlemi tamamlamak için lütfen mevcut parolanızı doğrulayın.',
+        'password_label' => 'Mevcut Parolanız',
+        'confirm_btn'    => 'Doğrula ve Uygula',
+        'required'       => 'Bu işlem için Sudo Mode parola doğrulaması gereklidir.',
+    ],
 ];

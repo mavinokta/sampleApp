@@ -96,6 +96,7 @@ return [
     // Messages
     'no_access'            => 'Site ayarlarına erişim yetkiniz bulunmamaktadır.',
     'no_save_access'       => 'Site ayarlarını değiştirme yetkiniz bulunmamaktadır.',
+    'auth_security_superadmin_only' => '2FA zorunluluğu, kayıt ve Google giriş ayarlarını yalnızca superadmin değiştirebilir.',
     'unauthorized'         => 'Yetkisiz erişim.',
     'saved_success'        => 'Site ayarları başarıyla kaydedildi.',
     'updated_success'      => 'Site ayarları başarıyla güncellendi.',

@@ -191,7 +191,7 @@ final class CspPolicyLibrary
         $blocked   = self::sanitizeReportValue((string) ($report['blocked-uri'] ?? $report['blockedURL'] ?? 'inline'));
         $docUri    = self::sanitizeReportValue((string) ($report['document-uri'] ?? $report['documentURL'] ?? ''));
 
-        log_message('warning', '[CSP] Violation ({mode}) ip={ip} directive={dir} blocked={blocked} doc={doc}', [
+        log_message('error', '[CSP] Violation ({mode}) ip={ip} directive={dir} blocked={blocked} doc={doc}', [
             'mode'    => self::resolveMode(),
             'ip'      => self::sanitizeReportValue($ipAddress),
             'dir'     => $directive,

@@ -72,6 +72,44 @@ final class IpStrikeBoxLibrary
     private static bool $strikeRecordedForRequest = false;
 
     /**
+     * Builds the cache subject hash for an IP address.
+     *
+     * IPv4 (and IPv4-mapped IPv6) addresses are keyed individually, while native IPv6 addresses are
+     * keyed by their `/64` prefix so a single subscriber cannot rotate interface IDs to evade bans.
+     *
+     * @param string $ip Validated client IP address
+     *
+     * @return string
+     */
+    public static function subjectKey(string $ip): string
+    {
+        $binary = @inet_pton($ip);
+        if ($binary === false || strlen($binary) !== 16) {
+            return md5($ip);
+        }
+
+        $mappedPrefix = str_repeat("\x00", 10) . "\xff\xff";
+        if (str_starts_with($binary, $mappedPrefix)) {
+            return md5((string) inet_ntop(substr($binary, 12)));
+        }
+
+        return md5('v6/64:' . bin2hex(substr($binary, 0, 8)));
+    }
+
+    /**
+     * Marks the current request as already evaluated so `IpGuardFilter` does not add an IP strike.
+     *
+     * Used for authenticated RBAC denials: logged-in actors are accountable per user, and counting
+     * their 403s per IP would ban every colleague sharing the same NAT or reverse-proxy address.
+     *
+     * @return void
+     */
+    public static function suppressStrikeForRequest(): void
+    {
+        self::$strikeRecordedForRequest = true;
+    }
+
+    /**
      * Returns whether a strike has already been recorded during the current PHP request.
      *
      * @return bool
@@ -157,7 +195,7 @@ final class IpStrikeBoxLibrary
         }
 
         try {
-            $entry = cache()->get(self::BAN_KEY_PREFIX . md5($ip));
+            $entry = cache()->get(self::BAN_KEY_PREFIX . self::subjectKey($ip));
             if (! is_array($entry)) {
                 return null;
             }
@@ -201,7 +239,7 @@ final class IpStrikeBoxLibrary
 
         try {
             $cache     = cache();
-            $hash      = md5($ip);
+            $hash      = self::subjectKey($ip);
             $strikeKey = 'ip_strike_' . $reason . '_' . $hash;
             $now       = time();
             $window    = $cache->get($strikeKey);
@@ -269,7 +307,7 @@ final class IpStrikeBoxLibrary
         $ttl       = min(86400, max(60, $customTtl ?? $configuredTtl));
         $now       = time();
         $expiresTs = $now + $ttl;
-        $hash      = md5($ip);
+        $hash      = self::subjectKey($ip);
         $cleanPath = substr((string) preg_replace('/[^\x20-\x7E]/', '?', $path), 0, 160);
 
         $entry = [
@@ -378,7 +416,7 @@ final class IpStrikeBoxLibrary
 
         try {
             $cache = cache();
-            $hash  = md5($ip);
+            $hash  = self::subjectKey($ip);
             $cache->delete(self::BAN_KEY_PREFIX . $hash);
 
             foreach (array_keys(self::THRESHOLDS) as $reason) {
@@ -459,7 +497,7 @@ final class IpStrikeBoxLibrary
                     continue;
                 }
                 $ttl          = min(86400, max(1, $expiresTs - $now));
-                $hash         = md5($ip);
+                $hash         = self::subjectKey($ip);
                 $cache->save(self::BAN_KEY_PREFIX . $hash, $entry, $ttl);
                 $index[$hash] = $ip;
             }

@@ -22,6 +22,15 @@ final class MenuLocalizer
      */
     public const COLOR_PALETTE_KEYS = ['brand', 'sky', 'emerald', 'violet', 'amber', 'rose'];
 
+    /** @var string CI4 Cache key for normalized `MenuMng.languages` entries */
+    private const LANGUAGES_CACHE_KEY = 'menu_languages_v1';
+
+    /** @var string CI4 Cache key for cross-locale manifest route and header dictionaries */
+    private const MANIFEST_DICT_CACHE_KEY = 'menu_manifest_dicts_v1';
+
+    /** @var int Cache TTL in seconds (1 hour) so multi-node deployments converge automatically */
+    private const CACHE_TTL = 3600;
+
     /**
      * Per-request cache of all normalized menu languages.
      *
@@ -37,59 +46,35 @@ final class MenuLocalizer
     private static ?array $manifestTitleLangCache = null;
 
     /**
-     * Returns the atomic PHP cache file path for `MenuMng.languages`.
-     *
-     * @return string
-     */
-    private static function languagesCacheFile(): string
-    {
-        return WRITEPATH . 'cache' . DIRECTORY_SEPARATOR . 'menu_languages.php';
-    }
-
-    /**
-     * Returns the atomic PHP cache file path for manifest route/header dictionaries.
-     *
-     * @return string
-     */
-    private static function manifestDictCacheFile(): string
-    {
-        return WRITEPATH . 'cache' . DIRECTORY_SEPARATOR . 'menu_manifest_dicts.php';
-    }
-
-    /**
-     * Atomically writes a PHP cache array to disk via a temporary file and rename.
-     *
-     * @param string               $path Target cache file path
-     * @param array<string, mixed> $data Cache payload
+     * Resets only in-memory per-request static caches (safe for FrankenPHP Worker Mode).
      *
      * @return void
      */
-    private static function writeCacheFile(string $path, array $data): void
+    public static function resetRequestState(): void
     {
-        $dir = dirname($path);
-        if (! is_dir($dir)) {
-            @mkdir($dir, 0755, true);
-        }
-
-        $tmpFile = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
-        $content = "<?php\n\ndeclare(strict_types=1);\n\nreturn " . var_export($data, true) . ";\n";
-
-        if (@file_put_contents($tmpFile, $content, LOCK_EX) !== false) {
-            @rename($tmpFile, $path);
-        }
+        self::$allMenuLanguagesCache  = null;
+        self::$manifestTitleLangCache = null;
     }
 
     /**
-     * Clears in-memory and file-backed language and manifest dictionary caches.
+     * Clears in-memory, CI4 Cache, and any legacy file-backed language/manifest dictionary caches.
      *
      * @return void
      */
     public static function clearCache(): void
     {
-        self::$allMenuLanguagesCache  = null;
-        self::$manifestTitleLangCache = null;
+        self::resetRequestState();
 
-        foreach ([self::languagesCacheFile(), self::manifestDictCacheFile()] as $path) {
+        try {
+            $cache = cache();
+            $cache->delete(self::LANGUAGES_CACHE_KEY);
+            $cache->delete(self::MANIFEST_DICT_CACHE_KEY);
+        } catch (\Throwable $e) {
+            // Non-fatal if cache driver is temporarily unavailable
+        }
+
+        foreach (['menu_languages.php', 'menu_manifest_dicts.php'] as $legacyFile) {
+            $path = WRITEPATH . 'cache' . DIRECTORY_SEPARATOR . $legacyFile;
             if (is_file($path)) {
                 @unlink($path);
             }
@@ -106,10 +91,13 @@ final class MenuLocalizer
     public static function getMenuLanguages(bool $onlyActive = true): array
     {
         if (self::$allMenuLanguagesCache === null) {
-            $cachePath = self::languagesCacheFile();
-            $cached    = is_file($cachePath) ? (@include $cachePath) : null;
-            if (is_array($cached)) {
-                self::$allMenuLanguagesCache = $cached;
+            try {
+                $cached = cache()->get(self::LANGUAGES_CACHE_KEY);
+                if (is_array($cached)) {
+                    self::$allMenuLanguagesCache = $cached;
+                }
+            } catch (\Throwable $e) {
+                // Fall through to settings lookup when cache driver is unavailable
             }
         }
 
@@ -167,7 +155,11 @@ final class MenuLocalizer
 
             usort($normalized, static fn (array $a, array $b): int => $a['order'] <=> $b['order']);
             self::$allMenuLanguagesCache = $normalized;
-            self::writeCacheFile(self::languagesCacheFile(), $normalized);
+            try {
+                cache()->save(self::LANGUAGES_CACHE_KEY, $normalized, self::CACHE_TTL);
+            } catch (\Throwable $e) {
+                // Non-fatal if cache driver is temporarily unavailable
+            }
         }
 
         if (! $onlyActive) {
@@ -318,13 +310,14 @@ final class MenuLocalizer
             $sigParts[] = basename(dirname($manifestFile, 2)) . ':' . (@filemtime($manifestFile) ?: 0);
         }
         $fingerprint = md5(implode('|', $sigParts));
-        $cachePath   = self::manifestDictCacheFile();
 
-        if (is_file($cachePath)) {
-            $cached = @include $cachePath;
+        try {
+            $cached = cache()->get(self::MANIFEST_DICT_CACHE_KEY);
             if (is_array($cached) && ($cached['fingerprint'] ?? '') === $fingerprint && is_array($cached['data'] ?? null)) {
                 return self::$manifestTitleLangCache = $cached['data'];
             }
+        } catch (\Throwable $e) {
+            // Fall through to manifest scan when cache driver is unavailable
         }
 
         $routes  = [];
@@ -407,10 +400,14 @@ final class MenuLocalizer
             'routes'  => $routes,
             'headers' => $headers,
         ];
-        self::writeCacheFile($cachePath, [
-            'fingerprint' => $fingerprint,
-            'data'        => $result,
-        ]);
+        try {
+            cache()->save(self::MANIFEST_DICT_CACHE_KEY, [
+                'fingerprint' => $fingerprint,
+                'data'        => $result,
+            ], self::CACHE_TTL);
+        } catch (\Throwable $e) {
+            // Non-fatal if cache driver is temporarily unavailable
+        }
 
         return self::$manifestTitleLangCache = $result;
     }

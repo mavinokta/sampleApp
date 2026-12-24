@@ -93,6 +93,21 @@ final class HostProfileLibrary
     }
 
     /**
+     * Re-synchronizes the bootstrap allowed-host JSON snapshot when its TTL has expired.
+     *
+     * @return void
+     */
+    public static function refreshAllowedHostsCacheIfStale(): void
+    {
+        if (! HostRegistrarCacheLibrary::isAllowedHostsCacheStale()) {
+            return;
+        }
+
+        $profiles = self::getProfiles();
+        self::syncAllowedHostsCache($profiles);
+    }
+
+    /**
      * Normalizes an HTTP host header or domain pattern into lowercase hostname without port.
      *
      * @param string $rawHost Raw host string (e.g. `Portal.Example.com:8443`)
@@ -197,7 +212,7 @@ final class HostProfileLibrary
 
         $trimmed = trim((string) $rawHost);
         if ($trimmed === '') {
-            return true;
+            return false;
         }
 
         if (preg_match('/^([a-z0-9.-]+)(?::(\d{1,5}))?$/i', $trimmed, $matches) !== 1) {

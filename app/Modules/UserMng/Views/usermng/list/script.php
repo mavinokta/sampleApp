@@ -36,7 +36,49 @@ $initialSearch = (string) ($search ?? ($dataLike['q'] ?? ''));
                 deleteModalOpen: false,
                 deleteUrl: '',
                 deleteTitle: '',
+                sudoModal: { open: false, password: '', error: '' },
                 csrf: window.__USERMNG_LIST_CSRF__ || {},
+                /**
+                 * Submits user deletion via CSRF-protected AJAX POST with Sudo Mode (`428`) support.
+                 *
+                 * @param {string} [inlinePwd=''] Optional Sudo Mode confirmation password
+                 * @returns {Promise<void>}
+                 */
+                async submitDelete(inlinePwd = '') {
+                    if (!this.deleteUrl || this.deleting) {
+                        return;
+                    }
+                    this.deleting = true;
+                    this.ajaxError = '';
+                    this.sudoModal.error = '';
+                    try {
+                        const fd = new FormData();
+                        if (inlinePwd) {
+                            fd.append('sudo_password', inlinePwd);
+                        }
+                        const data = await this.postWithCsrf(this.deleteUrl, fd);
+                        if (data && data.sudoRequired) {
+                            this.deleteModalOpen = false;
+                            this.sudoModal = this.sudoModal.open
+                                ? { open: true, password: '', error: data.message || <?= json_encode(lang('App.sudo.required'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?> }
+                                : { open: true, password: '', error: '' };
+                            return;
+                        }
+                        if (data && data.success) {
+                            this.deleteModalOpen = false;
+                            this.sudoModal = { open: false, password: '', error: '' };
+                            window.location.assign(window.location.pathname + window.location.search);
+                            return;
+                        }
+                        this.deleteModalOpen = false;
+                        this.ajaxError = (data && data.message) || <?= json_encode(lang('UserMng.delete_error'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+                    } catch (_) {
+                        this.deleteModalOpen = false;
+                        this.ajaxError = <?= json_encode(lang('UserMng.delete_error'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+                    } finally {
+                        this.deleting = false;
+                    }
+                },
                 /**
                  * Submits a CSRF-protected KPI quick-filter POST or resets filters.
                  *
@@ -201,7 +243,11 @@ $initialSearch = (string) ($search ?? ($dataLike['q'] ?? ''));
                     if (rotated) {
                         syncDomToken(rotated, headerName);
                     }
-                    return res.json().catch(() => ({}));
+                    const json = await res.json().catch(() => ({}));
+                    if (res.status === 428 && json && typeof json === 'object') {
+                        json.sudoRequired = true;
+                    }
+                    return json;
                 }
             };
         };

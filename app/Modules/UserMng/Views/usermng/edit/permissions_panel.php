@@ -24,7 +24,7 @@
     <span><?= esc(lang('UserMng.perm_panel.reset_changes_btn')) ?></span>
    </button>
   </div>
-  <form action="<?= esc(site_url('rolemng/updateuserpermissions/' . (int) $uId), 'attr') ?>" method="post" @submit="handleFormSubmit('permissionsSubmitting', $event)" class="space-y-6">
+  <form x-ref="permissionsForm" action="<?= esc(site_url('rolemng/updateuserpermissions/' . (int) $uId), 'attr') ?>" method="post" @submit.prevent="submitSudoProtectedForm('permissionsForm', 'permissionsSubmitting')" class="space-y-6">
    <?= csrf_field() ?>
    <div class="card card-body space-y-4">
     <div class="page-header border-b border-ld pb-3">

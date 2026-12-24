@@ -65,18 +65,24 @@ final class ActiveAccountAuthFilter implements FilterInterface
         }
 
         if ($method === 'POST' && in_array($path, ['forgot-password', 'login/magic-link'], true)) {
+            if (! setting('Auth.allowMagicLinkLogins')) {
+                return null;
+            }
+
             $email = trim((string) ($request->getPost('email') ?? ''));
-            if ($email === '') {
+            if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
                 return null;
             }
 
             $user = (new UserModel())->findByCredentials(['email' => $email]);
             if ($user instanceof ShieldUser && UserAccountLifecycleLibrary::isUserBlockedFromAuth($user)) {
-                $redirectResponse = $path === 'forgot-password'
-                    ? redirect()->to(site_url('forgot-password'))
-                    : redirect()->route('magic-link');
+                // Return the same neutral confirmation view as Shield's MagicLinkController
+                // without creating a token or sending mail, preventing account enumeration.
+                $messageView = (string) (setting('Auth.views')['magic-link-message'] ?? '\Modules\UserMng\Views\auth\magic_link_message');
 
-                return $redirectResponse->with('error', lang('UserMng.google_auth.account_inactive'));
+                return service('response')
+                    ->setStatusCode(200)
+                    ->setBody(view($messageView));
             }
 
             return null;

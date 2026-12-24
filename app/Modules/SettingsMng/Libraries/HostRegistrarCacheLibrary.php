@@ -30,6 +30,13 @@ final class HostRegistrarCacheLibrary
     public const ALLOWED_HOSTS_DIR = 'hostprofiles';
 
     /**
+     * Soft TTL in seconds before a node refreshes its local allowed-host bootstrap snapshot.
+     *
+     * @var int
+     */
+    public const BOOTSTRAP_HOSTS_TTL = 300;
+
+    /**
      * Returns the absolute path of the allowed-host JSON file (empty string when `WRITEPATH` is undefined).
      *
      * @return string
@@ -102,13 +109,92 @@ final class HostRegistrarCacheLibrary
             if (! is_dir($cacheDir)) {
                 @mkdir($cacheDir, 0775, true);
             }
-            $encoded = json_encode(['patterns' => array_values(array_unique($patterns))], JSON_UNESCAPED_SLASHES);
+            $encoded = json_encode([
+                'generated_at' => time(),
+                'patterns'     => array_values(array_unique($patterns)),
+            ], JSON_UNESCAPED_SLASHES);
             if (is_string($encoded)) {
-                @file_put_contents($cacheFile, $encoded, LOCK_EX);
+                $tmpFile = $cacheFile . '.' . bin2hex(random_bytes(4)) . '.tmp';
+                if (@file_put_contents($tmpFile, $encoded, LOCK_EX) !== false) {
+                    if (! @rename($tmpFile, $cacheFile)) {
+                        @unlink($tmpFile);
+                    }
+                }
             }
         } catch (\Throwable $e) {
             // Non-fatal: .env app.allowedHostnames fallback still remains active
         }
+    }
+
+    /**
+     * Checks whether an existing allowed-host JSON snapshot has exceeded `BOOTSTRAP_HOSTS_TTL`.
+     *
+     * @return bool
+     */
+    public static function isAllowedHostsCacheStale(): bool
+    {
+        $cacheFile = self::cacheFilePath();
+        if ($cacheFile === '' || ! is_file($cacheFile)) {
+            return false;
+        }
+
+        $decoded     = json_decode((string) @file_get_contents($cacheFile), true);
+        $generatedAt = is_array($decoded) ? (int) ($decoded['generated_at'] ?? 0) : 0;
+
+        return $generatedAt <= 0 || (time() - $generatedAt) > self::BOOTSTRAP_HOSTS_TTL;
+    }
+
+    /**
+     * Parses a comma-separated trusted proxy list into the official `Config\App::$proxyIPs` map.
+     *
+     * Stock `.env` dot-notation cannot add dynamic IP keys to the empty `proxyIPs` array, so
+     * `Registrar::App()` builds `['10.0.0.0/8' => 'X-Forwarded-For']` entries. Invalid IPs, malformed CIDR
+     * masks, catch-all ranges (IPv4 mask below 8, IPv6 mask below 16) and unsafe header names are dropped so
+     * a typo can never make every client able to spoof its address. Pure function: no DB or services.
+     *
+     * @param string $rawList   Comma-separated IP or CIDR entries
+     * @param string $rawHeader HTTP header carrying the client IP (default `X-Forwarded-For`)
+     *
+     * @return array<string, string>
+     */
+    public static function resolveTrustedProxyIps(string $rawList, string $rawHeader): array
+    {
+        $header = trim($rawHeader, " \t'\"");
+        if (preg_match('/^[A-Za-z][A-Za-z0-9-]{1,63}$/', $header) !== 1) {
+            $header = 'X-Forwarded-For';
+        }
+
+        $proxies = [];
+        foreach (explode(',', trim($rawList, " \t'\"")) as $rawEntry) {
+            $entry = trim($rawEntry);
+            if ($entry === '') {
+                continue;
+            }
+
+            $address = $entry;
+            $mask    = null;
+            if (str_contains($entry, '/')) {
+                [$address, $mask] = explode('/', $entry, 2);
+            }
+
+            $isIpv4 = filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false;
+            $isIpv6 = filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false;
+            if (! $isIpv4 && ! $isIpv6) {
+                continue;
+            }
+
+            if ($mask !== null) {
+                $minMask = $isIpv4 ? 8 : 16;
+                $maxMask = $isIpv4 ? 32 : 128;
+                if (! ctype_digit($mask) || (int) $mask < $minMask || (int) $mask > $maxMask) {
+                    continue;
+                }
+            }
+
+            $proxies[$entry] = $header;
+        }
+
+        return $proxies;
     }
 
     /**
@@ -183,7 +269,18 @@ final class HostRegistrarCacheLibrary
      */
     private static function extractStrictCurrentHost(?string $httpHostOverride): string
     {
-        $rawHttpHost = trim($httpHostOverride ?? (function_exists('env') ? (string) env('HTTP_HOST', '') : ''));
+        $rawSource = $httpHostOverride;
+        if ($rawSource === null) {
+            if (class_exists(\Config\Services::class) && \Config\Services::has('superglobals')) {
+                $rawSource = (string) (service('superglobals')->server('HTTP_HOST') ?? '');
+            } elseif (function_exists('env')) {
+                $rawSource = (string) env('HTTP_HOST', '');
+            } else {
+                $rawSource = '';
+            }
+        }
+
+        $rawHttpHost = trim($rawSource);
         if ($rawHttpHost === '' || preg_match('/^([a-z0-9.-]+)(?::(\d{1,5}))?$/i', $rawHttpHost, $matches) !== 1) {
             return '';
         }

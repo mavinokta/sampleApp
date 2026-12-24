@@ -96,6 +96,7 @@ return [
     // Messages
     'no_access'            => 'Sie sind nicht berechtigt, auf die Website-Einstellungen zuzugreifen.',
     'no_save_access'       => 'Sie sind nicht berechtigt, die Website-Einstellungen zu ändern.',
+    'auth_security_superadmin_only' => 'Nur ein Superadmin darf 2FA-Pflicht, Registrierung und Google-Anmeldung ändern.',
     'unauthorized'         => 'Unbefugter Zugriff.',
     'saved_success'        => 'Website-Einstellungen wurden erfolgreich gespeichert.',
     'updated_success'      => 'Website-Einstellungen wurden erfolgreich aktualisiert.',

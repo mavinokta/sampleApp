@@ -543,13 +543,18 @@ final class ModuleMngSelfTestHelperLibrary
                     && (isset($logIdx['idx_logs_user_created']) || isset($logIdx[$db->DBPrefix . 'idx_logs_user_created']));
             }
 
+            $pkg3Ok = ! ModuleDiscoveryLibrary::isCoreModuleFolder('EvilOptionalMod')
+                && ModuleDiscoveryLibrary::isCoreModuleFolder('SettingsMng')
+                && str_ends_with(str_replace('\\', '/', ModuleDiscoveryLibrary::enabledCacheFilePath()), '/modules/enabled_modules_map.json')
+                && ModuleSyncSetupLibrary::resolveExclusiveModuleWildcards('fake_opt', ['admin.reports', 'settings.custom', 'fake_opt.access']) === ['fake_opt.*'];
+
             $tasksOk = Events::listeners('tasks.schedule') !== [];
-            $ok      = $locatorOk && $matrixOk && $filtersOk && $exceptionsOk && $registrarCoreOk && $stockVendorOk && $urlGuardOk && $apiV1Ok && $apiV1Count >= 9 && $tasksOk && $schemaHardOk;
+            $ok      = $locatorOk && $matrixOk && $filtersOk && $exceptionsOk && $registrarCoreOk && $stockVendorOk && $urlGuardOk && $apiV1Ok && $apiV1Count >= 9 && $tasksOk && $schemaHardOk && $pkg3Ok;
 
             return [
                 'ok'     => $ok,
                 'detail' => $ok
-                    ? "ModularFileLocator, 2D AuthGroups matrix, Registrar App/Routing/Security/Session/Auth/Exceptions bridges (41 stock Configs + stock BaseController), CoreRuntimeFilter, legal_register_guard, beforeLoginUrl CWE-601, {$apiV1Count} stateless API v1 Controllers, core schema NOT NULL/indexes & tasks.schedule verified"
+                    ? "ModularFileLocator, 2D AuthGroups matrix, Registrar App/Routing/Security/Session/Auth/Exceptions bridges (41 stock Configs + stock BaseController), CoreRuntimeFilter, legal_register_guard, beforeLoginUrl CWE-601, {$apiV1Count} stateless API v1 Controllers, core schema NOT NULL/indexes, A8-A10 module hardening & tasks.schedule verified"
                     : 'Core bridge failure (' . json_encode([
                         'locator'       => $locatorOk,
                         'matrix'        => $matrixOk,
@@ -562,6 +567,7 @@ final class ModuleMngSelfTestHelperLibrary
                         'apiV1Count'    => $apiV1Count,
                         'tasks'         => $tasksOk,
                         'schemaHard'    => $schemaHardOk,
+                        'pkg3'          => $pkg3Ok,
                     ]) . ')',
             ];
         } catch (\Throwable $e) {

@@ -286,6 +286,12 @@ final class UserDeviceTracker
             $revoked = self::getRevokedDeviceIds($userId);
             if (! $forceNewLogin && in_array($devId, $revoked, true)) {
                 // This device was remotely revoked by the user from another session
+                $selector = ProfileSecurityLifecycleLibrary::resolveCurrentRememberSelector();
+                if ($selector !== '') {
+                    ProfileSecurityLifecycleLibrary::revokeRememberTokenBySelector($userId, $selector);
+                }
+                ProfileSecurityLifecycleLibrary::expireCurrentRememberCookie();
+
                 $sessField = (string) (config('Auth')->sessionConfig['field'] ?? 'user');
                 $sess->remove($sessField);
                 $sess->remove(['_ci4_device_id', '_ci4_device_synced_at', '_ci4_device_last_sid']);
@@ -314,19 +320,24 @@ final class UserDeviceTracker
             $ua     = method_exists($req, 'getUserAgent') ? (string) $req->getUserAgent() : '';
             $parsed = self::parseUserAgent($ua);
 
-            $map = self::getRawDeviceMap($userId);
+            $map               = self::getRawDeviceMap($userId);
             $existingCreatedAt = $map[$devId]['createdAt'] ?? date('Y-m-d H:i:s');
+            $currentSelector   = ProfileSecurityLifecycleLibrary::resolveCurrentRememberSelector();
+            $rememberSelector  = $currentSelector !== ''
+                ? $currentSelector
+                : trim((string) ($map[$devId]['rememberSelector'] ?? ''));
 
             $map[$devId] = [
-                'deviceId'     => $devId,
-                'sessionId'    => $curSid,
-                'deviceName'   => $parsed['deviceName'],
-                'deviceIcon'   => $parsed['deviceIcon'],
-                'ipAddress'    => $ipAddr,
-                'userAgent'    => mb_substr($ua, 0, 160),
-                'createdAt'    => $existingCreatedAt,
-                'lastActiveAt' => date('Y-m-d H:i:s'),
-                'type'         => 'session',
+                'deviceId'         => $devId,
+                'sessionId'        => $curSid,
+                'rememberSelector' => $rememberSelector,
+                'deviceName'       => $parsed['deviceName'],
+                'deviceIcon'       => $parsed['deviceIcon'],
+                'ipAddress'        => $ipAddr,
+                'userAgent'        => mb_substr($ua, 0, 160),
+                'createdAt'        => $existingCreatedAt,
+                'lastActiveAt'     => date('Y-m-d H:i:s'),
+                'type'             => 'session',
             ];
 
             // Keep at most the latest 15 devices
@@ -585,10 +596,14 @@ final class UserDeviceTracker
             return false;
         }
 
-        $sid   = (string) ($map[$targetDeviceId]['sessionId'] ?? '');
-        $devIp = (string) ($map[$targetDeviceId]['ipAddress'] ?? '');
+        $sid              = (string) ($map[$targetDeviceId]['sessionId'] ?? '');
+        $devIp            = (string) ($map[$targetDeviceId]['ipAddress'] ?? '');
+        $rememberSelector = trim((string) ($map[$targetDeviceId]['rememberSelector'] ?? ''));
         if ($sid !== '' && $sid !== (string) session_id()) {
             self::deleteSessionRecord($sid, $devIp);
+        }
+        if ($rememberSelector !== '') {
+            ProfileSecurityLifecycleLibrary::revokeRememberTokenBySelector($userId, $rememberSelector);
         }
         unset($map[$targetDeviceId]);
         self::saveRawDeviceMap($userId, $map);

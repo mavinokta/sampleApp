@@ -7,6 +7,7 @@ namespace Modules\UserMng\Controllers;
 use CodeIgniter\Events\Events;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
+use Modules\SettingsMng\Libraries\SudoModeLibrary;
 use Modules\ThemeMng\Controllers\WebBaseController;
 use Modules\UserMng\Libraries\UserAccessPolicyLibrary;
 use Modules\UserMng\Libraries\UserAccountLifecycleLibrary;
@@ -499,6 +500,15 @@ final class UserMngListController extends WebBaseController
             }
 
             return redirect()->to('usermng')->with('error', $msg);
+        }
+
+        // Account deletion requires a fresh Sudo Mode confirmation (`SEC-05`, `[A6]`)
+        if (! SudoModeLibrary::ensureConfirmedOrVerify(SudoModeLibrary::resolveInlinePassword($this->readJsonOrPostPayload()))) {
+            if ($this->isAjaxRequest()) {
+                return $this->csrfJsonResponse(SudoModeLibrary::requiredPayload(), 428);
+            }
+
+            return redirect()->to('usermng')->with('error', lang('Settings.sec_policy.sudo_required'));
         }
 
         $deleted = $this->userModel->deleteUserAccount(

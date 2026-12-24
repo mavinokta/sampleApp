@@ -74,16 +74,16 @@ final class Registrar
     }
 
     /**
-     * Registers filter aliases plus CSRF, active-account, rate-limit, and Honeypot filter protection for Shield authentication routes via `Config\Filters`.
+     * Registers filter aliases plus CSRF, rate-limit, active-account, and Honeypot filter protection for Shield authentication routes via `Config\Filters`.
      *
-     * @return array{aliases: array<string, class-string>, filters: array{csrf: array{before: list<string>}, active_account_auth: array{before: list<string>}, auth-rates: array{before: list<string>}, honeypot: array{before: list<string>, after: list<string>}}}
+     * @return array{aliases: array<string, class-string>, filters: array{csrf: array{before: list<string>}, auth-rates: array{before: list<string>}, active_account_auth: array{before: list<string>}, honeypot: array{before: list<string>, after: list<string>}}}
      */
     public static function Filters(): array
     {
         // Registration endpoints use LegalMng's `legal_register_guard` multi-class alias
         // so CSRF executes strictly once prior to LegalConsentFilter without key collisions.
-        // Keeping `forgot-password` here guarantees CSRF runs before `active_account_auth`,
-        // `auth-rates`, and `honeypot` in CI4's filter execution order.
+        // Keeping `forgot-password` here guarantees CSRF and `auth-rates` run before
+        // `active_account_auth` and `honeypot` in CI4's filter execution order.
         $csrfAuthRoutes = [
             'login',
             'login/*',
@@ -114,9 +114,6 @@ final class Registrar
                 'csrf' => [
                     'before' => $csrfAuthRoutes,
                 ],
-                'active_account_auth' => [
-                    'before' => $authAccountRoutes,
-                ],
                 'auth-rates' => [
                     'before' => [
                         'login*',
@@ -125,6 +122,9 @@ final class Registrar
                         'auth/a/*',
                         'forgot-password',
                     ],
+                ],
+                'active_account_auth' => [
+                    'before' => $authAccountRoutes,
                 ],
                 'honeypot' => [
                     'before' => $honeypotAuthRoutes,

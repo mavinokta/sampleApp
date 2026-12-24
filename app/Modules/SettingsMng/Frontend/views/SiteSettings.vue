@@ -25,6 +25,7 @@ import SiteSettingsHostProfilesPanel from './SiteSettingsHostProfilesPanel.vue'
 import SiteSettingsSecurityPolicyPanel from './SiteSettingsSecurityPolicyPanel.vue'
 import SiteSettingsTelegramPanel from './SiteSettingsTelegramPanel.vue'
 import SiteSettingsSetupGuideCard from './SiteSettingsSetupGuideCard.vue'
+import SudoConfirmModal from '@/components/common/SudoConfirmModal.vue'
 import SiteSettingsAuditPanel from './SiteSettingsAuditPanel.vue'
 
 const { t } = useI18n()
@@ -65,6 +66,8 @@ const currentHost = ref(settingsMemoryCache.currentHost || String(ssrData?.curre
 const optionalModules = ref(Array.isArray(settingsMemoryCache.optionalModules) ? settingsMemoryCache.optionalModules : [])
 
 const isSaving = ref(false)
+const mainSudoOpen = ref(false)
+const mainSudoError = ref('')
 const isSavingLanding = ref(false)
 const isClearingCache = ref(false)
 const successMsg = ref('')
@@ -392,9 +395,10 @@ const saveLandingTheme = async (themeKey) => {
 /**
  * Submits core site settings via POST and broadcasts `site-settings-updated` on success.
  *
+ * @param {string} [inlinePwd=''] Optional Sudo Mode confirmation password
  * @returns {Promise<void>}
  */
-const saveSettings = async () => {
+const saveSettings = async (inlinePwd = '') => {
   if (!canAction.value || isSaving.value) {
     return
   }
@@ -402,12 +406,19 @@ const saveSettings = async () => {
   isSaving.value = true
   successMsg.value = ''
   errorMsg.value = ''
+  mainSudoError.value = ''
   try {
-    const { data } = await settingsHttp.post(SETTINGS_API.apiSave, {
+    const payload = {
       ...form,
       expected_snapshot_hash: settingsHash.value || ''
-    })
+    }
+    if (inlinePwd) {
+      payload.sudo_password = inlinePwd
+    }
+    const { data } = await settingsHttp.post(SETTINGS_API.apiSave, payload)
     if (data && data.success) {
+      mainSudoOpen.value = false
+      mainSudoError.value = ''
       successMsg.value = data.message || t('Settings.saved_success')
       applySettingsPayload(data, true)
       if (data.settings && window.__SITE_SETTINGS__) {
@@ -446,6 +457,15 @@ const saveSettings = async () => {
   } catch (err) {
     const status = err?.response?.status
     const resData = err?.response?.data || {}
+    if (status === 428 || resData.sudoRequired) {
+      if (mainSudoOpen.value) {
+        mainSudoError.value = resData.message || t('App.sudo.required')
+      } else {
+        mainSudoError.value = ''
+        mainSudoOpen.value = true
+      }
+      return
+    }
     if (status === 409 && resData.settings) {
       applySettingsPayload(resData, true)
     }
@@ -454,6 +474,16 @@ const saveSettings = async () => {
   } finally {
     isSaving.value = false
   }
+}
+
+/**
+ * Replays `saveSettings` with the confirmed Sudo Mode password.
+ *
+ * @param {string} password Entered current password
+ * @returns {void}
+ */
+const handleMainSudoConfirm = (password) => {
+  saveSettings(password)
 }
 
 onMounted(() => {
@@ -642,5 +672,6 @@ onBeforeUnmount(() => {
     <SiteSettingsTelegramPanel v-if="canViewDetails" v-show="activeTab === 'telegram'" :initial-config="tgConfig" :event-groups="tgEventGroups" :can-action="canAction" @updated="applySettingsPayload($event, false)" @dirty-change="tgDirty = $event" />
     <SiteSettingsHostProfilesPanel v-if="canViewDetails" v-show="activeTab === 'hosts'" v-model:profiles="hostProfiles" :host-profiles-hash="hostProfilesHash" :current-host="currentHost" :landing-options="landingOptions" :color-themes="colorThemes" :optional-modules="optionalModules" :can-action="canAction" :is-superadmin="isSuperadmin" @saved="applySettingsPayload($event, false)" />
     <SiteSettingsAuditPanel v-if="canViewDetails" v-show="activeTab === 'audit'" :audit-history="auditHistory" />
+    <SudoConfirmModal v-model:is-open="mainSudoOpen" :loading="isSaving" :error="mainSudoError" input-id="vue-settings-main-sudo-pwd" @confirm="handleMainSudoConfirm" />
   </div>
 </template>

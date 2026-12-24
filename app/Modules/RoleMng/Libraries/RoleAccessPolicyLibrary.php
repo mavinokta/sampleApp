@@ -639,4 +639,20 @@ final class RoleAccessPolicyLibrary
         return PermissionMatcher::matches('rolemng.access', $effective)
             && PermissionMatcher::matches('rolemng.action', $effective);
     }
+
+    /**
+     * Serializes `AuthGroups.matrix` read-modify-write operations under the shared advisory lock
+     * while resetting `service('settings')` so `DatabaseHandler` reads the latest committed DB row.
+     *
+     * @param callable $callback Critical-section mutation callback
+     *
+     * @return mixed Callback return value
+     */
+    public static function withAuthMatrixLock(callable $callback): mixed
+    {
+        return \Modules\ModuleMng\Libraries\ModuleSyncSetupLibrary::withAuthMatrixLock(
+            \Config\Database::connect(),
+            $callback
+        );
+    }
 }

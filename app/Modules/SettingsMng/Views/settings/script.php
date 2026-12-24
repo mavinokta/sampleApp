@@ -113,6 +113,9 @@
             secSudoModalOpen: false,
             secSudoPassword: '',
             secSudoError: '',
+            mainSudoModalOpen: false,
+            mainSudoPassword: '',
+            mainSudoError: '',
             secHelpOpen: false,
             activeSecHelpKey: '',
             hostProfiles: [],
@@ -305,7 +308,19 @@
             },
 
             /**
-             * Handles form submission locking and unblocks `beforeunload` warning.
+             * Checks whether any Sudo-protected authentication toggle changed from its loaded server value.
+             *
+             * @returns {boolean} True when `allowRegistration`, `allowGoogleLogin`, or `force2FA` changed
+             */
+            hasAuthSecurityFlagChanges() {
+                const p = this.initData || {};
+                return Boolean(this.allowRegistration) !== Boolean(p.allowRegistration)
+                    || Boolean(this.allowGoogleLogin) !== Boolean(p.allowGoogleLogin)
+                    || Boolean(this.force2FA) !== Boolean(p.force2FA);
+            },
+
+            /**
+             * Handles form submission locking, prompts for Sudo password on auth toggle changes, and unblocks `beforeunload`.
              *
              * @param {SubmitEvent} event Native submit event
              * @returns {void}
@@ -315,9 +330,37 @@
                     event.preventDefault();
                     return;
                 }
+                if (this.isSuperadmin && this.hasAuthSecurityFlagChanges() && !this.mainSudoPassword.trim()) {
+                    event.preventDefault();
+                    this.mainSudoError = '';
+                    this.mainSudoModalOpen = true;
+                    return;
+                }
                 this.ensureInvariants();
                 this.allowUnload = true;
                 this.isSubmitting = true;
+            },
+
+            /**
+             * Submits the main settings POST form after collecting the Sudo Mode confirmation password.
+             *
+             * @returns {void}
+             */
+            submitMainSudo() {
+                if (!this.mainSudoPassword || !this.mainSudoPassword.trim()) {
+                    this.mainSudoError = <?= json_encode(lang('App.sudo.required'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+                    return;
+                }
+                this.mainSudoError = '';
+                this.mainSudoModalOpen = false;
+                this.ensureInvariants();
+                this.allowUnload = true;
+                this.isSubmitting = true;
+                this.$nextTick(() => {
+                    if (this.$refs.settingsForm) {
+                        this.$refs.settingsForm.submit();
+                    }
+                });
             },
 
             /**

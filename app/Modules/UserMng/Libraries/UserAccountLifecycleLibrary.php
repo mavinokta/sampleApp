@@ -21,6 +21,25 @@ use Modules\UserMng\Models\UserModel;
 final class UserAccountLifecycleLibrary
 {
     /**
+     * Returns whether the Shield user owns a non-empty local `email_password` hash (`secret2`).
+     *
+     * Google auto-linking is restricted to password-less accounts because registration without email
+     * activation lets anyone pre-create a password account for a foreign email address.
+     *
+     * @param ShieldUser $user Shield user matched by verified email
+     *
+     * @return bool
+     */
+    public static function hasLocalPasswordCredential(ShieldUser $user): bool
+    {
+        /** @var UserIdentityModel $identityModel */
+        $identityModel = model(UserIdentityModel::class);
+        $identity      = $identityModel->getIdentityByType($user, Session::ID_TYPE_EMAIL_PASSWORD);
+
+        return $identity !== null && trim((string) ($identity->secret2 ?? '')) !== '';
+    }
+
+    /**
      * Checks whether a Shield user account is blocked from signing in (banned or admin-deactivated).
      *
      * Preserves Shield's pending activation state (`active = 0` with null status) only when an

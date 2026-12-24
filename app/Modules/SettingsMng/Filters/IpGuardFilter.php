@@ -44,11 +44,36 @@ final class IpGuardFilter implements FilterInterface
     ];
 
     /**
-     * Tracks whether the shutdown fallback listener was already registered in this request.
+     * Tracks whether the shutdown fallback listener was already registered in this PHP process.
      *
      * @var bool
      */
     private static bool $shutdownRegistered = false;
+
+    /**
+     * Active client IP for the currently executing request (cleared in `after()` and `post_system`).
+     *
+     * @var string
+     */
+    private static string $activeRequestIp = '';
+
+    /**
+     * Active normalized path for the currently executing request (cleared in `after()` and `post_system`).
+     *
+     * @var string
+     */
+    private static string $activeRequestPath = '';
+
+    /**
+     * Resets per-request shutdown tracking context (safe for FrankenPHP Worker Mode between requests).
+     *
+     * @return void
+     */
+    public static function resetRequestContext(): void
+    {
+        self::$activeRequestIp   = '';
+        self::$activeRequestPath = '';
+    }
 
     /**
      * Enforces active IP bans, Honeypot strike capture, and global GET throttling before routing.
@@ -92,7 +117,7 @@ final class IpGuardFilter implements FilterInterface
                 $policy    = SecurityPolicyLibrary::getPolicy();
                 $getLimit  = (int) ($policy['globalGetLimitPerMinute'] ?? self::GET_RATE_CAPACITY);
                 $throttler = service('throttler');
-                if ($throttler->check('throttle_get_global_' . md5($ip), $getLimit, MINUTE) === false) {
+                if ($throttler->check('throttle_get_global_' . IpStrikeBoxLibrary::subjectKey($ip), $getLimit, MINUTE) === false) {
                     $retryAfter = max(1, (int) $throttler->getTokentime());
 
                     return $this->buildTooManyRequestsResponse($request, $retryAfter, false);
@@ -101,19 +126,24 @@ final class IpGuardFilter implements FilterInterface
             }
         }
 
+        self::$activeRequestIp   = $ip;
+        self::$activeRequestPath = $path;
+
         if (! is_cli() && ! self::$shutdownRegistered) {
             self::$shutdownRegistered = true;
-            register_shutdown_function(static function () use ($ip, $path): void {
-                if (IpStrikeBoxLibrary::hasRecordedStrikeForRequest()) {
+            register_shutdown_function(static function (): void {
+                $shutdownIp   = self::$activeRequestIp;
+                $shutdownPath = self::$activeRequestPath;
+                if ($shutdownIp === '' || IpStrikeBoxLibrary::hasRecordedStrikeForRequest()) {
                     return;
                 }
 
                 try {
                     $statusCode = service('response')->getStatusCode();
                     if ($statusCode === 403) {
-                        IpStrikeBoxLibrary::recordStrike($ip, 'http_403', '/' . $path);
+                        IpStrikeBoxLibrary::recordStrike($shutdownIp, 'http_403', '/' . $shutdownPath);
                     } elseif ($statusCode === 404) {
-                        IpStrikeBoxLibrary::recordStrike($ip, 'http_404', '/' . $path);
+                        IpStrikeBoxLibrary::recordStrike($shutdownIp, 'http_404', '/' . $shutdownPath);
                     }
                 } catch (\Throwable $e) {
                 }
@@ -132,6 +162,8 @@ final class IpGuardFilter implements FilterInterface
      */
     public function after(RequestInterface $request, ResponseInterface $response, $arguments = null): void
     {
+        self::resetRequestContext();
+
         if (is_cli() || IpStrikeBoxLibrary::hasRecordedStrikeForRequest()) {
             return;
         }

@@ -26,6 +26,66 @@ final class SudoModeLibrary
     private const DEFAULT_TTL = 900;
 
     /**
+     * Site settings whose change weakens authentication (`superadmin` + Sudo Mode only).
+     *
+     * @var list<string>
+     */
+    public const AUTH_SECURITY_FLAGS = ['force2FA', 'allowRegistration', 'allowGoogleLogin'];
+
+    /**
+     * Extracts the optional inline Sudo password (`sudo_password` / `sudoPassword`) from a request payload.
+     *
+     * @param array<string, mixed> $payload Decoded JSON or POST payload
+     *
+     * @return string|null
+     */
+    public static function resolveInlinePassword(array $payload): ?string
+    {
+        $raw = $payload['sudo_password'] ?? $payload['sudoPassword'] ?? null;
+
+        return is_scalar($raw) ? (string) $raw : null;
+    }
+
+    /**
+     * Returns the standardized `SEC-05` HTTP 428 `SUDO_REQUIRED` JSON payload.
+     *
+     * @return array{success: false, error_code: string, sudoRequired: true, message: string}
+     */
+    public static function requiredPayload(): array
+    {
+        return [
+            'success'      => false,
+            'error_code'   => 'SUDO_REQUIRED',
+            'sudoRequired' => true,
+            'message'      => lang('Settings.sec_policy.sudo_required'),
+        ];
+    }
+
+    /**
+     * Lists `AUTH_SECURITY_FLAGS` whose submitted value differs from the stored value.
+     *
+     * Missing submitted keys count as `false`, mirroring `SettingsStateLibrary::persistSettings()`.
+     *
+     * @param array<string, mixed> $submitted Normalized settings payload
+     * @param array<string, mixed> $current   Current `SettingsStateLibrary::getSiteSettings()` snapshot
+     *
+     * @return list<string>
+     */
+    public static function changedAuthSecurityFlags(array $submitted, array $current): array
+    {
+        $changed = [];
+        foreach (self::AUTH_SECURITY_FLAGS as $flag) {
+            $newRaw = $submitted[$flag] ?? false;
+            $newVal = is_bool($newRaw) ? $newRaw : in_array(strtolower(trim((string) $newRaw)), ['1', 'true', 'on', 'yes'], true);
+            if ($newVal !== (bool) ($current[$flag] ?? false)) {
+                $changed[] = $flag;
+            }
+        }
+
+        return $changed;
+    }
+
+    /**
      * Resolves the active Sudo confirmation TTL in seconds (clamped 300..3600).
      *
      * @param int|null $overrideTtl Optional explicit TTL override

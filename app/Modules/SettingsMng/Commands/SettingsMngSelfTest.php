@@ -666,15 +666,12 @@ final class SettingsMngSelfTest extends BaseCommand
 
                 $expectedAudit = \Modules\ModuleMng\Libraries\ModuleManager::isInstalled('auditmng')
                     && HostProfileLibrary::isModuleAllowedForHost('auditmng');
-                $e2eOk = $csrfRes->getStatusCode() === 200
-                    && ! empty($csrfJson['success'])
-                    && $apiRes->getStatusCode() === 200
-                    && ! empty($apiJson['success'])
+                $e2eOk = $csrfRes->getStatusCode() === 200 && ! empty($csrfJson['success'])
+                    && $apiRes->getStatusCode() === 200 && ! empty($apiJson['success'])
                     && SettingsStateLibrary::isAuditMngAvailableForHost() === $expectedAudit
-                    && is_string($htmlIndexOut)
-                    && str_contains($htmlIndexOut, 'siteSettingsPage')
-                    && is_string($vueIndexOut)
-                    && str_contains($vueIndexOut, 'window.vueData');
+                    && str_contains((string) file_get_contents(APPPATH . 'Modules/SettingsMng/Libraries/CspPolicyLibrary.php'), "log_message('error', '[CSP] Violation")
+                    && is_string($htmlIndexOut) && str_contains($htmlIndexOut, 'siteSettingsPage')
+                    && is_string($vueIndexOut) && str_contains($vueIndexOut, 'window.vueData');
 
                 $this->check('SettingsController end-to-end (csrf, apiGet, index HTML & Vue) executes cleanly', $e2eOk);
             }

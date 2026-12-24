@@ -626,6 +626,7 @@ return [
         'session_expired'           => 'Ihre Google-Registrierungssitzung ist abgelaufen. Bitte fahren Sie erneut mit Google fort.',
         'account_inactive'          => 'Dieses Konto ist inaktiv oder gesperrt und kann sich nicht anmelden.',
         'link_conflict'             => 'Dieses Google-Konto ist bereits mit einem anderen Benutzer verknüpft.',
+        'link_requires_password'    => 'Für diese E-Mail existiert bereits ein passwortgeschütztes Konto. Melden Sie sich zu Ihrer Sicherheit zuerst mit Ihrem Passwort an und verknüpfen Sie Google anschließend unter Profil > Sicherheit.',
         'create_failed'             => 'Beim Erstellen Ihres Kontos ist ein unerwarteter Fehler aufgetreten. Bitte versuchen Sie es erneut.',
         'login_success'             => 'Erfolgreich mit Ihrem Google-Konto angemeldet.',
         'register_success'          => 'Ihr Konto wurde erstellt und mit Google angemeldet.',

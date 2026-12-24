@@ -156,11 +156,8 @@ final class CustomPermissionFilter implements FilterInterface
         // Return HTTP 403 JSON for API/AJAX or redirect back with flash error for web requests
         if (! $hasPermission) {
             SettingsStateLibrary::syncRuntimeLocale($request);
-            IpStrikeBoxLibrary::recordStrike(
-                (string) $request->getIPAddress(),
-                'http_403',
-                $normalizedPath
-            );
+            // Authenticated RBAC denials are per-user events; never strike the shared NAT/proxy IP
+            IpStrikeBoxLibrary::suppressStrikeForRequest();
 
             if ($isApiOrAjax) {
                 return service('response')

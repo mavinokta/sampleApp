@@ -240,4 +240,13 @@ return [
         'support_contact' => 'Support:',
         'no_access'       => 'You do not have permission to access this page.',
     ],
+
+    // Sudo Mode password re-confirmation dialog
+    'sudo' => [
+        'title'          => 'Administrator Password Confirmation (Sudo Mode)',
+        'desc'           => 'Please confirm your current password to complete this sensitive action.',
+        'password_label' => 'Current Password',
+        'confirm_btn'    => 'Confirm & Apply',
+        'required'       => 'Sudo Mode password confirmation is required for this action.',
+    ],
 ];

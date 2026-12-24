@@ -102,13 +102,46 @@ function ensureAlpineLoaded() {
 }
 
 /**
- * Parses HTML string, injects markup, registers inline scripts, and initializes Alpine.js safely.
+ * Reads the active document CSP nonce from the first nonced script element in the live DOM.
  *
- * @param {string} rawHtml       Server-rendered HTML or partial fragment markup
- * @param {boolean} allowBodyTag Allow `doc.body` fallback when mounting pre-rendered fragment HTML
+ * @returns {string} Active page nonce, or empty string when CSP nonces are not active
+ */
+function getActiveDocumentNonce() {
+  if (typeof document === 'undefined') {
+    return ''
+  }
+  const nonceSource = document.querySelector('script[nonce]')
+
+  return String(nonceSource?.nonce || nonceSource?.getAttribute('nonce') || '').trim()
+}
+
+/**
+ * Extracts the server-issued script nonce from an HTTP response CSP header.
+ *
+ * @param {Record<string, unknown>|undefined} headers Axios response headers map
+ * @returns {string} Extracted nonce value, or empty string when absent
+ */
+function extractNonceFromCspHeaders(headers) {
+  if (!headers || typeof headers !== 'object') {
+    return ''
+  }
+  const cspHeader = String(
+    headers['content-security-policy'] || headers['content-security-policy-report-only'] || ''
+  )
+  const match = cspHeader.match(/'nonce-([^']+)'/)
+
+  return match && match[1] ? String(match[1]).trim() : ''
+}
+
+/**
+ * Parses HTML string, injects markup, registers only nonce-verified inline scripts, and initializes Alpine.js safely.
+ *
+ * @param {string} rawHtml        Server-rendered HTML or partial fragment markup
+ * @param {boolean} allowBodyTag  Allow `doc.body` fallback when mounting pre-rendered fragment HTML
+ * @param {string} expectedNonce  Server-issued CSP nonce required on inline scripts when CSP nonces are active
  * @returns {Promise<void>}
  */
-async function mountParsedHtml(rawHtml, allowBodyTag = false) {
+async function mountParsedHtml(rawHtml, allowBodyTag = false, expectedNonce = '') {
   const currentSeq = ++mountSeq
   const parser = new DOMParser()
   const doc = parser.parseFromString(rawHtml || '', 'text/html')
@@ -123,9 +156,30 @@ async function mountParsedHtml(rawHtml, allowBodyTag = false) {
     return
   }
 
+  const activeNonce = getActiveDocumentNonce()
+  const trustedNonce = String(expectedNonce || '').trim()
+
+  /**
+   * Verifies that a parsed script element carries the server-issued nonce before allowing execution.
+   *
+   * @param {HTMLScriptElement} scriptEl Parsed script element
+   * @returns {boolean} True when the script is trusted for re-execution
+   */
+  const isTrustedInlineScript = (scriptEl) => {
+    if (!scriptEl.textContent) {
+      return false
+    }
+    if (activeNonce === '') {
+      return true
+    }
+    const parsedNonce = String(scriptEl.getAttribute('nonce') || '').trim()
+
+    return trustedNonce !== '' && parsedNonce !== '' && parsedNonce === trustedNonce
+  }
+
   const inlineScripts = []
   mainEl.querySelectorAll('script').forEach((s) => {
-    if (s.textContent) {
+    if (isTrustedInlineScript(s)) {
       inlineScripts.push(s.textContent)
     }
     s.remove()
@@ -138,7 +192,7 @@ async function mountParsedHtml(rawHtml, allowBodyTag = false) {
 
   if (scriptsEl) {
     scriptsEl.querySelectorAll('script').forEach((s) => {
-      if (s.textContent) {
+      if (isTrustedInlineScript(s)) {
         inlineScripts.push(s.textContent)
       }
     })
@@ -172,8 +226,6 @@ async function mountParsedHtml(rawHtml, allowBodyTag = false) {
   }
 
   try {
-    const nonceSource = document.querySelector('script[nonce]')
-    const activeNonce = nonceSource?.nonce || nonceSource?.getAttribute('nonce') || ''
     inlineScripts.forEach((code) => {
       try {
         const scriptNode = document.createElement('script')
@@ -217,7 +269,7 @@ async function loadHybridHtmlView() {
 
   if (props.html && props.html.trim() !== '') {
     try {
-      await mountParsedHtml(props.html, true)
+      await mountParsedHtml(props.html, true, getActiveDocumentNonce())
     } catch {
       fallbackError.value = true
       loading.value = false
@@ -256,7 +308,8 @@ async function loadHybridHtmlView() {
         // Ignore unparseable responseURL
       }
     }
-    await mountParsedHtml(res.data || '', false)
+    const responseNonce = extractNonceFromCspHeaders(res?.headers)
+    await mountParsedHtml(res.data || '', false, responseNonce)
   } catch (err) {
     if (isRequestCancel(err)) {
       return

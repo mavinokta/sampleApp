@@ -8,6 +8,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
 import ConfirmDeleteModal from '@/components/common/ConfirmDeleteModal.vue'
+import SudoConfirmModal from '@/components/common/SudoConfirmModal.vue'
 import { useI18n } from '@/composables/useI18n'
 import { useToast } from '@/composables/useToast'
 import { navigateTo } from '@/composables/usePageRouter'
@@ -303,21 +304,29 @@ const confirmDelete = (event, user) => {
   deleteModalOpen.value = true
 }
 
+const sudoModalOpen = ref(false)
+const sudoModalError = ref('')
+const pendingDeleteUser = ref(null)
+
 /**
- * Executes confirmed user deletion via POST and updates cached summary counters.
+ * Executes confirmed user deletion via POST with Sudo Mode support and updates cached summary counters.
+ *
+ * @param {string} [inlinePwd=''] Optional Sudo Mode confirmation password
  * @returns {Promise<void>}
  */
-const handleDeleteConfirm = async () => {
-  if (!userToDelete.value || deleting.value) {
+const handleDeleteConfirm = async (inlinePwd = '') => {
+  const targetUser = userToDelete.value || pendingDeleteUser.value
+  if (!targetUser || deleting.value) {
     return
   }
-  const targetUser = userToDelete.value
   deleting.value = true
   errorMsg.value = ''
   successMsg.value = ''
+  sudoModalError.value = ''
 
   try {
-    const res = await usermngHttp.post(USERMNG_API.delete(targetUser.id))
+    const payload = inlinePwd ? { sudo_password: inlinePwd } : {}
+    const res = await usermngHttp.post(USERMNG_API.delete(targetUser.id), payload)
     const data = res.data
     if (data && data.success) {
       users.value = users.value.filter((u) => Number(u.id) !== Number(targetUser.id))
@@ -326,7 +335,9 @@ const handleDeleteConfirm = async () => {
       summary.value = computeUserListSummaryFromRows(users.value)
       usermngMemoryCache.summary = { ...summary.value }
       deleteModalOpen.value = false
+      sudoModalOpen.value = false
       userToDelete.value = null
+      pendingDeleteUser.value = null
       successMsg.value = data.message || t('UserMng.delete_success')
       setTimeout(() => {
         successMsg.value = ''
@@ -336,8 +347,16 @@ const handleDeleteConfirm = async () => {
       errorMsg.value = (data && data.message) || t('UserMng.delete_error')
     }
   } catch (err) {
-    deleteModalOpen.value = false
+    const status = err?.response?.status
     const resp = err && err.response ? err.response.data : null
+    if (status === 428 || resp?.sudoRequired) {
+      pendingDeleteUser.value = targetUser
+      deleteModalOpen.value = false
+      sudoModalError.value = sudoModalOpen.value ? ((resp && resp.message) || t('App.sudo.required')) : ''
+      sudoModalOpen.value = true
+      return
+    }
+    deleteModalOpen.value = false
     errorMsg.value = (resp && resp.message) || t('UserMng.delete_error')
   } finally {
     deleting.value = false
@@ -667,7 +686,8 @@ const handleDeleteConfirm = async () => {
       :title="t('UserMng.delete_user')"
       :description="t('UserMng.delete_confirm')"
       :itemTitle="userToDelete ? (getUserFullName(userToDelete) !== '-' ? `${userToDelete.username} (${getUserFullName(userToDelete)})` : userToDelete.username) : ''"
-      @confirm="handleDeleteConfirm"
+      @confirm="handleDeleteConfirm()"
     />
+    <SudoConfirmModal v-model:is-open="sudoModalOpen" :loading="deleting" :error="sudoModalError" input-id="vue-usermng-delete-sudo-pwd" @confirm="handleDeleteConfirm" @close="pendingDeleteUser = null" />
   </div>
 </template>

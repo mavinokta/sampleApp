@@ -91,10 +91,10 @@ final class UserMngSelfTestHelperLibrary
             && UserAccountLifecycleLibrary::isUserBlockedFromAuth($activeEntity) === false;
         $cleanupTargets = str_contains($lifecycleSrc, 'user_email_verifications')
             && ! str_contains($lifecycleSrc, "'user_verifications'");
-        $nameMulti      = GoogleLoginController::splitFullNameForProfile('Ahmet Emre Yılmaz', 'ahmet.yilmaz');
+        $nameMulti      = GoogleLoginController::splitFullNameForProfile('Ahmet Emre YÄ±lmaz', 'ahmet.yilmaz');
         $nameSingle     = GoogleLoginController::splitFullNameForProfile('Ahmet', 'ahmet');
         $nameFallback   = GoogleLoginController::splitFullNameForProfile('', 'john.doe');
-        $nameSplitOk    = $nameMulti['first_name'] === 'Ahmet Emre' && $nameMulti['last_name'] === 'Yılmaz'
+        $nameSplitOk    = $nameMulti['first_name'] === 'Ahmet Emre' && $nameMulti['last_name'] === 'YÄ±lmaz'
             && $nameSingle['first_name'] === 'Ahmet' && $nameSingle['last_name'] === ''
             && $nameFallback['first_name'] === 'john' && $nameFallback['last_name'] === 'doe';
 
@@ -273,7 +273,18 @@ final class UserMngSelfTestHelperLibrary
                 && str_contains($locTwoFa, 'auth/a/show')
                 && $twoFaId !== null;
 
-            return $normalOk && $loginRowOk && $twoFaOk && $db->transStatus() !== false;
+            // 3) Pre-account takeover guard: auto-link only password-less accounts (`secret2 === ''`)
+            $noPwdOk = \Modules\UserMng\Libraries\UserAccountLifecycleLibrary::hasLocalPasswordCredential($probeUser) === false;
+            $idModel->where('user_id', (int) $probeUser->id)
+                ->where('type', \CodeIgniter\Shield\Authentication\Authenticators\Session::ID_TYPE_EMAIL_PASSWORD)
+                ->set('secret2', service('passwords')->hash('Selftest#' . bin2hex(random_bytes(4))))
+                ->update();
+            $pwdUser    = $um->findById((int) $probeUser->id);
+            $pwdGuardOk = $pwdUser instanceof \CodeIgniter\Shield\Entities\User
+                && \Modules\UserMng\Libraries\UserAccountLifecycleLibrary::hasLocalPasswordCredential($pwdUser) === true
+                && str_contains($ctrlSrc, "lang('UserMng.google_auth.link_requires_password')");
+
+            return $normalOk && $loginRowOk && $twoFaOk && $noPwdOk && $pwdGuardOk && $db->transStatus() !== false;
         } finally {
             $db->transRollback();
             $authCfg->actions = $origActions;

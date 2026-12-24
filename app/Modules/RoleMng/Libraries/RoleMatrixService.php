@@ -439,11 +439,11 @@ final class RoleMatrixService
             $mergedPerms   = array_values(array_unique(array_merge($permissions, $mandatory)));
             sort($mergedPerms);
 
-            $matrix             = $this->getEffectiveMatrix();
-            $matrix[$groupName] = $mergedPerms;
-
-            service('settings')->set('AuthGroups.matrix', $matrix);
-
+            RoleAccessPolicyLibrary::withAuthMatrixLock(function () use ($groupName, $mergedPerms): void {
+                $matrix             = $this->getEffectiveMatrix();
+                $matrix[$groupName] = $mergedPerms;
+                service('settings')->set('AuthGroups.matrix', $matrix);
+            });
             return $mergedPerms;
         } catch (\Throwable $e) {
             log_message('error', '[RoleMng] Failed to persist group matrix: ' . $e->getMessage());

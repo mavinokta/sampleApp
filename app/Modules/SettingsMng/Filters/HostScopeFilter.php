@@ -41,7 +41,7 @@ final class HostScopeFilter implements FilterInterface
         }
 
         $rawHost = method_exists($request, 'getServer') ? (string) $request->getServer('HTTP_HOST') : '';
-        if ($rawHost !== '' && ! HostProfileLibrary::isRequestHostAllowed($rawHost)) {
+        if (! HostProfileLibrary::isRequestHostAllowed($rawHost)) {
             $this->logBlocked($request, 'host', $rawHost, '');
 
             throw PageNotFoundException::forPageNotFound();

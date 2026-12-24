@@ -298,28 +298,59 @@ export function writeCsrfTokenToDom(hash) {
 }
 
 /**
- * Returns true when an HTTP 403 JSON payload represents an application RBAC, lock, or validation denial
- * rather than a CodeIgniter CSRF verification failure (preventing duplicate POST replays).
+ * Reads an exact HTTP header value case-insensitively without falling back to unrelated headers.
+ *
+ * @param {Headers|Record<string, any>|undefined|null} headers Response headers
+ * @param {string} targetName Exact header name to read
+ * @returns {string} Header value or empty string
+ */
+function readExactHeaderCaseInsensitive(headers, targetName) {
+  if (!headers || !targetName) {
+    return ''
+  }
+  const exact = String(targetName)
+  const lower = exact.toLowerCase()
+  if (typeof headers.get === 'function') {
+    return String(headers.get(exact) || headers.get(lower) || '').trim()
+  }
+  return String(headers[exact] || headers[lower] || '').trim()
+}
+
+/**
+ * Returns true ONLY when an HTTP 403 response carries a verified server-issued CSRF rejection signal
+ * (`X-CSRF-Rejected: 1`, `error_code: CSRF_MISMATCH`, `csrfRejected: true`, or CI4 `SecurityException` type).
+ * Prevents mutating POST/PUT/PATCH/DELETE auto-replays on WAF/proxy HTML 403s, RBAC denials, or business 403s.
  *
  * @param {unknown} data Parsed JSON response body
- * @returns {boolean} True when CSRF retry must be skipped
+ * @param {Headers|Record<string, any>|undefined|null} [headers=null] Response headers
+ * @returns {boolean} True when single-attempt CSRF refresh & retry is permitted
  */
-export function isBusinessOrPermission403(data) {
+export function isCsrfMismatch403(data, headers = null) {
+  if (data && typeof data === 'object' && (data.error_code === 'FORBIDDEN' || data.code === 'FORBIDDEN')) {
+    return false
+  }
+  if (readExactHeaderCaseInsensitive(headers, 'X-CSRF-Rejected') === '1') {
+    return true
+  }
   if (!data || typeof data !== 'object') {
     return false
   }
-  if (data.error_code === 'FORBIDDEN' || data.code === 'FORBIDDEN' || Boolean(data.forbidden) || Boolean(data.permissionDenied)) {
+  if (data.error_code === 'CSRF_MISMATCH' || data.csrfRejected === true) {
     return true
   }
-  const hasAppDenial =
-    data.success === false ||
-    data.status === 'error' ||
-    Boolean(data.conflict)
-  if (!hasAppDenial) {
-    return false
-  }
-  const rawMessage = String(data.message || data.error || data.type || '')
-  return !/csrf|disallowed|securityexception/i.test(rawMessage)
+  return String(data.type || '') === 'CodeIgniter\\Security\\Exceptions\\SecurityException'
+}
+
+/**
+ * Returns true when an HTTP 403 JSON payload represents an application RBAC, lock, or validation denial
+ * rather than a verified CodeIgniter CSRF rejection.
+ *
+ * @param {unknown} data Parsed JSON response body
+ * @param {Headers|Record<string, any>|undefined|null} [headers=null] Response headers
+ * @returns {boolean} True when CSRF retry must be skipped
+ */
+export function isBusinessOrPermission403(data, headers = null) {
+  return !isCsrfMismatch403(data, headers)
 }
 
 /**
@@ -509,7 +540,7 @@ export function setupGlobalCsrf() {
         status === 403 &&
         originalConfig &&
         !originalConfig.__csrfRetried &&
-        !isBusinessOrPermission403(error?.response?.data) &&
+        isCsrfMismatch403(error?.response?.data, error?.response?.headers) &&
         sameOrigin &&
         !SAFE_METHODS.has(String(originalConfig.method || 'get').toLowerCase())
       ) {
@@ -587,7 +618,7 @@ export function setupGlobalCsrf() {
 
     if (response.status === 403 && isUnsafe && !init?.__csrfRetried) {
       const errJson = await response.clone().json().catch(() => null)
-      if (!isBusinessOrPermission403(errJson)) {
+      if (isCsrfMismatch403(errJson, response.headers)) {
         const freshToken = await refreshCsrfToken()
         if (freshToken) {
           const nextBody = updateRequestBodyCsrfToken(init?.body, freshToken)

@@ -6,16 +6,41 @@ namespace Modules\SettingsMng\Config;
 
 use CodeIgniter\Events\Events;
 use CodeIgniter\Tasks\Scheduler;
+use Modules\MenuMng\Models\MenuModel;
+use Modules\ModuleMng\Libraries\ModuleManager;
+use Modules\SettingsMng\Filters\IpGuardFilter;
+use Modules\SettingsMng\Libraries\HostProfileLibrary;
+use Modules\SettingsMng\Libraries\IpStrikeBoxLibrary;
+use Modules\SettingsMng\Libraries\SecurityPolicyLibrary;
 use Modules\SettingsMng\Libraries\SettingsStateLibrary;
 use Modules\SettingsMng\Libraries\TelegramAlertLibrary;
+use Modules\ThemeMng\Libraries\PublicLayoutContextLibrary;
 
 /**
  * SettingsMng Core Official CodeIgniter 4 Event Listeners (`app/Modules/SettingsMng/Config/Events.php`).
  *
- * Dispatches core Shield authentication and security filter alerts (`register`, `login`,
+ * Resets per-request static state at `pre_system` / `post_system` boundaries (Worker Mode safe),
+ * dispatches core Shield authentication and security filter alerts (`register`, `login`,
  * `failedLogin`, `security.ip_banned`, `security.throttle_exceeded`, `security.host_blocked`)
- * to Telegram and registers the scheduled `settings:check-support-mail` IMAP polling task.
+ * to Telegram, and registers the scheduled `settings:check-support-mail` IMAP polling task.
  */
+Events::on('pre_system', static function (): void {
+    IpStrikeBoxLibrary::resetRequestFlag();
+    IpGuardFilter::resetRequestContext();
+    HostProfileLibrary::clearCache();
+    SecurityPolicyLibrary::resetRequestState();
+    ModuleManager::resetRequestState();
+    if (class_exists(MenuModel::class)) {
+        MenuModel::resetRequestState();
+    }
+    if (class_exists(PublicLayoutContextLibrary::class)) {
+        PublicLayoutContextLibrary::clearCache();
+    }
+}, Events::PRIORITY_HIGH);
+
+Events::on('post_system', static function (): void {
+    IpGuardFilter::resetRequestContext();
+});
 Events::on('register', static function (mixed $user): void {
     if (is_cli() || ! is_object($user)) {
         return;

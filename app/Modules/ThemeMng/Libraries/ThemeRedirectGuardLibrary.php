@@ -16,8 +16,9 @@ use Modules\SettingsMng\Libraries\HostProfileLibrary;
 final class ThemeRedirectGuardLibrary
 {
     /**
-     * Verifies that GET switcher requests are real same-origin/top-level navigations
-     * rather than browser prefetch, prerender, or cross-site subresource triggers.
+     * Verifies that GET switcher requests are real same-origin top-level navigations
+     * rather than browser prefetch, prerender, cross-site subresource triggers, or stripped-header CSRF probes.
+     * Fails closed on GET unless `Sec-Fetch-Site: same-origin` or a validated same-origin `Referer` is present.
      *
      * @param IncomingRequest $request Active HTTP request instance
      *
@@ -34,17 +35,68 @@ final class ThemeRedirectGuardLibrary
             return false;
         }
 
-        $fetchSite = strtolower(trim($request->getHeaderLine('Sec-Fetch-Site')));
-        if ($fetchSite !== '' && ! in_array($fetchSite, ['same-origin', 'same-site', 'none'], true)) {
-            return false;
-        }
-
         $fetchDest = strtolower(trim($request->getHeaderLine('Sec-Fetch-Dest')));
         if ($fetchDest !== '' && $fetchDest !== 'document') {
             return false;
         }
 
-        return true;
+        $fetchSite = strtolower(trim($request->getHeaderLine('Sec-Fetch-Site')));
+        if ($fetchSite === 'same-origin') {
+            return true;
+        }
+        if ($fetchSite !== '' && $fetchSite !== 'none') {
+            return false;
+        }
+
+        return self::hasSameOriginReferer($request);
+    }
+
+    /**
+     * Checks whether the request carries an explicit `Referer` header pointing to the active origin or configured baseURL.
+     *
+     * @param IncomingRequest $request Active HTTP request instance
+     *
+     * @return bool
+     */
+    private static function hasSameOriginReferer(IncomingRequest $request): bool
+    {
+        $referer = trim((string) $request->getHeaderLine('Referer'));
+        if ($referer === '') {
+            return false;
+        }
+
+        $parts = parse_url($referer);
+        if (! is_array($parts) || isset($parts['user']) || isset($parts['pass'])) {
+            return false;
+        }
+
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $host   = strtolower((string) ($parts['host'] ?? ''));
+        if (! in_array($scheme, ['http', 'https'], true) || $host === '') {
+            return false;
+        }
+
+        $port      = (int) ($parts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        $baseParts = parse_url(site_url('/'));
+        if (is_array($baseParts)) {
+            $baseScheme = strtolower((string) ($baseParts['scheme'] ?? 'http'));
+            $baseHost   = strtolower((string) ($baseParts['host'] ?? ''));
+            $basePort   = (int) ($baseParts['port'] ?? ($baseScheme === 'https' ? 443 : 80));
+            if ($baseHost !== '' && $host === $baseHost && $port === $basePort) {
+                return true;
+            }
+        }
+
+        $rawCurrentHost = trim((string) ($request->getServer('HTTP_HOST') ?? ''));
+        if ($rawCurrentHost !== '' && preg_match('/^([a-z0-9.-]+)(?::(\d{1,5}))?$/i', $rawCurrentHost, $m) === 1) {
+            $curHost = strtolower($m[1]);
+            $curPort = ! empty($m[2]) ? (int) $m[2] : ($scheme === 'https' ? 443 : 80);
+            if ($host === $curHost && $port === $curPort) {
+                return ! class_exists(HostProfileLibrary::class) || HostProfileLibrary::isRequestHostAllowed($rawCurrentHost);
+            }
+        }
+
+        return false;
     }
 
     /**

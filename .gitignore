@@ -66,6 +66,9 @@ writable/debugbar/*
 writable/hostprofiles/*
 !writable/hostprofiles/index.html
 
+writable/modules/*
+!writable/modules/index.html
+
 writable/*.db
 writable/*.sqlite*
 

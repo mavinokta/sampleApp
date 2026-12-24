@@ -246,12 +246,112 @@ final class SettingsSelfTestHelperLibrary
             $failures[] = 'Controller/Library contracts (SUDO_REQUIRED, expected_policy_hash, masked chatId, safe tab redirect) failed';
         }
 
+        self::verifyProxyAndIpv6StrikeKeys($failures);
+        self::verifyAuthSecuritySudoGate($failures);
         self::verifyCachePreservationRoundTrips($failures);
 
         return [
             'ok'       => $failures === [],
             'failures' => $failures,
         ];
+    }
+
+    /**
+     * Verifies `[A1]` trusted proxy parsing (`HostRegistrarCacheLibrary::resolveTrustedProxyIps()`), IPv6 `/64` and
+     * IPv4-mapped strike subject keys, and that a ban on one IPv6 interface ID covers its whole `/64`.
+     *
+     * @param list<string> $failures Collected failure messages (by reference)
+     *
+     * @return void
+     */
+    private static function verifyProxyAndIpv6StrikeKeys(array &$failures): void
+    {
+        $parsed   = HostRegistrarCacheLibrary::resolveTrustedProxyIps(
+            '10.0.0.0/8, 0.0.0.0/0, bogus, 2001:db8::/12, 2001:db8::/48, 192.168.1.10, 10.1.1.1/x',
+            'X-Real-IP'
+        );
+        $expected = [
+            '10.0.0.0/8'    => 'X-Real-IP',
+            '2001:db8::/48' => 'X-Real-IP',
+            '192.168.1.10'  => 'X-Real-IP',
+        ];
+        $badHdr   = HostRegistrarCacheLibrary::resolveTrustedProxyIps('10.0.0.1', "X-Bad\r\nInjected");
+        $appProxy = config('App')->proxyIPs;
+        if ($parsed !== $expected || $badHdr !== ['10.0.0.1' => 'X-Forwarded-For'] || ! is_array($appProxy) || is_int(array_key_first($appProxy) ?? '')) {
+            $failures[] = '[A1] HostRegistrarCacheLibrary::resolveTrustedProxyIps rejected/accepted unexpected entries';
+        }
+
+        $sameNet  = IpStrikeBoxLibrary::subjectKey('2001:db8:1:2::1') === IpStrikeBoxLibrary::subjectKey('2001:db8:1:2:ffff:ffff:ffff:ffff');
+        $otherNet = IpStrikeBoxLibrary::subjectKey('2001:db8:1:2::1') !== IpStrikeBoxLibrary::subjectKey('2001:db8:1:3::1');
+        $mapped   = IpStrikeBoxLibrary::subjectKey('::ffff:203.0.113.5') === IpStrikeBoxLibrary::subjectKey('203.0.113.5');
+        $v4Split  = IpStrikeBoxLibrary::subjectKey('203.0.113.5') !== IpStrikeBoxLibrary::subjectKey('203.0.113.6');
+        if (! $sameNet || ! $otherNet || ! $mapped || ! $v4Split) {
+            $failures[] = '[A1] IpStrikeBoxLibrary::subjectKey IPv6 /64 or IPv4-mapped keying failed';
+        }
+
+        $probeIp = '2001:db8:77:1::10';
+        try {
+            IpStrikeBoxLibrary::unblockIp($probeIp);
+            IpStrikeBoxLibrary::banIp($probeIp, 'selftest_v6', 1, '/selftest', 120);
+            if (IpStrikeBoxLibrary::isBlocked('2001:db8:77:1:abcd::99') === null || IpStrikeBoxLibrary::isBlocked('2001:db8:77:2::10') !== null) {
+                $failures[] = '[A1] IPv6 ban did not cover the /64 prefix or leaked into a neighbour /64';
+            }
+        } finally {
+            IpStrikeBoxLibrary::unblockIp($probeIp);
+        }
+    }
+
+    /**
+     * Verifies `[A6]` auth-security toggle gating: flag diff detection, non-superadmin `403 FORBIDDEN`,
+     * unconfirmed superadmin `428 SUDO_REQUIRED`, and unchanged flags passing through untouched.
+     *
+     * @param list<string> $failures Collected failure messages (by reference)
+     *
+     * @return void
+     */
+    private static function verifyAuthSecuritySudoGate(array &$failures): void
+    {
+        $current = ['force2FA' => false, 'allowRegistration' => true, 'allowGoogleLogin' => true];
+        $diffOk  = SudoModeLibrary::changedAuthSecurityFlags(['force2FA' => '0', 'allowRegistration' => 'on', 'allowGoogleLogin' => true], $current) === []
+            && SudoModeLibrary::changedAuthSecurityFlags(['force2FA' => '1', 'allowRegistration' => '1'], $current) === ['force2FA', 'allowGoogleLogin']
+            && SudoModeLibrary::resolveInlinePassword(['sudoPassword' => 'x']) === 'x'
+            && SudoModeLibrary::resolveInlinePassword(['sudo_password' => ['x']]) === null
+            && (SudoModeLibrary::requiredPayload()['error_code'] ?? '') === 'SUDO_REQUIRED';
+        if (! $diffOk) {
+            $failures[] = '[A6] SudoModeLibrary auth-security flag diff / payload helpers failed';
+        }
+
+        $origReq = service('request');
+        try {
+            $mockReq = \Config\Services::incomingrequest(null, false);
+            \Config\Services::injectMock('request', $mockReq);
+            \Config\Services::resetSingle('security');
+            $ctrl = new \Modules\SettingsMng\Controllers\SettingsController();
+            $ctrl->initController($mockReq, service('response'), service('logger'));
+            $guard    = (new \ReflectionMethod($ctrl, 'guardAuthSecurityChanges'))->getClosure($ctrl);
+            $weakened = ['force2FA' => false, 'allowRegistration' => true, 'allowGoogleLogin' => true];
+            $strict   = ['force2FA' => true, 'allowRegistration' => true, 'allowGoogleLogin' => true];
+            $nobody   = new \CodeIgniter\Shield\Entities\User(['id' => 999999991]);
+            $resSame  = $guard($nobody, $strict, $strict, [], null);
+            $resDeny  = $guard($nobody, $weakened, $strict, [], null);
+            $denyCode = $resDeny?->getStatusCode();
+            $superId  = (int) (db_connect()->table(config('Auth')->tables['groups_users'] ?? 'shield_auth_groups_users')
+                ->select('user_id')->where('group', 'superadmin')->get(1)->getRow()->user_id ?? 0);
+            $superUsr = $superId > 0 ? auth()->getProvider()->findById($superId) : null;
+            $resSudo  = $superUsr !== null ? $guard($superUsr, $weakened, $strict, [], null) : null;
+            $sudoOk   = $superUsr === null || ($resSudo !== null && $resSudo->getStatusCode() === 428);
+            if ($resSame !== null || $denyCode !== 403 || ! $sudoOk) {
+                $failures[] = '[A6] SettingsController::guardAuthSecurityChanges did not enforce superadmin + Sudo Mode (same='
+                    . ($resSame === null ? 'null' : (string) $resSame->getStatusCode()) . ', deny='
+                    . (string) ($denyCode ?? 'null') . ', sudo='
+                    . ($resSudo === null ? 'null' : (string) $resSudo->getStatusCode()) . ')';
+            }
+        } catch (\Throwable $e) {
+            $failures[] = '[A6] Auth-security Sudo gate threw: ' . $e->getMessage();
+        } finally {
+            \Config\Services::injectMock('request', $origReq);
+            \Config\Services::resetSingle('security');
+        }
     }
 
     /**
@@ -350,6 +450,53 @@ final class SettingsSelfTestHelperLibrary
         $postPos  = strpos($tgSrc, 'self::postTelegramMessage($token');
         if ($claimPos === false || $postPos === false || $claimPos > $postPos) {
             $failures[] = 'TelegramAlertLibrary::dispatch must claim cooldown cache before outbound HTTP post';
+        }
+
+        // Verify A11/A12/A13 hardening: empty Host rejection, tokenRandomize, pre_system reset & CsrfProtectionFilter 403 signal
+        if (HostProfileLibrary::isRequestHostAllowed('') !== false) {
+            $failures[] = 'HostProfileLibrary::isRequestHostAllowed must reject empty Host header';
+        }
+        if (! (bool) (config('Security')->tokenRandomize ?? false)) {
+            $failures[] = 'Config\\Security::$tokenRandomize must be true via SettingsMng Registrar';
+        }
+        IpStrikeBoxLibrary::suppressStrikeForRequest();
+        Events::trigger('pre_system');
+        if (IpStrikeBoxLibrary::hasRecordedStrikeForRequest()) {
+            $failures[] = 'pre_system listener did not reset IpStrikeBoxLibrary request flag for Worker Mode';
+        }
+
+        $origReq = service('request');
+        try {
+            $badCsrfReq = \Config\Services::incomingrequest(null, false);
+            $badCsrfReq->setMethod('POST');
+            $badCsrfReq->setHeader('X-Requested-With', 'XMLHttpRequest');
+            $badCsrfReq->setHeader('Accept', 'application/json');
+            \Config\Services::injectMock('request', $badCsrfReq);
+            \Config\Services::resetSingle('security');
+            $badCsrfReq->setHeader(csrf_header(), 'invalid-csrf-token-selftest');
+
+            $h1 = (string) csrf_hash();
+            $h2 = (string) csrf_hash();
+            if (strlen($h1) !== 64 || $h1 === $h2) {
+                $failures[] = 'CSRF tokenRandomize did not produce distinct 64-hex masked tokens';
+            }
+
+            $csrfFilter = new \Modules\SettingsMng\Filters\CsrfProtectionFilter();
+            $csrfRes    = $csrfFilter->before($badCsrfReq);
+            $csrfJson   = $csrfRes !== null ? json_decode((string) $csrfRes->getBody(), true) : null;
+            if (
+                $csrfRes === null
+                || $csrfRes->getStatusCode() !== 403
+                || $csrfRes->getHeaderLine('X-CSRF-Rejected') !== '1'
+                || ($csrfJson['error_code'] ?? '') !== 'CSRF_MISMATCH'
+                || empty($csrfJson['csrfRejected'])
+            ) {
+                $failures[] = 'CsrfProtectionFilter must emit 403 + X-CSRF-Rejected: 1 + CSRF_MISMATCH on AJAX CSRF failure';
+            }
+        } finally {
+            \Config\Services::injectMock('request', $origReq);
+            \Config\Services::resetSingle('security');
+            \Config\Services::resetSingle('response');
         }
     }
 

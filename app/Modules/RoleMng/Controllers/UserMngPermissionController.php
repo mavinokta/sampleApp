@@ -12,6 +12,7 @@ use Modules\RoleMng\Libraries\RoleAccessPolicyLibrary;
 use Modules\RoleMng\Libraries\RoleMatrixPayloadLibrary;
 use Modules\RoleMng\Libraries\RoleMatrixService;
 use Modules\RoleMng\Validation\RoleMngValidation;
+use Modules\SettingsMng\Libraries\SudoModeLibrary;
 use Modules\ThemeMng\Controllers\WebBaseController;
 use Modules\UserMng\Models\UserModel;
 use Psr\Log\LoggerInterface;
@@ -116,6 +117,28 @@ final class UserMngPermissionController extends WebBaseController
     }
 
     /**
+     * Enforces a fresh Sudo Mode confirmation (`SEC-05`, `[A6]`) before privilege mutations,
+     * accepting an inline `sudo_password` and emitting HTTP 428 `SUDO_REQUIRED` for JSON clients.
+     *
+     * @param array<string, mixed> $input        Decoded JSON or POST payload
+     * @param string               $fallbackPath Fallback path segment for non-AJAX redirects
+     *
+     * @return ResponseInterface|null Null when the mutation may proceed
+     */
+    private function requireSudo(array $input, string $fallbackPath): ?ResponseInterface
+    {
+        if (SudoModeLibrary::ensureConfirmedOrVerify(SudoModeLibrary::resolveInlinePassword($input))) {
+            return null;
+        }
+
+        if ($this->wantsJsonResponse()) {
+            return $this->csrfJsonResponse(SudoModeLibrary::requiredPayload(), 428);
+        }
+
+        return $this->safeRedirectBack($fallbackPath)->with('error', lang('Settings.sec_policy.sudo_required'));
+    }
+
+    /**
      * Returns the current CSRF token information as JSON (`GET /rolemng/csrf`).
      *
      * @return ResponseInterface
@@ -216,6 +239,11 @@ final class UserMngPermissionController extends WebBaseController
                     return $this->respondForbidden(lang('RoleMng.no_permission'), 'usermng/edit/' . (int) $userId);
                 }
             }
+        }
+
+        $sudoGate = $this->requireSudo($input, 'usermng/edit/' . (int) $userId);
+        if ($sudoGate !== null) {
+            return $sudoGate;
         }
 
         try {
@@ -420,6 +448,11 @@ final class UserMngPermissionController extends WebBaseController
             $deniedMsg = $editPolicy['reason'] !== '' ? $editPolicy['reason'] : lang('RoleMng.no_permission');
 
             return $this->respondForbidden($deniedMsg);
+        }
+
+        $sudoGate = $this->requireSudo($input, 'rolemng');
+        if ($sudoGate !== null) {
+            return $sudoGate;
         }
 
         $matrixService  = new RoleMatrixService();

@@ -393,12 +393,15 @@ final class AppCheck extends BaseCommand
         if ((int) (config('AuthToken')->unusedTokenLifetime ?? (YEAR + 1)) > (30 * DAY)) {
             $missing[] = 'AuthToken::$unusedTokenLifetime<=30d';
         }
+        if (! (bool) (config('Security')->tokenRandomize ?? false)) {
+            $missing[] = 'Security::$tokenRandomize';
+        }
 
         return [
             'check'  => '10. OWASP Security Filters',
             'status' => $missing === [] ? 'PASS' : 'WARN',
             'detail' => $missing === []
-                ? 'csrf, legal_register_guard, invalidchars, secureheaders, throttle, host_scope, ip_guard, csp_guard, traceMask, 30d PAT active'
+                ? 'csrf, tokenRandomize, legal_register_guard, invalidchars, secureheaders, throttle, host_scope, ip_guard, csp_guard, traceMask, 30d PAT active'
                 : 'Missing hardening: ' . implode(', ', $missing),
         ];
     }

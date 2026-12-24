@@ -7,6 +7,7 @@
  */
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
+import SudoConfirmModal from '@/components/common/SudoConfirmModal.vue'
 import RoleMngMatrixEditorPanel from './RoleMngMatrixEditorPanel.vue'
 import RoleMngMembersAndDirectPanel from './RoleMngMembersAndDirectPanel.vue'
 import { useI18n } from '@/composables/useI18n'
@@ -14,19 +15,13 @@ import { useToast } from '@/composables/useToast'
 import rolemngHttp, { isRoleMngCancel } from '../utils/rolemngHttp'
 import { ROLEMNG_API } from '../utils/rolemngApi'
 import {
-  normalizeRoleMngTab,
-  arePermissionSetsEqual,
-  filterRoleGroups,
-  filterPermissionGroupsMap,
-  toggleCategorySelection,
-  collectAllPermissionNames,
-  clearEditablePermissionNames,
-  createRoleMngMemoryCache,
-  hydrateRoleMngCacheFromSsr,
-  syncRoleMngMemoryCache
+  normalizeRoleMngTab, arePermissionSetsEqual, filterRoleGroups, filterPermissionGroupsMap,
+  toggleCategorySelection, collectAllPermissionNames, clearEditablePermissionNames,
+  createRoleMngMemoryCache, hydrateRoleMngCacheFromSsr, syncRoleMngMemoryCache
 } from '../utils/rolemngHelpers'
 
 const rolemngMemoryCache = createRoleMngMemoryCache()
+const sudoModal = reactive({ open: false, error: '' })
 
 let activeRevalidateController = null
 let activeMembersController = null
@@ -378,22 +373,28 @@ const fetchGroupsInBackground = async () => {
 }
 
 /**
- * Persists the selected permissions matrix via `rolemngHttp.post` with optimistic lock verification.
+ * Persists the selected permissions matrix via `rolemngHttp.post` with optimistic lock and Sudo Mode verification.
  *
+ * @param {string} [inlinePwd=''] Optional Sudo Mode confirmation password
  * @returns {Promise<void>}
  */
-const saveGroup = async () => {
+const saveGroup = async (inlinePwd = '') => {
   if (!canEditSelectedGroup.value || !selectedGroup.value?.name || saving.value) {
     return
   }
   saving.value = true
+  sudoModal.error = ''
   try {
     const formData = new FormData()
     formData.append('name', selectedGroup.value.name)
     formData.append('expected_matrix_hash', String(groupMatrixHashes.value?.[selectedGroup.value.name] || ''))
+    if (inlinePwd) {
+      formData.append('sudo_password', inlinePwd)
+    }
     selectedPermissions.value.forEach((perm) => formData.append('permissions[]', perm))
     const { data } = await rolemngHttp.post(ROLEMNG_API.saveGroup, formData)
     if (data && data.success) {
+      sudoModal.open = false
       const synced = Array.isArray(data.savedPermissions) ? [...data.savedPermissions] : [...selectedPermissions.value]
       selectedPermissions.value = synced
       groupMatrix.value[selectedGroup.value.name] = [...synced]
@@ -404,6 +405,11 @@ const saveGroup = async () => {
     }
   } catch (err) {
     const respData = err?.response?.data
+    if (err?.response?.status === 428 || respData?.sudoRequired) {
+      sudoModal.error = sudoModal.open ? (respData?.message || t('App.sudo.required')) : ''
+      sudoModal.open = true
+      return
+    }
     if ((err?.response?.status === 409 || respData?.conflict) && respData) {
       applyMutationResponseData(respData)
       selectedPermissions.value = [...(groupMatrix.value[selectedGroup.value.name] || [])]
@@ -687,5 +693,6 @@ onBeforeUnmount(() => {
       @close-confirm-modal="closeConfirmModal"
       @execute-confirm="executeConfirmAction"
     />
+    <SudoConfirmModal v-model:is-open="sudoModal.open" :loading="saving" :error="sudoModal.error" input-id="vue-rolemng-sudo-pwd" @confirm="saveGroup" />
   </div>
 </template>

@@ -71,6 +71,17 @@ final class MenuModel extends Model
     protected static array $userTreeCache = [];
 
     /**
+     * Resets only in-memory per-request static caches (safe for FrankenPHP Worker Mode).
+     *
+     * @return void
+     */
+    public static function resetRequestState(): void
+    {
+        self::$userTreeCache = [];
+        MenuLocalizer::resetRequestState();
+    }
+
+    /**
      * Clear in-memory menu tree cache after mutations.
      *
      * @return void

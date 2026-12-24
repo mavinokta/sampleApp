@@ -197,8 +197,12 @@ final class UserMngSelfTest extends BaseCommand
         $csrfBefore    = (array) ($filtersConfig->filters['csrf']['before'] ?? []);
         $regGuardPaths = (array) ($filtersConfig->filters['legal_register_guard']['before'] ?? []);
         $regGuardAlias = $filtersConfig->aliases['legal_register_guard'] ?? null;
+        $filterKeys    = array_keys($filtersConfig->filters);
+        $ratesPos      = array_search('auth-rates', $filterKeys, true);
+        $activeAuthPos = array_search('active_account_auth', $filterKeys, true);
+        $activeFilterSrc = (string) file_get_contents(APPPATH . 'Modules/UserMng/Filters/ActiveAccountAuthFilter.php');
         $this->check(
-            'UserMng Registrar::Filters() enforces CSRF, active_account_auth & auth-rates on Shield auth routes',
+            'UserMng Registrar::Filters() enforces CSRF -> auth-rates -> active_account_auth order and anti-enumeration on magic-link/forgot-password',
             in_array('login', $csrfBefore, true)
                 && in_array('login/*', $csrfBefore, true)
                 && ! in_array('register', $csrfBefore, true)
@@ -206,6 +210,10 @@ final class UserMngSelfTest extends BaseCommand
                 && $regGuardAlias === [CSRF::class, LegalConsentFilter::class]
                 && in_array('register', $regGuardPaths, true)
                 && in_array('register/*', $regGuardPaths, true)
+                && $ratesPos !== false
+                && $activeAuthPos !== false
+                && $ratesPos < $activeAuthPos
+                && str_contains($activeFilterSrc, "setting('Auth.views')['magic-link-message']")
                 && in_array('forgot-password', (array) ($filtersConfig->filters['active_account_auth']['before'] ?? []), true)
                 && ! in_array('sifremi-unuttum', (array) ($filtersConfig->filters['active_account_auth']['before'] ?? []), true)
                 && ! in_array('auth/*', (array) ($filtersConfig->filters['auth-rates']['before'] ?? []), true)
@@ -609,6 +617,14 @@ final class UserMngSelfTest extends BaseCommand
         $this->check(
             'GoogleLoginController: Shield Email2FA (Site.force2FA), loginRedirect(), LoginModel & zero redirect()->back() verified',
             UserMngSelfTestHelperLibrary::verifyGoogleLoginSecurityContracts($um)
+        );
+        $secCtrlSrc  = (string) file_get_contents(APPPATH . 'Modules/UserMng/Controllers/UserMngSecurityController.php');
+        $listCtrlSrc = (string) file_get_contents(APPPATH . 'Modules/UserMng/Controllers/UserMngListController.php');
+        $this->check(
+            '[A6] Admin password reset (non-self) and account delete enforce Sudo Mode (428 SUDO_REQUIRED)',
+            str_contains($secCtrlSrc, '} elseif (! SudoModeLibrary::ensureConfirmedOrVerify(SudoModeLibrary::resolveInlinePassword($rawPayload)))')
+                && str_contains($listCtrlSrc, 'SudoModeLibrary::ensureConfirmedOrVerify(SudoModeLibrary::resolveInlinePassword($this->readJsonOrPostPayload()))')
+                && substr_count($secCtrlSrc . $listCtrlSrc, 'SudoModeLibrary::requiredPayload(), 428') === 2
         );
 
         CLI::newLine();

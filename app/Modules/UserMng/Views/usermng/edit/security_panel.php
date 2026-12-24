@@ -111,7 +111,7 @@ $logsList = is_array($auditHistory ?? null) ? $auditHistory : [];
    </div>
 
    <?php if (! $isReadOnly): ?>
-    <form action="<?= esc(site_url('usermng/changepassword/' . (int) $uId), 'attr') ?>" method="post" @submit="handleSecurityFormSubmit($event)" class="space-y-4 surface-box self-start">
+    <form x-ref="securityForm" action="<?= esc(site_url('usermng/changepassword/' . (int) $uId), 'attr') ?>" method="post" @submit.prevent="if (newPassword === confirmPassword) submitSudoProtectedForm('securityForm', 'securitySubmitting')" class="space-y-4 surface-box self-start">
      <?= csrf_field() ?>
      <h4 class="text-xs font-bold text-ld uppercase tracking-wider flex items-center gap-2 border-b border-ld pb-3">
       <i class="pi pi-key text-primary"></i> <?= esc(lang('UserMng.security.change_password')) ?>
