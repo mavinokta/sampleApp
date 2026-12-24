@@ -543,10 +543,17 @@ final class ModuleMngSelfTestHelperLibrary
                     && (isset($logIdx['idx_logs_user_created']) || isset($logIdx[$db->DBPrefix . 'idx_logs_user_created']));
             }
 
+            ModuleDiscoveryLibrary::markDbUnavailableForRequest();
+            $dbNegMarked = ModuleDiscoveryLibrary::isDbUnavailableForRequest() === true;
+            ModuleManager::resetRequestState();
+            $dbNegReset  = ModuleDiscoveryLibrary::isDbUnavailableForRequest() === false;
+
             $pkg3Ok = ! ModuleDiscoveryLibrary::isCoreModuleFolder('EvilOptionalMod')
                 && ModuleDiscoveryLibrary::isCoreModuleFolder('SettingsMng')
                 && str_ends_with(str_replace('\\', '/', ModuleDiscoveryLibrary::enabledCacheFilePath()), '/modules/enabled_modules_map.json')
-                && ModuleSyncSetupLibrary::resolveExclusiveModuleWildcards('fake_opt', ['admin.reports', 'settings.custom', 'fake_opt.access']) === ['fake_opt.*'];
+                && ModuleSyncSetupLibrary::resolveExclusiveModuleWildcards('fake_opt', ['admin.reports', 'settings.custom', 'fake_opt.access']) === ['fake_opt.*']
+                && $dbNegMarked
+                && $dbNegReset;
 
             $tasksOk = Events::listeners('tasks.schedule') !== [];
             $ok      = $locatorOk && $matrixOk && $filtersOk && $exceptionsOk && $registrarCoreOk && $stockVendorOk && $urlGuardOk && $apiV1Ok && $apiV1Count >= 9 && $tasksOk && $schemaHardOk && $pkg3Ok;

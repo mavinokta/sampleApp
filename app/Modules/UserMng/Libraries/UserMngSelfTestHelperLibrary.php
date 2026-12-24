@@ -284,7 +284,22 @@ final class UserMngSelfTestHelperLibrary
                 && \Modules\UserMng\Libraries\UserAccountLifecycleLibrary::hasLocalPasswordCredential($pwdUser) === true
                 && str_contains($ctrlSrc, "lang('UserMng.google_auth.link_requires_password')");
 
-            return $normalOk && $loginRowOk && $twoFaOk && $noPwdOk && $pwdGuardOk && $db->transStatus() !== false;
+            // 4) C13: Shield per-request recordActiveDate disabled + ActiveDateThrottleFilter throttles at 300s
+            $filtersCfg      = config('Filters');
+            $c13RegistrarOk  = (bool) ($authCfg->recordActiveDate ?? true) === false
+                && isset($filtersCfg->aliases['active_date_throttle'])
+                && in_array('*', (array) ($filtersCfg->filters['active_date_throttle']['after'] ?? []), true);
+            $throttleFilter  = new \Modules\UserMng\Filters\ActiveDateThrottleFilter();
+            $mockSession->remove(\Modules\UserMng\Filters\ActiveDateThrottleFilter::SESSION_STAMP_KEY);
+            $mockSession->set($sessionField, ['id' => (int) $probeUser->id]);
+            \Config\Services::resetSingle('auth');
+            $throttleFilter->after($mockReq, service('response'), ['selftest_active_date']);
+            $stamp1 = (int) ($mockSession->get(\Modules\UserMng\Filters\ActiveDateThrottleFilter::SESSION_STAMP_KEY) ?? 0);
+            $throttleFilter->after($mockReq, service('response'), ['selftest_active_date']);
+            $stamp2 = (int) ($mockSession->get(\Modules\UserMng\Filters\ActiveDateThrottleFilter::SESSION_STAMP_KEY) ?? 0);
+            $c13Ok  = $c13RegistrarOk && $stamp1 > 0 && $stamp2 === $stamp1;
+
+            return $normalOk && $loginRowOk && $twoFaOk && $noPwdOk && $pwdGuardOk && $c13Ok && $db->transStatus() !== false;
         } finally {
             $db->transRollback();
             $authCfg->actions = $origActions;

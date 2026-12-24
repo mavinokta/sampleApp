@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\UserMng\Config;
 
 use Modules\UserMng\Filters\ActiveAccountAuthFilter;
+use Modules\UserMng\Filters\ActiveDateThrottleFilter;
 use Modules\UserMng\Libraries\ComplexityValidator;
 use Modules\UserMng\Models\UserModel;
 
@@ -42,7 +43,7 @@ final class Registrar
      * `Config\Auth` without modifying stock Shield `Auth.php`. Runtime registration/2FA toggles are persisted by
      * `SettingsStateLibrary` as official Shield settings (`setting('Auth.allowRegistration')`, `setting('Auth.actions')`).
      *
-     * @return array{views: array<string, string>, passwordValidators: list<class-string>, userProvider: class-string, tables: array<string, string>}
+     * @return array{views: array<string, string>, passwordValidators: list<class-string>, userProvider: class-string, recordActiveDate: bool, tables: array<string, string>}
      */
     public static function Auth(): array
     {
@@ -60,8 +61,9 @@ final class Registrar
             'passwordValidators' => [
                 ComplexityValidator::class,
             ],
-            'userProvider' => UserModel::class,
-            'tables'       => [
+            'userProvider'     => UserModel::class,
+            'recordActiveDate' => false,
+            'tables'           => [
                 'users'             => 'shield_users',
                 'identities'        => 'shield_auth_identities',
                 'logins'            => 'shield_auth_logins',
@@ -76,7 +78,7 @@ final class Registrar
     /**
      * Registers filter aliases plus CSRF, rate-limit, active-account, and Honeypot filter protection for Shield authentication routes via `Config\Filters`.
      *
-     * @return array{aliases: array<string, class-string>, filters: array{csrf: array{before: list<string>}, auth-rates: array{before: list<string>}, active_account_auth: array{before: list<string>}, honeypot: array{before: list<string>, after: list<string>}}}
+     * @return array{aliases: array<string, class-string>, filters: array{csrf: array{before: list<string>}, auth-rates: array{before: list<string>}, active_account_auth: array{before: list<string>}, honeypot: array{before: list<string>, after: list<string>}, active_date_throttle: array{after: list<string>}}}
      */
     public static function Filters(): array
     {
@@ -108,7 +110,8 @@ final class Registrar
 
         return [
             'aliases' => [
-                'active_account_auth' => ActiveAccountAuthFilter::class,
+                'active_account_auth'  => ActiveAccountAuthFilter::class,
+                'active_date_throttle' => ActiveDateThrottleFilter::class,
             ],
             'filters' => [
                 'csrf' => [
@@ -129,6 +132,9 @@ final class Registrar
                 'honeypot' => [
                     'before' => $honeypotAuthRoutes,
                     'after'  => $honeypotAuthRoutes,
+                ],
+                'active_date_throttle' => [
+                    'after' => ['*'],
                 ],
             ],
         ];

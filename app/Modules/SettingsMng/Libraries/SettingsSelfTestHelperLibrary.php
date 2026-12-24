@@ -498,6 +498,24 @@ final class SettingsSelfTestHelperLibrary
             \Config\Services::resetSingle('security');
             \Config\Services::resetSingle('response');
         }
+
+        // Verify B7 hardening: forged ci_session cookie cannot pass FileHandler existence guard
+        $ipGuardSrc = (string) file_get_contents(APPPATH . 'Modules/SettingsMng/Filters/IpGuardFilter.php');
+        if (! str_contains($ipGuardSrc, '$isRecoveryPath && IpStrikeBoxLibrary::isCurrentActorExemptSuperadmin()')) {
+            $failures[] = 'IpGuardFilter::before must short-circuit recovery path before checking superadmin session';
+        }
+        $origReqB7 = service('request');
+        try {
+            $forgedReq  = \Config\Services::incomingrequest(null, false);
+            $cookieName = (string) (config('Session')->cookieName ?: 'ci_session');
+            $forgedReq->setGlobal('cookie', [$cookieName => 'not-a-valid-hex-session-id-999']);
+            \Config\Services::injectMock('request', $forgedReq);
+            if (IpStrikeBoxLibrary::isCurrentActorExemptSuperadmin() !== false) {
+                $failures[] = 'IpStrikeBoxLibrary::isCurrentActorExemptSuperadmin must reject forged session cookie';
+            }
+        } finally {
+            \Config\Services::injectMock('request', $origReqB7);
+        }
     }
 
     /**

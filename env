@@ -40,6 +40,9 @@
 # Catch-all ranges (IPv4 mask < 8, IPv6 mask < 16) are rejected.
 # TRUSTED_PROXY_IPS = '10.0.0.0/8,172.16.0.0/12'
 # TRUSTED_PROXY_HEADER = 'X-Forwarded-For'
+# Set true when deployed behind a reverse proxy/CDN or multi-node cluster (`app:check --production`):
+# APP_BEHIND_PROXY = false
+# APP_MULTI_SERVER = false
 
 #--------------------------------------------------------------------
 # DATABASE

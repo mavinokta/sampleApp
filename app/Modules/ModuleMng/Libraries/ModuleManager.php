@@ -86,6 +86,7 @@ final class ModuleManager
         self::$enabledLookupCache   = null;
         self::$rawSystemModulesRows = null;
         self::$isResolvingEnabled   = false;
+        ModuleDiscoveryLibrary::resetRequestState();
         ModuleAddTabsLibrary::clearShieldUsersCache();
     }
 
@@ -279,6 +280,10 @@ final class ModuleManager
             } catch (\Throwable $e) {
             }
 
+            if (ModuleDiscoveryLibrary::isDbUnavailableForRequest()) {
+                return false;
+            }
+
             self::$isResolvingEnabled = true;
 
             try {
@@ -288,6 +293,8 @@ final class ModuleManager
                 self::$enabledLookupCache = $lookup;
                 ModuleDiscoveryLibrary::writeEnabledLookupCacheFile($lookup);
             } catch (\Throwable $e) {
+                ModuleDiscoveryLibrary::markDbUnavailableForRequest();
+
                 return false;
             } finally {
                 self::$isResolvingEnabled = false;

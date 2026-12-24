@@ -95,8 +95,11 @@ final class IpGuardFilter implements FilterInterface
 
         $ban = IpStrikeBoxLibrary::isBlocked($ip);
         if ($ban !== null) {
-            $isSuperAdminRecovery = IpStrikeBoxLibrary::isCurrentActorExemptSuperadmin()
-                && (str_starts_with($path, 'auditmng') || str_starts_with($path, 'settings') || str_starts_with($path, 'login') || str_starts_with($path, 'logout'));
+            $isRecoveryPath       = str_starts_with($path, 'auditmng')
+                || str_starts_with($path, 'settings')
+                || str_starts_with($path, 'login')
+                || str_starts_with($path, 'logout');
+            $isSuperAdminRecovery = $isRecoveryPath && IpStrikeBoxLibrary::isCurrentActorExemptSuperadmin();
 
             if (! $isSuperAdminRecovery) {
                 return $this->buildTooManyRequestsResponse($request, (int) ($ban['retry_after'] ?? 60), true);

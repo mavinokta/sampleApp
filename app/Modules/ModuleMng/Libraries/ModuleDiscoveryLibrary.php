@@ -49,6 +49,43 @@ final class ModuleDiscoveryLibrary
     private static ?string $viteManifestRaw = null;
 
     /**
+     * Per-request DB-outage negative cache flag preventing repeated reconnect timeouts.
+     *
+     * @var bool
+     */
+    private static bool $dbUnavailableForRequest = false;
+
+    /**
+     * Returns whether database connectivity already failed during the current request.
+     *
+     * @return bool
+     */
+    public static function isDbUnavailableForRequest(): bool
+    {
+        return self::$dbUnavailableForRequest;
+    }
+
+    /**
+     * Marks database connectivity as unavailable for the remainder of the current request.
+     *
+     * @return void
+     */
+    public static function markDbUnavailableForRequest(): void
+    {
+        self::$dbUnavailableForRequest = true;
+    }
+
+    /**
+     * Resets per-request static caches (safe for FrankenPHP Worker Mode between requests).
+     *
+     * @return void
+     */
+    public static function resetRequestState(): void
+    {
+        self::$dbUnavailableForRequest = false;
+    }
+
+    /**
      * Checks whether a folder name or module key belongs to the mandatory core module set.
      * Acts as the single canonical source of truth preventing drop-in manifest `isCore` self-elevation.
      *
@@ -298,6 +335,10 @@ final class ModuleDiscoveryLibrary
      */
     public static function warmEnabledLookupCache(array $coreModules): ?array
     {
+        if (self::$dbUnavailableForRequest) {
+            return null;
+        }
+
         try {
             $db = \Config\Database::connect();
             if (! $db->tableExists('systemmodules')) {
@@ -309,6 +350,8 @@ final class ModuleDiscoveryLibrary
 
             return $lookup;
         } catch (\Throwable $e) {
+            self::$dbUnavailableForRequest = true;
+
             return null;
         }
     }

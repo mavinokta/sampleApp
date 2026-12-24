@@ -105,6 +105,8 @@ final class AppCheck extends BaseCommand
             $checks[] = $this->checkProductionCookies();
             $checks[] = $this->checkProductionDbUser();
             $checks[] = $this->checkProductionCspAndSession();
+            $checks[] = $this->checkProductionProxyAndTopology();
+            $checks[] = $this->checkProductionLegacySettingsPii();
         }
 
         foreach ($checks as $item) {
@@ -568,5 +570,82 @@ final class AppCheck extends BaseCommand
                 ? 'CSP=enforce, session.expiration=' . $exp . 's, regenerateDestroy=true'
                 : 'Require CSP enforce mode and session expiration <= 14400s with regenerateDestroy=true',
         ];
+    }
+
+    /**
+     * Check reverse-proxy IP trust (`proxyIPs`) and multi-server session driver readiness (`C12`).
+     *
+     * @return array{check: string, status: string, detail: string}
+     */
+    private function checkProductionProxyAndTopology(): array
+    {
+        $behindProxy = filter_var(env('APP_BEHIND_PROXY', false), FILTER_VALIDATE_BOOLEAN);
+        $multiServer = filter_var(env('APP_MULTI_SERVER', false), FILTER_VALIDATE_BOOLEAN);
+        $proxyIPs    = (array) (config(App::class)->proxyIPs ?? []);
+        $sessDriver  = (string) (config(SessionConfig::class)->driver ?? '');
+        $issues      = [];
+
+        if ($behindProxy && $proxyIPs === []) {
+            $issues[] = 'APP_BEHIND_PROXY=true but Config\\App::$proxyIPs is empty (set TRUSTED_PROXY_IPS in .env)';
+        }
+        if ($multiServer && $sessDriver === \CodeIgniter\Session\Handlers\FileHandler::class) {
+            $issues[] = 'APP_MULTI_SERVER=true requires RedisHandler/DatabaseHandler instead of FileHandler';
+        }
+
+        return [
+            'check'  => '17. Proxy & Multi-Server Topology',
+            'status' => $issues === [] ? 'PASS' : 'FAIL',
+            'detail' => $issues === []
+                ? 'proxyIPs=' . count($proxyIPs) . ', sessionDriver=' . basename(str_replace('\\', '/', $sessDriver))
+                : implode('; ', $issues),
+        ];
+    }
+
+    /**
+     * Check that no legacy NULL-context per-user PII rows remain in the `settings` table (`DEBT-10`).
+     *
+     * @return array{check: string, status: string, detail: string}
+     */
+    private function checkProductionLegacySettingsPii(): array
+    {
+        try {
+            $db            = Database::connect();
+            $settingsTable = (string) (config('Settings')->database['table'] ?? 'settings');
+            if (! $db->tableExists($settingsTable)) {
+                return [
+                    'check'  => '18. Clean Null-Context Settings',
+                    'status' => 'PASS',
+                    'detail' => 'settings table not installed yet',
+                ];
+            }
+
+            $legacyCount = (int) $db->table($settingsTable)
+                ->where('context IS NULL', null, false)
+                ->groupStart()
+                    ->groupStart()
+                        ->where('class', 'Profile')
+                        ->like('key', 'userDevices_', 'after')
+                    ->groupEnd()
+                    ->orGroupStart()
+                        ->where('class', 'LegalMng')
+                        ->like('key', 'userMarketingConsent_', 'after')
+                    ->groupEnd()
+                ->groupEnd()
+                ->countAllResults();
+
+            return [
+                'check'  => '18. Clean Null-Context Settings',
+                'status' => $legacyCount === 0 ? 'PASS' : 'FAIL',
+                'detail' => $legacyCount === 0
+                    ? '0 legacy NULL-context per-user PII rows in settings'
+                    : $legacyCount . ' legacy NULL-context row(s) found — run: php spark settings:prune-legacy-context',
+            ];
+        } catch (\Throwable $e) {
+            return [
+                'check'  => '18. Clean Null-Context Settings',
+                'status' => 'WARN',
+                'detail' => 'Unable to inspect settings table: ' . $e->getMessage(),
+            ];
+        }
     }
 }

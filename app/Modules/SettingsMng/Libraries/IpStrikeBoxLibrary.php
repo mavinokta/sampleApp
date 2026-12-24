@@ -164,9 +164,30 @@ final class IpStrikeBoxLibrary
         try {
             if (session_status() !== PHP_SESSION_ACTIVE) {
                 $req        = service('request');
-                $cookieName = (string) (config('Session')->cookieName ?: 'ci_session');
-                if (! ($req instanceof IncomingRequest) || $cookieName === '' || $req->getCookie($cookieName) === null) {
+                $sessionCfg = config('Session');
+                $cookieName = (string) ($sessionCfg->cookieName ?: 'ci_session');
+                $cookieVal  = ($req instanceof IncomingRequest && $cookieName !== '')
+                    ? (string) ($req->getCookie($cookieName) ?? '')
+                    : '';
+                if ($cookieVal === '') {
                     return false;
+                }
+
+                // Prevent banned traffic carrying forged session cookies from starting PHP sessions and creating files on disk.
+                if (($sessionCfg->driver ?? '') === \CodeIgniter\Session\Handlers\FileHandler::class) {
+                    if (preg_match('/\A[0-9a-f]{32}\z/', $cookieVal) !== 1) {
+                        return false;
+                    }
+                    $rawSavePath = trim((string) ($sessionCfg->savePath ?? ''));
+                    if ($rawSavePath === '') {
+                        $rawSavePath = trim((string) ini_get('session.save_path'));
+                    }
+                    $savePath    = rtrim($rawSavePath !== '' ? $rawSavePath : (WRITEPATH . 'session'), '/\\');
+                    $ipPrefix    = ! empty($sessionCfg->matchIP) ? md5((string) $req->getIPAddress()) : '';
+                    $sessionFile = $savePath . DIRECTORY_SEPARATOR . $cookieName . $ipPrefix . $cookieVal;
+                    if (! is_file($sessionFile)) {
+                        return false;
+                    }
                 }
             }
 

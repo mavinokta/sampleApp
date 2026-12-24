@@ -7,6 +7,7 @@ namespace Modules\SettingsMng\Filters;
 use CodeIgniter\Filters\FilterInterface;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
+use Modules\ModuleMng\Libraries\ModuleDiscoveryLibrary;
 use Modules\ModuleMng\Libraries\ModuleManager;
 use Modules\SettingsMng\Libraries\HostProfileLibrary;
 use Modules\SettingsMng\Libraries\IpStrikeBoxLibrary;
@@ -46,7 +47,9 @@ final class CoreRuntimeFilter implements FilterInterface
         ModuleManager::ensureBootstrapEnabledMapReady();
 
         if (! is_cli()) {
-            HostProfileLibrary::refreshAllowedHostsCacheIfStale();
+            if (! ModuleDiscoveryLibrary::isDbUnavailableForRequest()) {
+                HostProfileLibrary::refreshAllowedHostsCacheIfStale();
+            }
             SettingsStateLibrary::syncRuntimeLocale($request);
         }
     }
