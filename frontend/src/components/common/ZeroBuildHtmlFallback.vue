@@ -48,9 +48,13 @@ function destroyContainerAlpineTree() {
 }
 
 /**
- * Lazily loads Alpine.js v3 once in Vue 3 mode when hybrid HTML fallback content is mounted.
+ * Lazily loads self-hosted Alpine.js v3 once in Vue 3 mode when hybrid HTML fallback content is mounted.
  *
- * @returns {Promise<void>} Resolves once `window.Alpine` is available or CDN load settles
+ * Uses `window.__SITE_SETTINGS__.alpineScriptUrl` (same-origin Vite bundle, zero external CDN) and sets
+ * `window.__CI4_DEFER_ALPINE_AUTOSTART__` so `alpine-entry.js` exposes `window.Alpine` without walking
+ * the outer Vue `#app` tree before `Alpine.initTree(containerRef.value)` runs.
+ *
+ * @returns {Promise<void>} Resolves once `window.Alpine` is available or load settles
  */
 function ensureAlpineLoaded() {
   if (typeof window === 'undefined') {
@@ -62,6 +66,8 @@ function ensureAlpineLoaded() {
   if (window.__ci4AlpineLoaderPromise) {
     return window.__ci4AlpineLoaderPromise
   }
+
+  window.__CI4_DEFER_ALPINE_AUTOSTART__ = true
 
   window.__ci4AlpineLoaderPromise = new Promise((resolve) => {
     const existing = document.querySelector('script[data-ci4-alpine-fallback="1"]')
@@ -87,10 +93,25 @@ function ensureAlpineLoaded() {
       resolve()
     }
 
+    const alpineUrl = String(window.__SITE_SETTINGS__?.alpineScriptUrl || '').trim()
+    if (!alpineUrl) {
+      import('alpinejs')
+        .then((mod) => {
+          window.Alpine = mod?.default || mod
+          finish(false)
+        })
+        .catch(() => finish(true))
+      return
+    }
+
     const scriptEl = document.createElement('script')
-    scriptEl.src = 'https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js'
-    scriptEl.integrity = 'sha384-X9kJyAubVxnP0hcA+AMMs21U445qsnqhnUF8EBlEpP3a42Kh/JwWjlv2ZcvGfphb'
-    scriptEl.crossOrigin = 'anonymous'
+    scriptEl.type = 'module'
+    const activeNonce = getActiveDocumentNonce()
+    if (activeNonce) {
+      scriptEl.nonce = activeNonce
+      scriptEl.setAttribute('nonce', activeNonce)
+    }
+    scriptEl.src = alpineUrl
     scriptEl.dataset.ci4AlpineFallback = '1'
     scriptEl.onload = () => finish(false)
     scriptEl.onerror = () => finish(true)

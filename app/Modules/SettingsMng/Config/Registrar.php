@@ -13,6 +13,7 @@ use Modules\SettingsMng\Filters\MaintenanceFilter;
 use Modules\SettingsMng\Filters\SudoFilter;
 use Modules\SettingsMng\Filters\ThrottleFilter;
 use Modules\SettingsMng\Handlers\CachedDatabaseHandler;
+use Modules\SettingsMng\Libraries\CspPolicyLibrary;
 use Modules\SettingsMng\Libraries\HostRegistrarCacheLibrary;
 
 /**
@@ -78,35 +79,15 @@ final class Registrar
 
     /**
      * Registers strict native CodeIgniter 4 Content Security Policy defaults (`default-src 'none'`,
-     * per-request `csp_script_nonce()`, zero `'unsafe-inline'` in `script-src`) into
-     * `Config\ContentSecurityPolicy` without altering stock `app/Config/ContentSecurityPolicy.php`.
+     * per-request `csp_script_nonce()`, zero `'unsafe-inline'` and zero third-party script CDNs in
+     * `script-src`) from the canonical `CspPolicyLibrary::REGISTRAR_DIRECTIVES` map without altering
+     * stock `app/Config/ContentSecurityPolicy.php`.
      *
      * @return array<string, mixed>
      */
     public static function ContentSecurityPolicy(): array
     {
-        return [
-            'reportURI'      => '/csp-report',
-            'autoNonce'      => false,
-            'defaultSrc'     => 'none',
-            'baseURI'        => 'self',
-            'objectSrc'      => 'none',
-            'frameAncestors' => 'none',
-            'formAction'     => ['self', 'https://accounts.google.com'],
-            'scriptSrc'      => ['self', 'unsafe-eval', 'wasm-unsafe-eval', 'https://cdn.jsdelivr.net'],
-            'scriptSrcElem'  => [],
-            'scriptSrcAttr'  => [],
-            'styleSrc'       => ['self', 'unsafe-inline', 'https://fonts.googleapis.com', 'https://cdn.jsdelivr.net'],
-            'styleSrcElem'   => [],
-            'styleSrcAttr'   => 'unsafe-inline',
-            'fontSrc'        => ['self', 'data:', 'https://fonts.gstatic.com', 'https://cdn.jsdelivr.net'],
-            'imageSrc'       => ['self', 'data:', 'blob:', 'https://*.googleusercontent.com'],
-            'mediaSrc'       => ['self', 'blob:', 'data:'],
-            'workerSrc'      => ['self', 'blob:'],
-            'childSrc'       => ['self', 'blob:'],
-            'manifestSrc'    => 'self',
-            'connectSrc'     => ['self', 'https://cdn.jsdelivr.net', 'https://storage.googleapis.com'],
-        ];
+        return CspPolicyLibrary::REGISTRAR_DIRECTIVES;
     }
 
     /**

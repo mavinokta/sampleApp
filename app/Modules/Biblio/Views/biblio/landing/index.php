@@ -79,7 +79,7 @@ $publicBooks          = (array) ($publicCtx['publicBooks'] ?? []);
     <?php if (! $hasViteCss): ?>
         <?= $this->include('Modules\ThemeMng\Views\layout\tailwind_cdn_fallback', ['debug' => false]) ?>
     <?php endif; ?>
-    <script <?= csp_script_nonce() ?> defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js" integrity="sha384-X9kJyAubVxnP0hcA+AMMs21U445qsnqhnUF8EBlEpP3a42Kh/JwWjlv2ZcvGfphb" crossorigin="anonymous"></script>
+    <?= $this->include('Modules\ThemeMng\Views\layout\alpine_script', ['debug' => false]) ?>
 </head>
 <body class="min-h-full font-sans bg-white dark:bg-dark text-ld antialiased selection:bg-primary selection:text-white transition-colors duration-200 overflow-x-hidden">
 

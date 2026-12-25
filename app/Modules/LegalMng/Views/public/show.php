@@ -70,7 +70,7 @@ $footerPages          = array_values(array_filter(
     <?php if (! $hasViteCss): ?>
         <?= $this->include('Modules\ThemeMng\Views\layout\tailwind_cdn_fallback', ['debug' => false]) ?>
     <?php endif; ?>
-    <script <?= csp_script_nonce() ?> defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js" integrity="sha384-X9kJyAubVxnP0hcA+AMMs21U445qsnqhnUF8EBlEpP3a42Kh/JwWjlv2ZcvGfphb" crossorigin="anonymous"></script>
+    <?= $this->include('Modules\ThemeMng\Views\layout\alpine_script', ['debug' => false]) ?>
 </head>
 <body class="min-h-screen bg-lightgray dark:bg-dark text-ld font-sans antialiased flex flex-col justify-between select-text">
     <!-- Top Bar -->

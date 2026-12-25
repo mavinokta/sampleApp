@@ -72,7 +72,7 @@ $hasViteCss        = ! empty($viteAssets['hasCss']);
         <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
         <?= $this->include('Modules\ThemeMng\Views\layout\tailwind_cdn_fallback', ['debug' => false]) ?>
     <?php endif; ?>
-    <script <?= csp_script_nonce() ?> defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js" integrity="sha384-X9kJyAubVxnP0hcA+AMMs21U445qsnqhnUF8EBlEpP3a42Kh/JwWjlv2ZcvGfphb" crossorigin="anonymous"></script>
+    <?= $this->include('Modules\ThemeMng\Views\layout\alpine_script', ['debug' => false]) ?>
 </head>
 <body class="min-h-screen font-sans bg-lightgray dark:bg-dark text-ld antialiased selection:bg-primary selection:text-white flex flex-col justify-between">
 

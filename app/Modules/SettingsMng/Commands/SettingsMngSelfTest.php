@@ -240,6 +240,8 @@ final class SettingsMngSelfTest extends BaseCommand
             && str_starts_with($nonceAttr, 'nonce="')
             && str_contains($emittedCsp, "default-src 'none'")
             && str_contains($emittedCsp, "'nonce-")
+            && str_contains($emittedCsp, "'wasm-unsafe-eval'")
+            && ! str_contains($emittedCsp, 'cdn.jsdelivr.net')
             && str_contains($emittedCsp, "style-src-attr 'unsafe-inline'")
             && ! str_contains($emittedCsp, "script-src 'self' 'unsafe-inline'");
 

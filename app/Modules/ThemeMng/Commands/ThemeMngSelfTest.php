@@ -106,6 +106,7 @@ final class ThemeMngSelfTest extends BaseCommand
             'Views/layout/footer.php',
             'Views/layout/global_delete_modal.php',
             'Views/layout/logo.php',
+            'Views/layout/alpine_script.php',
             'Views/layout/tailwind_cdn_fallback.php',
             'Views/landing/fallback.php',
             'Views/pager/tailwind.php',
@@ -287,12 +288,15 @@ final class ThemeMngSelfTest extends BaseCommand
             $vueResp->setStatusCode(200)->setBody($vueOut);
             $trVue = new \CodeIgniter\Test\TestResponse($vueResp);
 
-            $vueDecoded = html_entity_decode($vueOut, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-            $pagerHtml  = service('pager')->makeLinks(2, 10, 45, 'tailwind');
-            $domOk      = $trHtml->isOK()
+            $htmlDecoded = html_entity_decode($htmlOut, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $vueDecoded  = html_entity_decode($vueOut, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $pagerHtml   = service('pager')->makeLinks(2, 10, 45, 'tailwind');
+            $domOk       = $trHtml->isOK()
                 && $trHtml->seeElement('#ci4-html-main')
                 && $trHtml->seeXPath('//meta[@name="' . csrf_header() . '"]')
                 && $trHtml->see('Access Denied Flash Test')
+                && str_contains($htmlDecoded, '/dist/assets/alpine-')
+                && ! str_contains($htmlDecoded, 'cdn.jsdelivr.net')
                 && str_contains($pagerHtml, 'aria-label=')
                 && $trVue->isOK()
                 && $trVue->seeElement('#app')
@@ -589,16 +593,20 @@ final class ThemeMngSelfTest extends BaseCommand
             $faviconOk ? 'Purple_Theme, Biblio sky book, fail-closed SVG sanitizer & image/svg+xml verified' : 'BrandFaviconSvgLibrary or Home::favicon() failed'
         );
 
-        // 21. ZeroBuildHtmlFallback.vue CSP nonce verification gate (prevents re-noncing injected inline scripts)
-        $fallbackSrc   = (string) file_get_contents(ROOTPATH . 'frontend/src/components/common/ZeroBuildHtmlFallback.vue');
-        $fallbackCspOk = str_contains($fallbackSrc, 'getActiveDocumentNonce')
+        // 21. ZeroBuildHtmlFallback.vue CSP nonce gate & A3a self-hosted Alpine bundle (zero cdn.jsdelivr.net)
+        $fallbackSrc      = (string) file_get_contents(ROOTPATH . 'frontend/src/components/common/ZeroBuildHtmlFallback.vue');
+        $alpineTagDecoded = html_entity_decode(view('Modules\ThemeMng\Views\layout\alpine_script', [], ['saveData' => false]), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $fallbackCspOk    = str_contains($fallbackSrc, 'getActiveDocumentNonce')
             && str_contains($fallbackSrc, 'extractNonceFromCspHeaders')
             && str_contains($fallbackSrc, 'isTrustedInlineScript')
-            && str_contains($fallbackSrc, 'parsedNonce === trustedNonce');
+            && str_contains($fallbackSrc, 'parsedNonce === trustedNonce')
+            && ! str_contains($fallbackSrc, 'cdn.jsdelivr.net')
+            && str_contains($alpineTagDecoded, '/dist/assets/alpine-')
+            && ! str_contains($alpineTagDecoded, 'cdn.jsdelivr.net');
         $this->assertCheck(
-            '21. ZeroBuildHtmlFallback.vue verifies server-issued CSP nonce before re-executing inline scripts',
+            '21. ZeroBuildHtmlFallback.vue CSP nonce gate & self-hosted /dist/assets/alpine-*.js loader verified',
             $fallbackCspOk,
-            $fallbackCspOk ? 'Nonce-matching gate active for both HTTP fallback and props.html fragments' : 'Missing CSP nonce gate in ZeroBuildHtmlFallback.vue'
+            $fallbackCspOk ? 'Nonce-matching gate + self-hosted Alpine Vite bundle (0 cdn.jsdelivr.net) verified' : 'CSP nonce or self-hosted Alpine check failed'
         );
 
         // 22. Cacheable content-hashed Vue 3 i18n bundle endpoint (`GET /i18n/{locale}/{scope}.{hash}.js`, DEBT-12)

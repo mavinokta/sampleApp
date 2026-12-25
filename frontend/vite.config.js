@@ -18,6 +18,8 @@ export default defineConfig({
       'vue': fileURLToPath(new URL('./node_modules/vue', import.meta.url)),
       'axios': fileURLToPath(new URL('./node_modules/axios', import.meta.url)),
       'primevue': fileURLToPath(new URL('./node_modules/primevue', import.meta.url)),
+      'alpinejs': fileURLToPath(new URL('./node_modules/alpinejs', import.meta.url)),
+      'html5-qrcode': fileURLToPath(new URL('./node_modules/html5-qrcode', import.meta.url)),
       '@mediapipe/tasks-vision': fileURLToPath(new URL('./node_modules/@mediapipe/tasks-vision', import.meta.url))
     }
   },
@@ -38,8 +40,12 @@ export default defineConfig({
     emptyOutDir: true,
     manifest: true,
     rollupOptions: {
+      input: {
+        index: fileURLToPath(new URL('./index.html', import.meta.url)),
+        alpine: fileURLToPath(new URL('./src/alpine-entry.js', import.meta.url))
+      },
       output: {
-        entryFileNames: 'assets/app-[hash].js',
+        entryFileNames: (chunkInfo) => (chunkInfo.name === 'alpine' ? 'assets/alpine-[hash].js' : 'assets/app-[hash].js'),
         chunkFileNames: 'assets/v-[hash].js',
         assetFileNames: 'assets/s-[hash].[ext]'
       }

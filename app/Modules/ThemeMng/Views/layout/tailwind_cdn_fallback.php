@@ -2,17 +2,17 @@
 /**
  * ThemeMng — View Template (`layout/tailwind_cdn_fallback.php`)
  *
- * Provides official Tailwind CSS v4 Browser CDN (`@tailwindcss/browser@4`), PrimeIcons v8.0.2 CDN,
+ * Provides official Tailwind CSS v4 Browser CDN (`@tailwindcss/browser@4`), PrimeIcons v7.0.0 (MIT) CDN,
  * and TailwindAdmin (`https://tailwind-admin.com`) design token / utility fallback definitions
- * when compiled Vite CSS assets are not built yet.
+ * when compiled Vite CSS assets are not built yet (development zero-build fallback only).
  *
  * - Included By : `Modules\ThemeMng\Views\layout\head_assets`, auth, error, and landing templates
  *
  * @var \CodeIgniter\View\View $this
  */
 ?>
-    <!-- Tailwind CSS v4 Browser & PrimeIcons CDN Fallback (Loaded only when Vite CSS is not built yet) -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/primeicons@8.0.2/primeicons.css" integrity="sha384-DAHPN4EswgtmFVKsZVOMNEkuoxH+fQGqsQW7kMLm5ulr1fFsbBcBQTMptgc5fgJ+" crossorigin="anonymous">
+    <!-- Tailwind CSS v4 Browser & PrimeIcons v7.0.0 (MIT) CDN Fallback (Loaded only when Vite CSS is not built yet) -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/primeicons@7.0.0/primeicons.css" integrity="sha384-hNrzZtGh6HtRBhu3vrg8Fu0z8K9T70OblwsOAYzfQ4oQvZhpdfZCnKOpeqAVYh9N" crossorigin="anonymous">
     <script <?= csp_script_nonce() ?>>
         (function() {
             const tag = 'st' + 'yle';

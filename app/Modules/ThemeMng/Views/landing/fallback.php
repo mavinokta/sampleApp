@@ -84,7 +84,7 @@ $hasViteCss   = ! empty($viteAssets['hasCss']);
     <?php if (! $hasViteCss): ?>
         <?= $this->include('Modules\ThemeMng\Views\layout\tailwind_cdn_fallback', ['debug' => false]) ?>
     <?php endif; ?>
-    <script <?= csp_script_nonce() ?> defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js" integrity="sha384-X9kJyAubVxnP0hcA+AMMs21U445qsnqhnUF8EBlEpP3a42Kh/JwWjlv2ZcvGfphb" crossorigin="anonymous"></script>
+    <?= $this->include('Modules\ThemeMng\Views\layout\alpine_script', ['debug' => false]) ?>
 </head>
 <body class="min-h-screen font-sans bg-lightgray dark:bg-dark text-ld antialiased selection:bg-primary selection:text-white flex flex-col justify-between">
     <header class="border-b border-ld bg-white/85 dark:bg-dark/85 backdrop-blur sticky top-0 z-40">

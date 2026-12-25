@@ -85,51 +85,131 @@ final class CspPolicyLibrary
     }
 
     /**
-     * Builds the associative CSP directive map including dynamic module `csp.connect_sources` origins.
+     * Development-only CDN origin dynamically permitted strictly when Vite build artifacts are absent in non-production.
+     *
+     * @var string
+     */
+    public const DEV_FALLBACK_CDN_ORIGIN = 'https://cdn.jsdelivr.net';
+
+    /**
+     * Canonical single-source `Config\ContentSecurityPolicy` property map consumed by `SettingsMng\Config\Registrar` (`A3a`).
+     *
+     * Keywords in `$validSources` (`self`, `none`, `unsafe-inline`, `unsafe-eval`, `wasm-unsafe-eval`) are stored
+     * unquoted as required by `CodeIgniter\HTTP\ContentSecurityPolicy::addToHeader()`.
+     *
+     * @var array<string, mixed>
+     */
+    public const REGISTRAR_DIRECTIVES = [
+        'reportURI'      => '/csp-report',
+        'autoNonce'      => false,
+        'defaultSrc'     => 'none',
+        'baseURI'        => 'self',
+        'objectSrc'      => 'none',
+        'frameAncestors' => 'none',
+        'formAction'     => ['self', 'https://accounts.google.com'],
+        'scriptSrc'      => ['self', 'unsafe-eval', 'wasm-unsafe-eval'],
+        'scriptSrcElem'  => [],
+        'scriptSrcAttr'  => [],
+        'styleSrc'       => ['self', 'unsafe-inline', 'https://fonts.googleapis.com'],
+        'styleSrcElem'   => [],
+        'styleSrcAttr'   => 'unsafe-inline',
+        'fontSrc'        => ['self', 'data:', 'https://fonts.gstatic.com'],
+        'imageSrc'       => ['self', 'data:', 'blob:', 'https://*.googleusercontent.com'],
+        'mediaSrc'       => ['self', 'blob:', 'data:'],
+        'workerSrc'      => ['self', 'blob:'],
+        'childSrc'       => ['self', 'blob:'],
+        'manifestSrc'    => 'self',
+        'connectSrc'     => ['self', 'https://storage.googleapis.com'],
+    ];
+
+    /**
+     * CSP keyword tokens automatically single-quoted by CodeIgniter's `ContentSecurityPolicy`.
+     *
+     * @var list<string>
+     */
+    private const QUOTED_KEYWORDS = [
+        'self',
+        'none',
+        'unsafe-inline',
+        'unsafe-eval',
+        'strict-dynamic',
+        'unsafe-hashes',
+        'wasm-unsafe-eval',
+    ];
+
+    /**
+     * Checks whether the non-production zero-build CDN fallback may be dynamically enabled.
+     *
+     * Returns `false` unconditionally when `$env` is `'production'` or when compiled Vite manifest exists.
+     *
+     * @param bool|null   $hasManifestOverride Optional manifest presence override for unit tests
+     * @param string|null $envOverride         Optional environment name override for unit tests
+     *
+     * @return bool
+     */
+    public static function shouldAllowDevZeroBuildCdn(?bool $hasManifestOverride = null, ?string $envOverride = null): bool
+    {
+        $env = $envOverride ?? (defined('ENVIRONMENT') ? (string) ENVIRONMENT : 'production');
+        if ($env === 'production') {
+            return false;
+        }
+
+        $hasManifest = $hasManifestOverride ?? (
+            defined('FCPATH')
+            && (is_file(FCPATH . 'dist/.vite/manifest.json') || is_file(FCPATH . 'dist/manifest.json'))
+        );
+
+        return ! $hasManifest;
+    }
+
+    /**
+     * Builds the associative CSP directive map directly from `self::REGISTRAR_DIRECTIVES`
+     * including dynamic module `csp.connect_sources` origins.
      *
      * @return array<string, string> Map of CSP directive names to source expressions
      */
     public static function buildDirectives(): array
     {
         $extraOrigins = self::resolveDynamicConnectOrigins();
-        $connectSrc   = "'self' https://cdn.jsdelivr.net https://storage.googleapis.com";
-        if ($extraOrigins !== []) {
-            $connectSrc .= ' ' . implode(' ', $extraOrigins);
-        }
-
-        $reportUri = function_exists('site_url') ? site_url('csp-report') : '/csp-report';
+        $connectItems = array_merge((array) self::REGISTRAR_DIRECTIVES['connectSrc'], $extraOrigins);
+        $reportUri    = function_exists('site_url') ? site_url('csp-report') : (string) self::REGISTRAR_DIRECTIVES['reportURI'];
 
         return [
-            'default-src'     => "'none'",
-            'base-uri'        => "'self'",
-            'object-src'      => "'none'",
-            'frame-ancestors' => "'none'",
-            'form-action'     => "'self' https://accounts.google.com",
-            'script-src'      => "'self' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net",
-            'style-src'       => "'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net",
-            'style-src-attr'  => "'unsafe-inline'",
-            'font-src'        => "'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net",
-            'img-src'         => "'self' data: blob: https://*.googleusercontent.com",
-            'media-src'       => "'self' blob: data:",
-            'worker-src'      => "'self' blob:",
-            'child-src'       => "'self' blob:",
-            'manifest-src'    => "'self'",
-            'connect-src'     => $connectSrc,
+            'default-src'     => self::formatSources(self::REGISTRAR_DIRECTIVES['defaultSrc']),
+            'base-uri'        => self::formatSources(self::REGISTRAR_DIRECTIVES['baseURI']),
+            'object-src'      => self::formatSources(self::REGISTRAR_DIRECTIVES['objectSrc']),
+            'frame-ancestors' => self::formatSources(self::REGISTRAR_DIRECTIVES['frameAncestors']),
+            'form-action'     => self::formatSources(self::REGISTRAR_DIRECTIVES['formAction']),
+            'script-src'      => self::formatSources(self::REGISTRAR_DIRECTIVES['scriptSrc']),
+            'style-src'       => self::formatSources(self::REGISTRAR_DIRECTIVES['styleSrc']),
+            'style-src-attr'  => self::formatSources(self::REGISTRAR_DIRECTIVES['styleSrcAttr']),
+            'font-src'        => self::formatSources(self::REGISTRAR_DIRECTIVES['fontSrc']),
+            'img-src'         => self::formatSources(self::REGISTRAR_DIRECTIVES['imageSrc']),
+            'media-src'       => self::formatSources(self::REGISTRAR_DIRECTIVES['mediaSrc']),
+            'worker-src'      => self::formatSources(self::REGISTRAR_DIRECTIVES['workerSrc']),
+            'child-src'       => self::formatSources(self::REGISTRAR_DIRECTIVES['childSrc']),
+            'manifest-src'    => self::formatSources(self::REGISTRAR_DIRECTIVES['manifestSrc']),
+            'connect-src'     => self::formatSources($connectItems),
             'report-uri'      => $reportUri,
         ];
     }
 
     /**
      * Synchronizes CodeIgniter's native `ContentSecurityPolicy` instance (`service('csp')`) with
-     * the persisted runtime mode (`enforce` vs `report_only`), the subfolder-aware `report-uri`
-     * (`site_url('csp-report')`), and dynamic module `csp.connect_sources`.
+     * the persisted runtime mode (`enforce` vs `report_only`), subfolder-aware `report-uri`,
+     * dynamic module `csp.connect_sources`, and non-production zero-build CDN fallback.
      *
-     * @param ContentSecurityPolicy $csp Active CodeIgniter CSP service instance
+     * @param ContentSecurityPolicy $csp                 Active CodeIgniter CSP service instance
+     * @param bool|null             $hasManifestOverride Optional manifest presence override for tests
+     * @param string|null           $envOverride         Optional environment override for tests
      *
      * @return void
      */
-    public static function configureNativeCsp(ContentSecurityPolicy $csp): void
-    {
+    public static function configureNativeCsp(
+        ContentSecurityPolicy $csp,
+        ?bool $hasManifestOverride = null,
+        ?string $envOverride = null
+    ): void {
         if (! $csp->enabled()) {
             return;
         }
@@ -142,6 +222,35 @@ final class CspPolicyLibrary
         if ($extraOrigins !== []) {
             $csp->addConnectSrc($extraOrigins, $isReportOnly);
         }
+
+        if (self::shouldAllowDevZeroBuildCdn($hasManifestOverride, $envOverride)) {
+            $csp->addScriptSrc(self::DEV_FALLBACK_CDN_ORIGIN, $isReportOnly);
+            $csp->addStyleSrc(self::DEV_FALLBACK_CDN_ORIGIN, $isReportOnly);
+            $csp->addFontSrc(self::DEV_FALLBACK_CDN_ORIGIN, $isReportOnly);
+            $csp->addConnectSrc(self::DEV_FALLBACK_CDN_ORIGIN, $isReportOnly);
+        }
+    }
+
+    /**
+     * Formats one or more `ContentSecurityPolicy` source tokens into a header expression string.
+     *
+     * @param list<string>|string $raw Raw directive value from `REGISTRAR_DIRECTIVES`
+     *
+     * @return string
+     */
+    private static function formatSources(array|string $raw): string
+    {
+        $tokens    = is_array($raw) ? $raw : [$raw];
+        $formatted = [];
+        foreach ($tokens as $token) {
+            $clean = trim((string) $token);
+            if ($clean === '') {
+                continue;
+            }
+            $formatted[] = in_array($clean, self::QUOTED_KEYWORDS, true) ? "'{$clean}'" : $clean;
+        }
+
+        return implode(' ', $formatted);
     }
 
     /**

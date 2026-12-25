@@ -397,9 +397,7 @@ final class Ci4AuditSecurityAndParityLibrary
             // 1. Frontend (.vue / .js) checks
             $feDir = $modDir . '/Frontend';
             if (is_dir($feDir)) {
-                $fIt = new \RecursiveIteratorIterator(
-                    new \RecursiveDirectoryIterator($feDir, \FilesystemIterator::SKIP_DOTS)
-                );
+                $fIt = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($feDir, \FilesystemIterator::SKIP_DOTS));
                 foreach ($fIt as $ff) {
                     $ext = $ff->getExtension();
                     if (! $ff->isFile() || ! in_array($ext, ['vue', 'js'], true)) {
@@ -409,10 +407,7 @@ final class Ci4AuditSecurityAndParityLibrary
                     $relPath = substr($absPath, strlen(str_replace('\\', '/', $modulesDir)) + 1);
                     $src     = (string) file_get_contents($absPath);
 
-                    if ($ext === 'vue'
-                        && str_contains($relPath, '/Frontend/views/')
-                        && ! str_starts_with(ltrim($src), '<script setup>')
-                    ) {
+                    if ($ext === 'vue' && str_contains($relPath, '/Frontend/views/') && ! str_starts_with(ltrim($src), '<script setup>')) {
                         $failures[] = "{$relPath}: Vue bileşeninde '<script setup>' ilk etiket olmalıdır";
                     }
 
@@ -425,6 +420,9 @@ final class Ci4AuditSecurityAndParityLibrary
                     }
                     if (preg_match('/\blocation\.reload\s*\(/', $stripped)) {
                         $failures[] = "{$relPath}: Rule 9 gereği Vue/JS içinde 'location.reload()' yasaktır; reaktif state güncellemesi kullanılmalıdır";
+                    }
+                    if (str_contains($stripped, 'cdn.jsdelivr.net')) {
+                        $failures[] = "{$relPath}: A3a CSP kuralı gereği modül Frontend/ dosyalarında 'cdn.jsdelivr.net' yasaktır; paketler npm/Vite üzerinden yerel sunulmalıdır";
                     }
                     if (in_array($mod, ModuleManager::REQUIRED_CORE_MODULES, true) && preg_match('/\bappMemoryCache\s*\[/', $stripped)) {
                         $failures[] = "{$relPath}: Çekirdek modülde 'appMemoryCache[...]' köşeli parantez erişimi yasaktır; 'appMemoryCache.get()/set()' kullanılmalıdır (FE-02)";
@@ -445,9 +443,7 @@ final class Ci4AuditSecurityAndParityLibrary
             // 2. HTML Views/ checks (`*I18n`, static `expected_updated_at` with fetch, uncaught `.json()`)
             $viewsDir = $modDir . '/Views';
             if (is_dir($viewsDir)) {
-                $vIt = new \RecursiveIteratorIterator(
-                    new \RecursiveDirectoryIterator($viewsDir, \FilesystemIterator::SKIP_DOTS)
-                );
+                $vIt = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($viewsDir, \FilesystemIterator::SKIP_DOTS));
                 foreach ($vIt as $vf) {
                     if (! $vf->isFile() || $vf->getExtension() !== 'php') {
                         continue;
@@ -461,11 +457,10 @@ final class Ci4AuditSecurityAndParityLibrary
                         $failures[] = "{$relPath}: Ara JS çeviri sözlüğü ('*I18n') yasaktır; çeviriler doğrudan satır içinde lang() ile yazılmalıdır";
                     }
                     $cleanHtml = (string) preg_replace('/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|(?<!:)\/\/[^\n]*/', '', $src);
-                    $failures  = array_merge(
-                        $failures,
-                        self::checkUiIconsAndSwal($relPath, $cleanHtml, $validPrimeIcons),
-                        self::checkDesignSystemStandards($relPath, $cleanHtml)
-                    );
+                    if (str_contains($cleanHtml, 'cdn.jsdelivr.net') && ! in_array($relPath, ['ThemeMng/Views/layout/tailwind_cdn_fallback.php', 'ThemeMng/Views/layout/alpine_script.php'], true)) {
+                        $failures[] = "{$relPath}: A3a CSP kuralı gereği HTML görünümlerinde doğrudan 'cdn.jsdelivr.net' yasaktır; 'Modules\\ThemeMng\\Views\\layout\\alpine_script' kullanılmalıdır";
+                    }
+                    $failures = array_merge($failures, self::checkUiIconsAndSwal($relPath, $cleanHtml, $validPrimeIcons), self::checkDesignSystemStandards($relPath, $cleanHtml));
 
                     $base = $vf->getFilename();
                     if ($base === 'index.php'
@@ -498,26 +493,22 @@ final class Ci4AuditSecurityAndParityLibrary
         // 3. Core Vue 3 shell (`frontend/src/**/*.{vue,js}`)
         $coreFrontendDir = ROOTPATH . 'frontend/src';
         if (is_dir($coreFrontendDir)) {
-            $cIt = new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($coreFrontendDir, \FilesystemIterator::SKIP_DOTS)
-            );
+            $cIt = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($coreFrontendDir, \FilesystemIterator::SKIP_DOTS));
             foreach ($cIt as $cf) {
                 $ext = $cf->isFile() ? strtolower($cf->getExtension()) : '';
                 if (! in_array($ext, ['vue', 'js'], true)) {
                     continue;
                 }
-                $absPath = str_replace('\\', '/', $cf->getPathname());
-                $relPath = substr($absPath, strlen(str_replace('\\', '/', ROOTPATH)));
-                $src     = (string) file_get_contents($absPath);
-
-                $cleanSrc = (string) preg_replace(
-                    '/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|(?<!:)\/\/[^\n]*/',
-                    '',
-                    $src
-                );
+                $absPath  = str_replace('\\', '/', $cf->getPathname());
+                $relPath  = substr($absPath, strlen(str_replace('\\', '/', ROOTPATH)));
+                $src      = (string) file_get_contents($absPath);
+                $cleanSrc = (string) preg_replace('/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|(?<!:)\/\/[^\n]*/', '', $src);
 
                 if (str_contains($cleanSrc, 'biblioCsrf')) {
                     $failures[] = "{$relPath}: Çekirdek shell içinde modüle özel 'biblioCsrf' bağımlılığı yasaktır (AGENTS.md §0.2)";
+                }
+                if (str_contains($cleanSrc, 'cdn.jsdelivr.net')) {
+                    $failures[] = "{$relPath}: A3a CSP kuralı gereği çekirdek frontend/src içinde 'cdn.jsdelivr.net' yasaktır";
                 }
                 if (preg_match('/\bt\s*\(\s*([\'"])[A-Za-z0-9_.]+\1\s*,/', $cleanSrc)) {
                     $failures[] = "{$relPath}: Çekirdek shell içinde 't()' 2. argüman kullanımı yasaktır (FE-06)";

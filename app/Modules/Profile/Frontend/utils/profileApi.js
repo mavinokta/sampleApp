@@ -3,7 +3,9 @@
  *
  * All `/profile/...` URLs and MediaPipe/WebRTC canvas utilities are managed from a single location.
  */
-import { FaceDetector, FilesetResolver } from '@mediapipe/tasks-vision'
+import { FaceDetector } from '@mediapipe/tasks-vision'
+import visionWasmLoaderUrl from '@mediapipe/tasks-vision/wasm/vision_wasm_internal.js?url'
+import visionWasmBinaryUrl from '@mediapipe/tasks-vision/wasm/vision_wasm_internal.wasm?url'
 
 const enc = (v) => encodeURIComponent(String(v))
 
@@ -45,9 +47,10 @@ export async function getMediaPipeFaceDetector() {
   if (sharedFaceDetector) {
     return sharedFaceDetector
   }
-  const vision = await FilesetResolver.forVisionTasks(
-    'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.1.1/wasm'
-  )
+  const vision = {
+    wasmLoaderPath: visionWasmLoaderUrl,
+    wasmBinaryPath: visionWasmBinaryUrl
+  }
   sharedFaceDetector = await FaceDetector.createFromOptions(vision, {
     baseOptions: {
       modelAssetPath:

@@ -33,9 +33,12 @@
  * @var string|null                  $faviconDataUri
  * @var array<string, mixed>|null    $viteAssets
  */
-$jsonFlags      = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
-$appBasePath    = rtrim((string) (parse_url(base_url(), PHP_URL_PATH) ?? ''), '/');
-$faviconDataUri = (string) ($faviconDataUri ?? '');
+$jsonFlags       = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
+$appBasePath     = rtrim((string) (parse_url(base_url(), PHP_URL_PATH) ?? ''), '/');
+$faviconDataUri  = (string) ($faviconDataUri ?? '');
+$viteAssets      = $viteAssets ?? \Modules\ThemeMng\Libraries\LayoutViewData::resolveViteAssets();
+$alpineAssetPath = trim((string) ($viteAssets['alpineJs'] ?? ''));
+$alpineScriptUrl = $alpineAssetPath !== '' ? base_url("dist/{$alpineAssetPath}") : '';
 ?>
 <?php if ($faviconDataUri !== ''): ?>
 <link rel="icon" type="image/svg+xml" href="<?= esc($faviconDataUri, 'attr') ?>">
@@ -68,6 +71,7 @@ $faviconDataUri = (string) ($faviconDataUri ?? '');
         supportedEngines: <?= json_encode($siteSupportedEngines, $jsonFlags) ?>,
         csrfTokenName: <?= json_encode(csrf_token(), $jsonFlags) ?>,
         csrfHeaderName: <?= json_encode(csrf_header(), $jsonFlags) ?>,
+        alpineScriptUrl: <?= json_encode($alpineScriptUrl, $jsonFlags) ?>,
         currentUsername: <?= json_encode($currentUsername, $jsonFlags) ?>,
         currentUserGroupTitle: <?= json_encode($currentUserGroupTitle, $jsonFlags) ?>,
     };
@@ -109,7 +113,6 @@ $faviconDataUri = (string) ($faviconDataUri ?? '');
 
 <!-- Compiled Vite Production CSS (Instant render, zero FOUT unstyled flash) -->
 <?php
-    $viteAssets = $viteAssets ?? \Modules\ThemeMng\Libraries\LayoutViewData::resolveViteAssets();
     $hasViteCss = ! empty($viteAssets['hasCss']);
     foreach (($viteAssets['css'] ?? []) as $cssFile) {
         echo '<link rel="stylesheet" href="' . esc(base_url("dist/{$cssFile}"), 'attr') . '">' . "\n";
@@ -126,8 +129,8 @@ $faviconDataUri = (string) ($faviconDataUri ?? '');
 <script <?= csp_script_nonce() ?> defer src="<?= esc((string) $vueTranslationsUrl, 'attr') ?>"></script>
 <?php endif; ?>
 <?php else: ?>
-<!-- Alpine.js (Loaded only in HTML + Alpine mode) -->
-<script <?= csp_script_nonce() ?> defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js" integrity="sha384-X9kJyAubVxnP0hcA+AMMs21U445qsnqhnUF8EBlEpP3a42Kh/JwWjlv2ZcvGfphb" crossorigin="anonymous"></script>
+<!-- Alpine.js (Self-hosted Vite bundle; loaded only in HTML + Alpine mode) -->
+<?= $this->include('Modules\ThemeMng\Views\layout\alpine_script', ['debug' => false]) ?>
 <?php endif; ?>
 
 <script <?= csp_script_nonce() ?>>

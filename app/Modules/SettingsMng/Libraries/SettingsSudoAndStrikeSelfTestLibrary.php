@@ -51,6 +51,7 @@ final class SettingsSudoAndStrikeSelfTestLibrary
         self::verifySudoFilterResponses($failures);
         self::verifyWindowedStrikeCounters($failures);
         self::verifyUserKeyedThrottleIsolation($failures);
+        self::verifyCspSingleSourceAndDevZeroBuildGate($failures);
 
         return [
             'ok'       => $failures === [],
@@ -266,6 +267,49 @@ final class SettingsSudoAndStrikeSelfTestLibrary
             $prevAuthUser !== null ? $session->set($authSessionKey, $prevAuthUser) : $session->remove($authSessionKey);
             Services::resetSingle('auth');
             Services::injectMock('request', $origReq);
+            Services::resetSingle('response');
+        }
+    }
+
+    /**
+     * Verifies `A3a` single-source CSP parity, zero `cdn.jsdelivr.net` in production even without Vite manifest,
+     * and runtime `cdn.jsdelivr.net` fallback injection strictly in non-production zero-build mode.
+     *
+     * @param list<string> $failures Collected failure descriptions
+     *
+     * @return void
+     */
+    private static function verifyCspSingleSourceAndDevZeroBuildGate(array &$failures): void
+    {
+        if (\Modules\SettingsMng\Config\Registrar::ContentSecurityPolicy() !== CspPolicyLibrary::REGISTRAR_DIRECTIVES) {
+            $failures[] = '[A3a] Registrar::ContentSecurityPolicy() diverged from CspPolicyLibrary::REGISTRAR_DIRECTIVES';
+        }
+        if (
+            CspPolicyLibrary::shouldAllowDevZeroBuildCdn(false, 'production') !== false
+            || CspPolicyLibrary::shouldAllowDevZeroBuildCdn(true, 'development') !== false
+            || CspPolicyLibrary::shouldAllowDevZeroBuildCdn(false, 'development') !== true
+        ) {
+            $failures[] = '[A3a] CspPolicyLibrary::shouldAllowDevZeroBuildCdn matrix failed';
+        }
+
+        try {
+            Services::resetSingle('csp');
+            $prodResp = Services::response(null, false);
+            CspPolicyLibrary::configureNativeCsp($prodResp->getCSP(), false, 'production');
+            $prodResp->getCSP()->finalize($prodResp);
+            $prodHeader = $prodResp->getHeaderLine('Content-Security-Policy') . $prodResp->getHeaderLine('Content-Security-Policy-Report-Only');
+
+            Services::resetSingle('csp');
+            $devResp = Services::response(null, false);
+            CspPolicyLibrary::configureNativeCsp($devResp->getCSP(), false, 'development');
+            $devResp->getCSP()->finalize($devResp);
+            $devHeader = $devResp->getHeaderLine('Content-Security-Policy') . $devResp->getHeaderLine('Content-Security-Policy-Report-Only');
+
+            if (str_contains($prodHeader, 'cdn.jsdelivr.net') || ! str_contains($devHeader, 'cdn.jsdelivr.net')) {
+                $failures[] = '[A3a] Finalized CSP header leaked jsdelivr in prod or missed dev zero-build fallback';
+            }
+        } finally {
+            Services::resetSingle('csp');
             Services::resetSingle('response');
         }
     }

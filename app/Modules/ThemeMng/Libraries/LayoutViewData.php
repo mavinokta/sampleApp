@@ -390,9 +390,10 @@ final class LayoutViewData
             return self::$viteAssetsCache;
         }
 
-        $css   = [];
-        $js    = 'assets/index-CyxgTleD.js';
-        $mPath = FCPATH . 'dist/.vite/manifest.json';
+        $css      = [];
+        $js       = 'assets/index-CyxgTleD.js';
+        $alpineJs = '';
+        $mPath    = FCPATH . 'dist/.vite/manifest.json';
         if (is_file($mPath)) {
             $manifest = json_decode((string) file_get_contents($mPath), true);
             if (! empty($manifest['index.html']['css']) && is_array($manifest['index.html']['css'])) {
@@ -403,12 +404,16 @@ final class LayoutViewData
             if (! empty($manifest['index.html']['file'])) {
                 $js = (string) $manifest['index.html']['file'];
             }
+            if (! empty($manifest['src/alpine-entry.js']['file'])) {
+                $alpineJs = (string) $manifest['src/alpine-entry.js']['file'];
+            }
         }
 
         self::$viteAssetsCache = [
-            'hasCss' => $css !== [],
-            'css'    => $css,
-            'js'     => $js,
+            'hasCss'   => $css !== [],
+            'css'      => $css,
+            'js'       => $js,
+            'alpineJs' => $alpineJs,
         ];
 
         return self::$viteAssetsCache;

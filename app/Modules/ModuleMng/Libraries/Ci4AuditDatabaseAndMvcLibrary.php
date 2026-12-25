@@ -454,6 +454,7 @@ final class Ci4AuditDatabaseAndMvcLibrary
                         $layoutDataAllowedViews = [
                             'ThemeMng/Views/layout/tailwind.php',
                             'ThemeMng/Views/layout/head_assets.php',
+                            'ThemeMng/Views/layout/alpine_script.php',
                             'ThemeMng/Views/layout/logo.php',
                             'UserMng/Views/auth/layout.php',
                         ];
