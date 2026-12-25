@@ -595,6 +595,9 @@ final class SettingsMngSelfTest extends BaseCommand
             $htmlOk  = str_contains($htmlOut, 'siteSettingsPage')
                 && str_contains($htmlOut, 'siteTitle')
                 && ! str_contains($htmlOut, lang('Settings.sec_policy.manage_audit_btn'))
+                && str_contains($htmlOut, 'name="supportedLanguages[]" value="tr"')
+                && str_contains($htmlOut, '<option value="tr"')
+                && str_contains($htmlOut, 'theme-swatch-blue')
                 && $htmlRes->seeElement('#ci4-html-main');
 
             $session->set('frontend_engine', 'vue');

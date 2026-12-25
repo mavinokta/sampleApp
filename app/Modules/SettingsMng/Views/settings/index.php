@@ -251,7 +251,12 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
     <?php endif; ?>
    </div>
 
-   <?= $this->include('Modules\SettingsMng\Views\settings\appearance_tab') ?>
+   <?= $this->setData([
+       'langOptions'        => $langOptions,
+       'colorThemes'        => $colorThemes,
+       'firstLandingKey'    => $firstLandingKey,
+       'selectedThemeValue' => $selectedThemeValue,
+   ])->include('Modules\SettingsMng\Views\settings\appearance_tab') ?>
 
    <!-- TAB 3: MEMBERSHIP & SECURITY -->
    <div x-show="activeTab === 'security'" x-cloak class="space-y-6">

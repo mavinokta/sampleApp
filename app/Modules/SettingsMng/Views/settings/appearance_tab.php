@@ -14,7 +14,9 @@
  * @var string                        $selectedThemeValue
  */
 $tabSettings        = is_array($settings ?? null) ? $settings : [];
-$tabLangOptions     = is_array($langOptions ?? null) ? $langOptions : [];
+$tabLangOptions     = is_array($langOptions ?? null) && $langOptions !== []
+    ? $langOptions
+    : (is_array($availableLanguages ?? null) ? $availableLanguages : []);
 $tabColorThemes     = is_array($colorThemes ?? null) ? $colorThemes : [];
 $tabLandingOptions  = is_array($landingOptions ?? null) ? $landingOptions : [];
 $tabFirstLandingKey = (string) ($firstLandingKey ?? 'login_only');
