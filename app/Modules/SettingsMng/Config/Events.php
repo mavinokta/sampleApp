@@ -9,6 +9,7 @@ use CodeIgniter\Tasks\Scheduler;
 use Modules\MenuMng\Models\MenuModel;
 use Modules\ModuleMng\Libraries\ModuleManager;
 use Modules\SettingsMng\Filters\IpGuardFilter;
+use Modules\SettingsMng\Handlers\CachedDatabaseHandler;
 use Modules\SettingsMng\Libraries\HostProfileLibrary;
 use Modules\SettingsMng\Libraries\IpStrikeBoxLibrary;
 use Modules\SettingsMng\Libraries\SecurityPolicyLibrary;
@@ -45,6 +46,8 @@ Events::on('post_system', static function (): void {
     IpGuardFilter::resetRequestContext();
     RequestContext::reset();
 });
+
+Events::on('system.cache_cleared', [CachedDatabaseHandler::class, 'clearCache']);
 Events::on('register', static function (mixed $user): void {
     if (is_cli() || ! is_object($user)) {
         return;

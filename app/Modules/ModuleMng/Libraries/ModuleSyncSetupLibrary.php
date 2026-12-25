@@ -94,6 +94,9 @@ final class ModuleSyncSetupLibrary
         }
 
         try {
+            if (class_exists(\Modules\SettingsMng\Handlers\CachedDatabaseHandler::class)) {
+                \Modules\SettingsMng\Handlers\CachedDatabaseHandler::clearCache();
+            }
             if (class_exists(\Config\Services::class)) {
                 \Config\Services::resetSingle('settings');
             }
@@ -587,6 +590,9 @@ final class ModuleSyncSetupLibrary
                 ->delete();
         }
 
+        if (class_exists(\Modules\SettingsMng\Handlers\CachedDatabaseHandler::class)) {
+            \Modules\SettingsMng\Handlers\CachedDatabaseHandler::clearCache();
+        }
         if (class_exists(\Config\Services::class)) {
             \Config\Services::resetSingle('settings');
         }

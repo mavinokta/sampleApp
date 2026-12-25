@@ -438,6 +438,9 @@ final class UserDeviceModel extends Model
                 ->where('context', $context)
                 ->whereIn('key', ['userDevices', 'revokedDevices'])
                 ->delete();
+            if (class_exists(\Modules\SettingsMng\Handlers\CachedDatabaseHandler::class)) {
+                \Modules\SettingsMng\Handlers\CachedDatabaseHandler::invalidateContext($context);
+            }
         }
 
         $this->pruneExcessRevokedRows($userId);

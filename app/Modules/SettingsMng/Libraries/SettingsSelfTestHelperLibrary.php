@@ -664,6 +664,8 @@ final class SettingsSelfTestHelperLibrary
         if ($ipIdx === false || $coreIdx === false || $ipIdx > $coreIdx || ! $d9BanOk || ! $d9FlagOk) {
             $failures[] = 'DEBT-09 filter order (ip_guard < core_runtime), 0-DB banned 429, or strike flag preservation failed';
         }
+
+        SettingsCacheSelfTestLibrary::verifyCachedSettingsHandler($failures);
     }
 
     /**

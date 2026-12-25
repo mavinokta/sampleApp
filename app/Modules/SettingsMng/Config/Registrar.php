@@ -11,6 +11,7 @@ use Modules\SettingsMng\Filters\HostScopeFilter;
 use Modules\SettingsMng\Filters\IpGuardFilter;
 use Modules\SettingsMng\Filters\MaintenanceFilter;
 use Modules\SettingsMng\Filters\ThrottleFilter;
+use Modules\SettingsMng\Handlers\CachedDatabaseHandler;
 use Modules\SettingsMng\Libraries\HostRegistrarCacheLibrary;
 
 /**
@@ -261,6 +262,22 @@ final class Registrar
                 'GOOGLE_CLIENT_SECRET',
                 'TELEGRAM_BOT_TOKEN',
                 'SUPPORT_IMAP_PASS',
+            ],
+        ];
+    }
+
+    /**
+     * Registers the cache-backed `CachedDatabaseHandler` for `CodeIgniter\Settings\Config\Settings`
+     * without modifying locked `app/Config/*` files while preserving `.env` override priority (`DEBT-10`).
+     *
+     * @return array{database: array{class: class-string<CachedDatabaseHandler>, cacheTTL: int}}
+     */
+    public static function Settings(): array
+    {
+        return [
+            'database' => [
+                'class'    => CachedDatabaseHandler::class,
+                'cacheTTL' => CachedDatabaseHandler::DEFAULT_CACHE_TTL,
             ],
         ];
     }

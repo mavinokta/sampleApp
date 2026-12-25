@@ -10,6 +10,7 @@ use CodeIgniter\Shield\Authentication\Actions\Email2FA;
 use Modules\MenuMng\Models\MenuModel;
 use Modules\ModuleMng\Libraries\ModuleManager;
 use Modules\ModuleMng\Models\SystemActivityLogModel;
+use Modules\SettingsMng\Handlers\CachedDatabaseHandler;
 use Modules\SettingsMng\Services\RequestContext;
 use Modules\ThemeMng\Libraries\LangFlagSvgLibrary;
 use Modules\ThemeMng\Libraries\LayoutViewData;
@@ -397,6 +398,7 @@ final class SettingsStateLibrary
         HostProfileLibrary::clearCache();
         HostProfileLibrary::syncAllowedHostsCache(HostProfileLibrary::getProfiles());
         SecurityPolicyLibrary::clearCache();
+        CachedDatabaseHandler::clearCache();
         if (class_exists(MenuModel::class)) {
             MenuModel::clearCache();
         }

@@ -223,6 +223,10 @@ final class UserAccountLifecycleLibrary
                         ->where('class', 'LegalMng')
                         ->where('key', 'userMarketingConsent_' . $userId)
                         ->delete();
+                    if (class_exists(\Modules\SettingsMng\Handlers\CachedDatabaseHandler::class)) {
+                        \Modules\SettingsMng\Handlers\CachedDatabaseHandler::invalidateContext('user:' . $userId);
+                        \Modules\SettingsMng\Handlers\CachedDatabaseHandler::invalidateContext(null);
+                    }
                 }
                 if ($db->tableExists('user_email_verifications')) {
                     $db->table('user_email_verifications')->where('user_id', $userId)->delete();
