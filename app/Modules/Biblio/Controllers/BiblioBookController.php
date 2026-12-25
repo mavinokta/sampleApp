@@ -349,21 +349,23 @@ final class BiblioBookController extends WebBaseController
         $coverFile  = $this->request->getFile('image');
         $hasImage   = $coverFile !== null && $coverFile->getError() !== UPLOAD_ERR_NO_FILE;
 
+        $addUrl = site_url($this->viewFolder . '/add');
+
         if (! $this->validateData($normalized, BiblioBookValidation::rules(null, $hasImage))) {
             $errs = $this->validator->getErrors();
 
-            return redirect()->back()->withInput()->with('error', implode(' ', $errs))->with('errors', $errs);
+            return redirect()->to($addUrl)->withInput()->with('error', implode(' ', $errs))->with('errors', $errs);
         }
 
         $galleryFiles = $this->request->getFileMultiple('gallery_images');
         $galleryError = BiblioBookService::validateGalleryUploadErrors($galleryFiles);
         if ($galleryError !== null) {
-            return redirect()->back()->withInput()->with('error', $galleryError)->with('errors', ['gallery_images' => $galleryError]);
+            return redirect()->to($addUrl)->withInput()->with('error', $galleryError)->with('errors', ['gallery_images' => $galleryError]);
         }
 
         $singing = $this->biblioSingingDayModel->parseSingingDays($this->request->getPost('singing_days'));
         if ($singing['error'] !== null) {
-            return redirect()->back()->withInput()->with('error', $singing['error'])->with('errors', ['singing_days' => $singing['error']]);
+            return redirect()->to($addUrl)->withInput()->with('error', $singing['error'])->with('errors', ['singing_days' => $singing['error']]);
         }
 
         $data   = BiblioBookService::collectPostData($rawPost);
@@ -376,7 +378,7 @@ final class BiblioBookController extends WebBaseController
         );
 
         if (! $result['success']) {
-            return redirect()->back()->withInput()->with('error', $result['message']);
+            return redirect()->to($addUrl)->withInput()->with('error', $result['message']);
         }
 
         return redirect()->to($this->viewFolder . '/' . $this->start)->with('success', $result['message']);
@@ -482,8 +484,10 @@ final class BiblioBookController extends WebBaseController
             return redirect()->to($this->viewFolder . '/' . $this->start)->with('error', lang('Book.record_not_found'));
         }
 
+        $editUrl = site_url($this->viewFolder . '/edit/' . $id);
+
         if (BiblioBookService::hasConcurrencyConflict($existing->updated_at ?? null, $this->request->getPost('expected_updated_at'))) {
-            return redirect()->back()->withInput()->with('error', lang('Book.concurrent_update_conflict'));
+            return redirect()->to($editUrl)->withInput()->with('error', lang('Book.concurrent_update_conflict'));
         }
 
         $rawPost    = $this->request->getPost();
@@ -494,18 +498,18 @@ final class BiblioBookController extends WebBaseController
         if (! $this->validateData($normalized, BiblioBookValidation::rules($id, $hasImage))) {
             $errs = $this->validator->getErrors();
 
-            return redirect()->back()->withInput()->with('error', implode(' ', $errs))->with('errors', $errs);
+            return redirect()->to($editUrl)->withInput()->with('error', implode(' ', $errs))->with('errors', $errs);
         }
 
         $galleryFiles = $this->request->getFileMultiple('gallery_images');
         $galleryError = BiblioBookService::validateGalleryUploadErrors($galleryFiles);
         if ($galleryError !== null) {
-            return redirect()->back()->withInput()->with('error', $galleryError)->with('errors', ['gallery_images' => $galleryError]);
+            return redirect()->to($editUrl)->withInput()->with('error', $galleryError)->with('errors', ['gallery_images' => $galleryError]);
         }
 
         $singing = $this->biblioSingingDayModel->parseSingingDays($this->request->getPost('singing_days'));
         if ($singing['error'] !== null) {
-            return redirect()->back()->withInput()->with('error', $singing['error'])->with('errors', ['singing_days' => $singing['error']]);
+            return redirect()->to($editUrl)->withInput()->with('error', $singing['error'])->with('errors', ['singing_days' => $singing['error']]);
         }
 
         $data        = BiblioBookService::collectPostData($rawPost);
@@ -523,7 +527,7 @@ final class BiblioBookController extends WebBaseController
         );
 
         if (! $result['success']) {
-            return redirect()->back()->withInput()->with('error', $result['message']);
+            return redirect()->to($editUrl)->withInput()->with('error', $result['message']);
         }
 
         return redirect()->to($this->viewFolder . '/' . $this->start)->with('success', $result['message']);

@@ -558,6 +558,9 @@ final class Ci4AuditBackendLayersLibrary
                 if (str_contains($codeOnly, 'syncModuleSetup')) {
                     $failures[] = "{$relPath}: Model içinde çalışma zamanı 'syncModuleSetup()' çağrısı yasaktır; şema yönetimi Migrations/ ve Seeds/ içinde kalmalıdır";
                 }
+                if (! in_array($mod, ['Rx', 'Yxl'], true) && $fileInfo->getFilename() !== 'MenuModel.php' && str_contains($codeOnly, 'fieldExists(')) {
+                    $failures[] = "{$relPath}: Model içinde çalışma zamanı fieldExists() (SHOW COLUMNS) yasaktır; şema Migrations/ ile garanti edilmelidir";
+                }
                 if (preg_match('/\$(?:rxHasIpColumn|yxlHasIpColumn|hasIpColumn)\b/', $codeOnly)) {
                     $failures[] = "{$relPath}: Eski \$hasIpColumn statik önbellek özelliği kaldırılmalı";
                 }
@@ -620,7 +623,7 @@ final class Ci4AuditBackendLayersLibrary
                             }
                         }
 
-                        if (in_array($mod, ModuleManager::REQUIRED_CORE_MODULES, true)) {
+                        if (! in_array($mod, ['Rx', 'Yxl'], true)) {
                             foreach ($ref->getReflectionConstants() as $rc) {
                                 if ($rc->getDeclaringClass()->getName() !== $fqcn) {
                                     continue;
@@ -633,19 +636,9 @@ final class Ci4AuditBackendLayersLibrary
                         }
 
                         $modelLifecycleHooks = [
-                            'initialize',
-                            'shouldUpdate',
-                            'validateID',
-                            'doFind',
-                            'doFindAll',
-                            'doFirst',
-                            'doInsert',
-                            'doUpdate',
-                            'doDelete',
-                            'doPurgeDeleted',
-                            'doOnlyDeleted',
-                            'doReplace',
-                            'doErrors',
+                            'initialize', 'shouldUpdate', 'validateID',
+                            'doFind', 'doFindAll', 'doFirst', 'doInsert', 'doUpdate',
+                            'doDelete', 'doPurgeDeleted', 'doOnlyDeleted', 'doReplace', 'doErrors',
                         ];
 
                         $normFile        = strtolower(str_replace('\\', '/', (string) realpath($absPath)));

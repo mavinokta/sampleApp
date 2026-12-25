@@ -44,10 +44,10 @@ final class Ci4AuditSecurityAndParityLibrary
             if (str_contains($code, 'api/v1') && ! preg_match('/[\'"]throttle:/', $code)) {
                 $failures[] = "{$mod}: Config/Routes.php içinde 'api/v1' rotaları için 'throttle' hız sınırı zorunludur";
             }
-            $isCoreMod = in_array($mod, ['ThemeMng', 'UserMng', 'RoleMng', 'MenuMng', 'SettingsMng', 'ModuleMng', 'Profile', 'LegalMng'], true);
-            $failures  = array_merge($failures, self::checkMutatingRoutesCsrf($mod, $code, $isCoreMod));
-            $evFile    = $modulesDir . '/' . $mod . '/Config/Events.php';
-            if ($isCoreMod && is_file($evFile)) {
+            $enforceStrict = ! in_array($mod, ['Rx', 'Yxl'], true);
+            $failures      = array_merge($failures, self::checkMutatingRoutesCsrf($mod, $code, $enforceStrict));
+            $evFile        = $modulesDir . '/' . $mod . '/Config/Events.php';
+            if ($enforceStrict && is_file($evFile)) {
                 $evCode = Ci4AuditManifestValidationLibrary::stripComments((string) file_get_contents($evFile));
                 if (! preg_match('/^\s*namespace\s+Modules\\\\' . preg_quote($mod, '/') . '\\\\Config\s*;/m', $evCode)) {
                     $failures[] = "{$mod}: Config/Events.php içinde 'namespace Modules\\{$mod}\\Config;' zorunludur";
@@ -424,8 +424,8 @@ final class Ci4AuditSecurityAndParityLibrary
                     if (str_contains($stripped, 'cdn.jsdelivr.net')) {
                         $failures[] = "{$relPath}: A3a CSP kuralı gereği modül Frontend/ dosyalarında 'cdn.jsdelivr.net' yasaktır; paketler npm/Vite üzerinden yerel sunulmalıdır";
                     }
-                    if (in_array($mod, ModuleManager::REQUIRED_CORE_MODULES, true) && preg_match('/\bappMemoryCache\s*\[/', $stripped)) {
-                        $failures[] = "{$relPath}: Çekirdek modülde 'appMemoryCache[...]' köşeli parantez erişimi yasaktır; 'appMemoryCache.get()/set()' kullanılmalıdır (FE-02)";
+                    if (! in_array($mod, ['Rx', 'Yxl'], true) && preg_match('/\bappMemoryCache\s*\[/', $stripped)) {
+                        $failures[] = "{$relPath}: 'appMemoryCache[...]' köşeli parantez erişimi yasaktır; 'appMemoryCache.get()/set()' kullanılmalıdır (FE-02)";
                     }
                     $failures = array_merge($failures, self::checkUiIconsAndSwal($relPath, $stripped, $validPrimeIcons));
                     if ($ext === 'js') {

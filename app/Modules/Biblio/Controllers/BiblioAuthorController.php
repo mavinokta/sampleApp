@@ -244,7 +244,7 @@ final class BiblioAuthorController extends WebBaseController
         if (! $this->validateData($normalized, $rules)) {
             $errs = $this->validator->getErrors();
 
-            return redirect()->back()
+            return redirect()->to(site_url($this->viewFolder . '/add'))
                 ->withInput()
                 ->with('error', implode(' ', $errs))
                 ->with('errors', $errs);
@@ -252,7 +252,7 @@ final class BiblioAuthorController extends WebBaseController
 
         $data = $this->authorModel->collectPostData($rawPost);
         if (! $this->authorModel->saveRecord($data)) {
-            return redirect()->back()
+            return redirect()->to(site_url($this->viewFolder . '/add'))
                 ->withInput()
                 ->with('error', lang('Author.create_error'));
         }
@@ -310,7 +310,7 @@ final class BiblioAuthorController extends WebBaseController
         }
 
         if ($this->authorModel->hasConcurrencyConflict($author, $this->request->getPost('expected_updated_at'))) {
-            return redirect()->back()
+            return redirect()->to(site_url($this->viewFolder . '/edit/' . $id))
                 ->withInput()
                 ->with('error', lang('Author.concurrent_update_conflict'));
         }
@@ -322,7 +322,7 @@ final class BiblioAuthorController extends WebBaseController
         if (! $this->validateData($normalized, $rules)) {
             $errs = $this->validator->getErrors();
 
-            return redirect()->back()
+            return redirect()->to(site_url($this->viewFolder . '/edit/' . $id))
                 ->withInput()
                 ->with('error', implode(' ', $errs))
                 ->with('errors', $errs);
@@ -330,7 +330,7 @@ final class BiblioAuthorController extends WebBaseController
 
         $data = $this->authorModel->collectPostData($rawPost);
         if (! $this->authorModel->updateRecord($id, $data)) {
-            return redirect()->back()
+            return redirect()->to(site_url($this->viewFolder . '/edit/' . $id))
                 ->withInput()
                 ->with('error', lang('Author.update_error'));
         }

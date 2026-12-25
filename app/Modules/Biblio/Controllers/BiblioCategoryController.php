@@ -244,7 +244,7 @@ final class BiblioCategoryController extends WebBaseController
         if (! $this->validateData($normalized, $rules)) {
             $errs = $this->validator->getErrors();
 
-            return redirect()->back()
+            return redirect()->to(site_url($this->viewFolder . '/add'))
                 ->withInput()
                 ->with('error', implode(' ', $errs))
                 ->with('errors', $errs);
@@ -252,7 +252,7 @@ final class BiblioCategoryController extends WebBaseController
 
         $data = $this->categoryModel->collectPostData($rawPost);
         if (! $this->categoryModel->saveRecord($data)) {
-            return redirect()->back()
+            return redirect()->to(site_url($this->viewFolder . '/add'))
                 ->withInput()
                 ->with('error', lang('Category.create_error'));
         }
@@ -310,7 +310,7 @@ final class BiblioCategoryController extends WebBaseController
         }
 
         if ($this->categoryModel->hasConcurrencyConflict($category, $this->request->getPost('expected_updated_at'))) {
-            return redirect()->back()
+            return redirect()->to(site_url($this->viewFolder . '/edit/' . $id))
                 ->withInput()
                 ->with('error', lang('Category.concurrent_update_conflict'));
         }
@@ -322,7 +322,7 @@ final class BiblioCategoryController extends WebBaseController
         if (! $this->validateData($normalized, $rules)) {
             $errs = $this->validator->getErrors();
 
-            return redirect()->back()
+            return redirect()->to(site_url($this->viewFolder . '/edit/' . $id))
                 ->withInput()
                 ->with('error', implode(' ', $errs))
                 ->with('errors', $errs);
@@ -330,7 +330,7 @@ final class BiblioCategoryController extends WebBaseController
 
         $data = $this->categoryModel->collectPostData($rawPost);
         if (! $this->categoryModel->updateRecord($id, $data)) {
-            return redirect()->back()
+            return redirect()->to(site_url($this->viewFolder . '/edit/' . $id))
                 ->withInput()
                 ->with('error', lang('Category.update_error'));
         }

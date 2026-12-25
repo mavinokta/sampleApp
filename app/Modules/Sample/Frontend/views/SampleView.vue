@@ -19,7 +19,7 @@ const { t } = useI18n()
 const { showToast } = useToast()
 let fetchController = null
 
-const cached = appMemoryCache[CACHE_KEY] || null
+const cached = appMemoryCache.get(CACHE_KEY) || null
 const ssrData = window.vueModule === 'sample' && window.vueData?.item ? window.vueData : null
 const ssrFlash = window.vueModule === 'sample' && window.vueFlash ? window.vueFlash : null
 const initialSource = ssrData || cached || {}
@@ -67,7 +67,7 @@ const toggling = ref(false)
  * @returns {void}
  */
 const updateCache = () => {
-  appMemoryCache[CACHE_KEY] = {
+  appMemoryCache.set(CACHE_KEY, {
     item: { ...item },
     profileAddon: { ...profileAddon },
     currentUserId: currentUserId.value,
@@ -76,7 +76,7 @@ const updateCache = () => {
     canManageUsers: canManageUsers.value,
     showDeveloperBanner: showDeveloperBanner.value,
     activityHistory: [...activityHistory.value]
-  }
+  })
 }
 
 /**

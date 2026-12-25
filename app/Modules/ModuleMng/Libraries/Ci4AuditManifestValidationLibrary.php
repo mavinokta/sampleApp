@@ -530,7 +530,10 @@ final class Ci4AuditManifestValidationLibrary
                 $valFailures[] = "{$vRel} (Dosya yükleme kuralları ile permit_empty birleştirilemez — libraries/validation.html)";
             }
 
-            // Hardcoded plain-text labels are forbidden in Validation classes; must use official CI4 dot-syntax keys ('Module.key') or lang('...')
+            // Hardcoded plain-text labels and eager lang() labels are forbidden outside deferred legacy modules (`Rx`, `Yxl`)
+            if (! in_array($vMod, ['Rx', 'Yxl'], true) && preg_match('/[\'"]label[\'"]\s*=>\s*lang\s*\(/', $vCode)) {
+                $valFailures[] = "{$vRel} (VAL-01 ihlali: 'label' içinde peşin lang() yerine resmi 'Module.key' nokta sözdizimi kullanılmalı)";
+            }
             if (preg_match_all('/[\'"]label[\'"]\s*=>\s*[\'"]([^\'"]+)[\'"]/', $vCode, $lblMatches)) {
                 foreach ($lblMatches[1] as $lblVal) {
                     if (! preg_match('/^[A-Za-z0-9_]+\.[A-Za-z0-9_.]+$/', $lblVal)) {

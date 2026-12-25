@@ -519,8 +519,8 @@ final class Ci4AuditCoreChecksLibrary
             return $failures;
         }
 
-        $cRef   = new \ReflectionClass($cFqcn);
-        $isCore = in_array($mod, ModuleManager::REQUIRED_CORE_MODULES, true);
+        $cRef          = new \ReflectionClass($cFqcn);
+        $enforceStrict = ! in_array($mod, ['Rx', 'Yxl'], true);
 
         if (! $cRef->isSubclassOf(\CodeIgniter\CLI\BaseCommand::class)) {
             $failures[] = "{$relPath}: 'CodeIgniter\\CLI\\BaseCommand' sınıfını genişletmeli";
@@ -536,8 +536,8 @@ final class Ci4AuditCoreChecksLibrary
         if (trim((string) ($defaults['group'] ?? '')) === '' || trim((string) ($defaults['name'] ?? '')) === '' || trim((string) ($defaults['description'] ?? '')) === '') {
             $failures[] = "{$relPath}: \$group, \$name ve \$description boş olamaz (cli_commands.md)";
         }
-        if ($isCore && trim((string) ($defaults['usage'] ?? '')) === '') {
-            $failures[] = "{$relPath}: Çekirdek Command sınıfında \$usage tanımlı olmalı (cli_commands.md)";
+        if ($enforceStrict && trim((string) ($defaults['usage'] ?? '')) === '') {
+            $failures[] = "{$relPath}: Command sınıfında \$usage tanımlı olmalı (cli_commands.md)";
         }
 
         foreach ($cRef->getProperties() as $cp) {
@@ -548,7 +548,7 @@ final class Ci4AuditCoreChecksLibrary
             if (in_array($pName, ['arguments', 'options'], true) && ($defaults[$pName] ?? null) === []) {
                 $failures[] = "{$relPath}: Üst sınıfta zaten boş olan '\${$pName} = []' tekrar tanımlanmamalı (DOC-06)";
             }
-            if ($isCore && ($cp->getDocComment() === false || ! str_contains((string) $cp->getDocComment(), '@var'))) {
+            if ($enforceStrict && ($cp->getDocComment() === false || ! str_contains((string) $cp->getDocComment(), '@var'))) {
                 $failures[] = "{$relPath}::\${$pName}: PHPDoc içinde @var etiketi eksik";
             }
         }
@@ -570,7 +570,7 @@ final class Ci4AuditCoreChecksLibrary
             if (($cm->isPrivate() || $cm->isProtected()) && ! preg_match('/\$this->' . preg_quote($mName, '/') . '\s*\(|self::' . preg_quote($mName, '/') . '\s*\(/', $codeOnly)) {
                 $failures[] = "{$relPath}::{$mName}(): Hiç çağrılmayan private/protected metot (ölü kod)";
             }
-            if ($isCore) {
+            if ($enforceStrict) {
                 $mDoc = $cm->getDocComment();
                 if ($mDoc === false || ! str_contains($mDoc, '@return')) {
                     $failures[] = "{$relPath}::{$mName}(): Metot PHPDoc / @return eksik";
@@ -599,7 +599,7 @@ final class Ci4AuditCoreChecksLibrary
      */
     public static function auditCoreControllerStandards(string $mod, string $relPath, string $src, string $codeOnly): array
     {
-        if (! in_array($mod, ModuleManager::REQUIRED_CORE_MODULES, true)) {
+        if (in_array($mod, ['Rx', 'Yxl'], true)) {
             return [];
         }
 

@@ -556,6 +556,12 @@ final class BiblioSystemController extends WebBaseController
             return $this->actionResponse($success, $message, '', [], 500);
         }
 
-        return redirect()->back()->with($success ? 'success' : 'error', $message);
+        $referer    = trim($this->request->getHeaderLine('Referer'));
+        $refPath    = $referer !== '' ? trim((string) (parse_url($referer, PHP_URL_PATH) ?? ''), '/') : '';
+        $targetPath = str_ends_with($refPath, 'bibliosystem/logs')
+            ? 'bibliosystem/logs'
+            : 'bibliosystem/trash';
+
+        return redirect()->to(site_url($targetPath))->with($success ? 'success' : 'error', $message);
     }
 }

@@ -34,6 +34,9 @@ final class SampleSelfTest extends BaseCommand
     /** @var string Spark command name */
     protected $name = 'sample:selftest';
 
+    /** @var string Spark command usage string */
+    protected $usage = 'sample:selftest';
+
     /** @var string Spark command description */
     protected $description = 'Runs Official CI4 User Guide & snake_case compliance self-tests for the Sample module.';
 

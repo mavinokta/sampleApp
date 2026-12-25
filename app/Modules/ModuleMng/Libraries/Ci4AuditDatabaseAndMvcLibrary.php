@@ -149,7 +149,7 @@ final class Ci4AuditDatabaseAndMvcLibrary
                     if ($kind === 'migration' && preg_match('/->(insert|insertBatch|update|delete|truncate)\s*\(/i', $codeOnly, $dmlMigM)) {
                         $failures[] = "{$relPath}: Migration yalnızca saf Forge DDL içermeli; '->{$dmlMigM[1]}()' veri işlemi Seeds/ içine taşınmalı";
                     }
-                    if ($kind === 'migration' && in_array($mod, ModuleManager::REQUIRED_CORE_MODULES, true)) {
+                    if ($kind === 'migration' && ! in_array($mod, ['Rx', 'Yxl'], true)) {
                         if (str_contains($codeOnly, 'modifyColumn(') || str_contains($codeOnly, 'addColumn(')) {
                             if (preg_match_all('/[\'"]type[\'"]\s*=>\s*[\'"][A-Za-z]+[\'"][^\]]*/s', $codeOnly, $colDefs)) {
                                 foreach ($colDefs[0] as $colBlock) {
