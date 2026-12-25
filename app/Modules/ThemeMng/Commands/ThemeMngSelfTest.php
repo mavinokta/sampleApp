@@ -159,6 +159,7 @@ final class ThemeMngSelfTest extends BaseCommand
         $hasRoutes  = isset(
             $getRoutes['dashboard'],
             $getRoutes['dashboard/csrf'],
+            $getRoutes['i18n/([^/]+)/([^/]+)'],
             $getRoutes['landing'],
             $getRoutes['landing/([^/]+)'],
             $getRoutes['preview-page/([^/]+)'],
@@ -286,8 +287,9 @@ final class ThemeMngSelfTest extends BaseCommand
             $vueResp->setStatusCode(200)->setBody($vueOut);
             $trVue = new \CodeIgniter\Test\TestResponse($vueResp);
 
-            $pagerHtml = service('pager')->makeLinks(2, 10, 45, 'tailwind');
-            $domOk     = $trHtml->isOK()
+            $vueDecoded = html_entity_decode($vueOut, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $pagerHtml  = service('pager')->makeLinks(2, 10, 45, 'tailwind');
+            $domOk      = $trHtml->isOK()
                 && $trHtml->seeElement('#ci4-html-main')
                 && $trHtml->seeXPath('//meta[@name="' . csrf_header() . '"]')
                 && $trHtml->see('Access Denied Flash Test')
@@ -295,6 +297,8 @@ final class ThemeMngSelfTest extends BaseCommand
                 && $trVue->isOK()
                 && $trVue->seeElement('#app')
                 && $trVue->dontSeeElement('#ci4-html-main')
+                && str_contains($vueOut, 'window.__TRANSLATIONS__ = window.__TRANSLATIONS__ || {};')
+                && (bool) preg_match('#<script\s+nonce="[^"]+"\s+defer\s+src="[^"]*/i18n/[a-z]{2,5}/thememng\.[a-f0-9]{16}\.js"></script>#', $vueDecoded)
                 && str_contains($vueOut, "window.vueComponent = 'DashboardView'")
                 && str_contains($vueOut, 'Access Denied Flash Test');
 
@@ -595,6 +599,59 @@ final class ThemeMngSelfTest extends BaseCommand
             '21. ZeroBuildHtmlFallback.vue verifies server-issued CSP nonce before re-executing inline scripts',
             $fallbackCspOk,
             $fallbackCspOk ? 'Nonce-matching gate active for both HTTP fallback and props.html fragments' : 'Missing CSP nonce gate in ZeroBuildHtmlFallback.vue'
+        );
+
+        // 22. Cacheable content-hashed Vue 3 i18n bundle endpoint (`GET /i18n/{locale}/{scope}.{hash}.js`, DEBT-12)
+        $i18nOk = false;
+        try {
+            $mods   = \Modules\ModuleMng\Libraries\ModuleManager::getInstalledModules();
+            $bundle = \Modules\ThemeMng\Libraries\ThemeVueTranslationLibrary::resolveCompiledBundle('tr', 'thememng', $mods);
+            $spec   = 'thememng.' . $bundle['hash'] . '.js';
+            $mkCtl  = static function (?string $ifNoneMatch = null): array {
+                $r = \Config\Services::incomingrequest(null, false);
+                if ($ifNoneMatch !== null) {
+                    $r->setHeader('If-None-Match', $ifNoneMatch);
+                }
+                $resp = \Config\Services::response(null, false);
+                $ctl  = new \Modules\ThemeMng\Controllers\Home();
+                $ctl->initController($r, $resp, \Config\Services::logger());
+
+                return [$ctl, $resp];
+            };
+            [$ctl200] = $mkCtl();
+            $out200   = $ctl200->translationsBundle('tr', $spec);
+            $cc200    = $out200->getHeaderLine('Cache-Control');
+            [$ctl304] = $mkCtl('"' . $bundle['hash'] . '"');
+            $out304   = $ctl304->translationsBundle('tr', $spec);
+            [$ctlSkw] = $mkCtl();
+            $outSkw   = $ctlSkw->translationsBundle('tr', 'thememng.0000000000000000.js');
+            $bad404   = 0;
+            foreach ([['zz', $spec], ['tr', 'nonexistent_mod.' . $bundle['hash'] . '.js']] as [$bl, $bs]) {
+                try {
+                    [$ctlBad] = $mkCtl();
+                    $ctlBad->translationsBundle($bl, $bs);
+                } catch (\CodeIgniter\Exceptions\PageNotFoundException $e) {
+                    $bad404++;
+                }
+            }
+            \CodeIgniter\Events\Events::trigger('system.cache_cleared');
+            $i18nOk = $out200->getStatusCode() === 200
+                && str_contains($out200->getHeaderLine('Content-Type'), 'application/javascript')
+                && str_contains($cc200, 'public') && str_contains($cc200, 'max-age=31536000') && str_contains($cc200, 'immutable')
+                && ! str_contains($cc200, 'public=1') && ! str_contains($cc200, 'immutable=1')
+                && $out200->getHeaderLine('ETag') === '"' . $bundle['hash'] . '"'
+                && $out200->getHeaderLine('Vary') === 'Host'
+                && str_starts_with((string) $out200->getBody(), 'window.__TRANSLATIONS__=Object.assign(')
+                && $out304->getStatusCode() === 304 && (string) $out304->getBody() === ''
+                && $outSkw->getStatusCode() === 200 && str_contains(strtolower($outSkw->getHeaderLine('Cache-Control')), 'no-store')
+                && $bad404 === 2;
+        } catch (\Throwable $e) {
+            $i18nOk = false;
+        }
+        $this->assertCheck(
+            '22. Cacheable content-hashed /i18n/{locale}/{scope}.{hash}.js bundle (immutable, 304 ETag, skew no-store, 404) verified',
+            $i18nOk,
+            $i18nOk ? '200 immutable + ETag + Vary: Host, 304 If-None-Match, skew no-store & 404 guards verified' : 'i18n bundle contract failed'
         );
 
         CLI::write('------------------------------------------------------------------', 'cyan');

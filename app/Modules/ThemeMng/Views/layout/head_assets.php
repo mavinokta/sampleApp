@@ -6,7 +6,8 @@
  * @var \CodeIgniter\View\View       $this
  * @var string                       $activeLang
  * @var string                       $frontendEngine
- * @var array<string, mixed>         $allTranslations
+ * @var array<string, mixed>|null    $allTranslations
+ * @var string|null                  $vueTranslationsUrl
  * @var list<array<string, mixed>>   $dynamicMenuGroups
  * @var list<array<string, mixed>>   $userMenuTabs
  * @var string                       $activeBrand
@@ -39,10 +40,10 @@ $faviconDataUri = (string) ($faviconDataUri ?? '');
 <?php if ($faviconDataUri !== ''): ?>
 <link rel="icon" type="image/svg+xml" href="<?= esc($faviconDataUri, 'attr') ?>">
 <?php endif; ?>
-<!-- Global Translations Data for Vue 3 SPA & JS Engine (Core Shell + Active Module Only) -->
+<!-- Global Config & Boot State for Vue 3 MPA & HTML Engine -->
 <script <?= csp_script_nonce() ?>>
     window.__CURRENT_LANG__ = <?= json_encode($activeLang, $jsonFlags) ?>;
-    window.__TRANSLATIONS__ = <?= $frontendEngine === 'vue' ? json_encode($allTranslations, JSON_UNESCAPED_UNICODE | $jsonFlags) : '{}' ?>;
+    window.__TRANSLATIONS__ = window.__TRANSLATIONS__ || {};
     window.__MENU_GROUPS__ = <?= json_encode($dynamicMenuGroups, $jsonFlags) ?>;
     window.__USER_MENU_TABS__ = <?= json_encode($userMenuTabs, $jsonFlags) ?>;
     window.__SITE_SETTINGS__ = {
@@ -119,7 +120,12 @@ $faviconDataUri = (string) ($faviconDataUri ?? '');
 <?= $this->include('Modules\ThemeMng\Views\layout\tailwind_cdn_fallback', ['debug' => false]) ?>
 <?php endif; ?>
 
-<?php if ($frontendEngine !== 'vue'): ?>
+<?php if ($frontendEngine === 'vue'): ?>
+<?php if (! empty($vueTranslationsUrl)): ?>
+<!-- Cacheable Content-Hashed Vue 3 Translations Bundle (Executes before Vite ES module boot) -->
+<script <?= csp_script_nonce() ?> defer src="<?= esc((string) $vueTranslationsUrl, 'attr') ?>"></script>
+<?php endif; ?>
+<?php else: ?>
 <!-- Alpine.js (Loaded only in HTML + Alpine mode) -->
 <script <?= csp_script_nonce() ?> defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js" integrity="sha384-X9kJyAubVxnP0hcA+AMMs21U445qsnqhnUF8EBlEpP3a42Kh/JwWjlv2ZcvGfphb" crossorigin="anonymous"></script>
 <?php endif; ?>

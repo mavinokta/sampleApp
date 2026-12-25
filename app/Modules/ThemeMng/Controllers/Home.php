@@ -15,6 +15,7 @@ use Modules\SettingsMng\Services\RequestContext;
 use Modules\ThemeMng\Libraries\BrandFaviconSvgLibrary;
 use Modules\ThemeMng\Libraries\LayoutViewData;
 use Modules\ThemeMng\Libraries\ThemeRedirectGuardLibrary;
+use Modules\ThemeMng\Libraries\ThemeVueTranslationLibrary;
 use Modules\UserMng\Models\UserModel;
 
 /**
@@ -629,5 +630,64 @@ final class Home extends WebBaseController
             ->setHeader('Cache-Control', 'public, max-age=3600')
             ->setHeader('Vary', 'Host')
             ->setBody($svg);
+    }
+
+    /**
+     * Serves a sessionless, content-hashed, immutable Vue 3 translation bundle (`GET /i18n/{locale}/{scope}.{hash}.js`).
+     *
+     * Enforces supported locale and host-scoped module whitelists (`SEC-09`), answers conditional `If-None-Match`
+     * probes with `304 Not Modified`, and falls back to `no-store` on rolling-deploy hash skew.
+     *
+     * @param string $locale     Requested ISO locale code
+     * @param string $bundleSpec Versioned bundle filename (`{scope}.{16-hex-hash}.js`)
+     *
+     * @return ResponseInterface
+     */
+    public function translationsBundle(string $locale, string $bundleSpec): ResponseInterface
+    {
+        $cleanLang = strtolower(trim($locale));
+        $supported = ThemeVueTranslationLibrary::resolveSupportedLanguages();
+        if (preg_match('/\A[a-z]{2,5}\z/', $cleanLang) !== 1 || ! in_array($cleanLang, $supported, true)) {
+            throw PageNotFoundException::forPageNotFound();
+        }
+
+        if (preg_match('/\A([a-z][a-z0-9_]{1,39})\.([a-f0-9]{16})\.js\z/', strtolower(trim($bundleSpec)), $m) !== 1) {
+            throw PageNotFoundException::forPageNotFound();
+        }
+
+        $scope         = $m[1];
+        $requestedHash = $m[2];
+        $host          = strtolower((string) ($this->request->getServer('HTTP_HOST') ?? ''));
+        $installedMods = ModuleManager::getInstalledModules();
+
+        if (! isset($installedMods[$scope])
+            || (class_exists(HostProfileLibrary::class) && ! HostProfileLibrary::isModuleAllowedForHost($scope, $host))
+        ) {
+            throw PageNotFoundException::forPageNotFound();
+        }
+
+        $bundle      = ThemeVueTranslationLibrary::resolveCompiledBundle($cleanLang, $scope, $installedMods, $host);
+        $hashMatches = hash_equals($bundle['hash'], $requestedHash);
+
+        $this->response
+            ->setContentType('application/javascript', 'UTF-8')
+            ->setHeader('Vary', 'Host');
+
+        if ($hashMatches) {
+            $this->response->setCache([
+                'public',
+                'max-age' => 31536000,
+                'immutable',
+                'etag'    => '"' . $bundle['hash'] . '"',
+            ]);
+
+            if (ThemeVueTranslationLibrary::matchesIfNoneMatch($this->request->getHeaderLine('If-None-Match'), $bundle['hash'])) {
+                return $this->response->setStatusCode(304)->setBody('');
+            }
+
+            return $this->response->setStatusCode(200)->setBody($bundle['js']);
+        }
+
+        return $this->response->noCache()->setStatusCode(200)->setBody($bundle['js']);
     }
 }

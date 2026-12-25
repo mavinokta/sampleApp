@@ -11,6 +11,7 @@ use Modules\ModuleMng\Libraries\ModuleDiscoveryLibrary;
 use Modules\ModuleMng\Libraries\ModuleManager;
 use Modules\SettingsMng\Libraries\HostProfileLibrary;
 use Modules\SettingsMng\Libraries\SettingsStateLibrary;
+use Modules\SettingsMng\Services\RequestContext;
 use RuntimeException;
 
 /**
@@ -21,7 +22,7 @@ use RuntimeException;
  * remains 100% unmodified while guaranteeing (after banned/flood traffic is rejected):
  * 1. Bootstrap module/host JSON snapshots are self-healed post-discovery when missing or expired.
  * 2. Active request and Language service locales are synchronized (`[KI-17]`) without starting
- *    a PHP session on cookie-less guest requests (`[KI-21]`).
+ *    a PHP session on cookie-less guest requests (`[KI-21]`) or stateless asset/API endpoints.
  *
  * Disk-level mandatory 8-core-module integrity checks (`ModuleManager::verifyCoreModulesOrFail()`)
  * run at deploy/CLI time (`php spark app:check`, `app:install`, `ci4:audit`) rather than stat'ing
@@ -49,7 +50,13 @@ final class CoreRuntimeFilter implements FilterInterface
             if (! ModuleDiscoveryLibrary::isDbUnavailableForRequest()) {
                 HostProfileLibrary::refreshAllowedHostsCacheIfStale();
             }
-            SettingsStateLibrary::syncRuntimeLocale($request);
+            $ctx  = RequestContext::current();
+            $path = $ctx->normalizedPath($request);
+            if ($this->isStatelessAssetOrApiPath($path)) {
+                $ctx->syncLightweightLocale($request);
+            } else {
+                SettingsStateLibrary::syncRuntimeLocale($request);
+            }
         }
     }
 
@@ -65,5 +72,21 @@ final class CoreRuntimeFilter implements FilterInterface
     public function after(RequestInterface $request, ResponseInterface $response, $arguments = null): void
     {
         // No post-response action needed
+    }
+
+    /**
+     * Identifies stateless asset, beacon, and Bearer API paths that must never acquire a PHP web session lock.
+     *
+     * @param string $path Normalized lowercase route path
+     *
+     * @return bool
+     */
+    private function isStatelessAssetOrApiPath(string $path): bool
+    {
+        if (in_array($path, ['favicon.svg', 'favicon.ico', 'csp-report'], true)) {
+            return true;
+        }
+
+        return str_starts_with($path, 'i18n/') || str_starts_with($path, 'api/v1/');
     }
 }

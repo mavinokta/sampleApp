@@ -165,15 +165,15 @@ final class LayoutViewData
      */
     public static function build(?string $activeLang = null, ?string $frontendEngine = null): array
     {
-        $activeLang      = $activeLang !== null && $activeLang !== '' ? $activeLang : self::resolveActiveLanguage();
-        $frontendEngine  = self::resolveActiveEngine($frontendEngine);
-        $installedMods   = ModuleManager::getInstalledModules();
-        $allTranslations = $frontendEngine === 'vue'
-            ? ThemeVueTranslationLibrary::buildActiveModuleVueTranslations($activeLang, $installedMods)
-            : [];
+        $activeLang         = $activeLang !== null && $activeLang !== '' ? $activeLang : self::resolveActiveLanguage();
+        $frontendEngine     = self::resolveActiveEngine($frontendEngine);
+        $installedMods      = ModuleManager::getInstalledModules();
+        $req                = function_exists('service') ? service('request') : null;
+        $host               = $req instanceof \CodeIgniter\HTTP\IncomingRequest ? strtolower((string) ($req->getServer('HTTP_HOST') ?? '')) : '';
+        $vueTranslationsUrl = $frontendEngine === 'vue'
+            ? ThemeVueTranslationLibrary::resolveActiveBundleUrl($activeLang, $installedMods, $host)
+            : '';
 
-        $req               = function_exists('service') ? service('request') : null;
-        $host              = $req instanceof \CodeIgniter\HTTP\IncomingRequest ? strtolower((string) ($req->getServer('HTTP_HOST') ?? '')) : '';
         $activeLanding     = ModuleManager::resolveActiveLanding($host);
         $activeBrand       = ($activeLanding['key'] ?? 'default') === 'login_only' ? 'default' : ($activeLanding['key'] ?? 'default');
         $brandColor        = (string) ($activeLanding['color'] ?? 'brand');
@@ -307,7 +307,8 @@ final class LayoutViewData
             'frontendEngine'          => $frontendEngine,
             'activeLang'              => $activeLang,
             'activeLangFlagSvg'       => LangFlagSvgLibrary::getSvg((string) $activeLang),
-            'allTranslations'         => $allTranslations,
+            'allTranslations'         => [],
+            'vueTranslationsUrl'      => $vueTranslationsUrl,
             'activeLanding'           => $activeLanding,
             'activeBrand'             => $activeBrand,
             'brandColor'              => $brandColor,

@@ -106,6 +106,9 @@ final class ModuleManager
         if (class_exists(\Modules\ThemeMng\Libraries\PublicLayoutContextLibrary::class)) {
             \Modules\ThemeMng\Libraries\PublicLayoutContextLibrary::clearCache();
         }
+        if (class_exists(\Modules\ThemeMng\Libraries\ThemeVueTranslationLibrary::class)) {
+            \Modules\ThemeMng\Libraries\ThemeVueTranslationLibrary::clearCache();
+        }
         if (class_exists(\Modules\SettingsMng\Libraries\HostProfileLibrary::class)) {
             \Modules\SettingsMng\Libraries\HostProfileLibrary::clearCache();
         }

@@ -18,13 +18,17 @@ return [
     'version'        => '1.0.0',
     'icon'           => 'pi pi-palette',
     'color'          => 'violet',
-    'routePrefixes'  => [
+    'routePrefixes'        => [
         'dashboard',
         'favicon.svg',
+        'i18n',
         'landing',
         'preview-page',
         'switch-engine',
         'switch-language',
+    ],
+    'publicBypassPrefixes' => [
+        'i18n',
     ],
     'tables' => [],
     'menus'  => [],

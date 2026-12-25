@@ -15,6 +15,7 @@ use CodeIgniter\Router\RouteCollection;
 $routes->group('', ['namespace' => 'Modules\ThemeMng\Controllers'], static function (RouteCollection $routes): void {
     // Root `/` is registered by stock `app/Config/Routes.php` via `ThemeMng\Config\Registrar::Routing()`.
     $routes->get('favicon.svg', 'Home::favicon', ['filter' => ['throttle:60,60,favicon_svg']]);
+    $routes->get('i18n/(:segment)/(:segment)', 'Home::translationsBundle/$1/$2', ['filter' => ['throttle:120,60,theme_i18n']]);
     $routes->get('landing', 'Home::landing', ['filter' => ['throttle:60,60,landing_public']]);
     $routes->get('landing/(:segment)', 'Home::landing/$1', ['filter' => ['throttle:60,60,landing_public']]);
     $routes->get('preview-page/(:segment)', 'Home::previewPage/$1', ['filter' => ['custom_permission:theme.access,theme.view,modulemng.access,settings.access,legalmng.access', 'session', 'throttle:30,60,theme_preview']]);

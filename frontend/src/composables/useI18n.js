@@ -21,7 +21,9 @@ export function useI18n() {
       return ''
     }
     const parts = String(key).split('.')
-    let current = translations
+    let current = (typeof window !== 'undefined' && window.__TRANSLATIONS__ && typeof window.__TRANSLATIONS__ === 'object')
+      ? window.__TRANSLATIONS__
+      : translations
     for (const p of parts) {
       if (current && typeof current === 'object' && Object.hasOwn(current, p)) {
         current = current[p]

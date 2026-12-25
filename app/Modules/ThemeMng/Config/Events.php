@@ -8,6 +8,7 @@ use CodeIgniter\Events\Events;
 use CodeIgniter\HTTP\IncomingRequest;
 use Modules\ThemeMng\Libraries\LayoutViewData;
 use Modules\ThemeMng\Libraries\PublicLayoutContextLibrary;
+use Modules\ThemeMng\Libraries\ThemeVueTranslationLibrary;
 
 /**
  * ThemeMng Module Official CodeIgniter 4 Event Listeners (`app/Modules/ThemeMng/Config/Events.php`).
@@ -21,6 +22,7 @@ use Modules\ThemeMng\Libraries\PublicLayoutContextLibrary;
  */
 Events::on('post_system', [LayoutViewData::class, 'restoreHybridFallback']);
 Events::on('system.cache_cleared', [PublicLayoutContextLibrary::class, 'clearCache']);
+Events::on('system.cache_cleared', [ThemeVueTranslationLibrary::class, 'clearCache']);
 
 Events::on('post_controller_constructor', static function (): void {
     $request = service('request');
