@@ -13,8 +13,8 @@
   - `codeigniter4/queue` (`~1.0`) — Asenkron arka plan iş kuyruğu motoru
   - `codeigniter4/translations` (`^4.7.6`) — Resmi çok dilli sistem ve doğrulama çeviri paketi
 - **Çift Motorlu Ön Yüz (`frontend/`):**
-  - **HTML Motoru:** Sunucu taraflı CodeIgniter View şablonları + **Alpine.js 3.14**
-  - **Vue 3 MPA Motoru:** **Vue 3.5+**, **Vite 8**, **Tailwind CSS v4** (6 `data-color-theme` paletli 3 katmanlı TailwindAdmin bileşen kiti), **PrimeVue 4** (`@primevue/themes` Aura teması), **PrimeIcons 7** (`7.0.0` MIT), **Axios 1.18+** ve **MediaPipe Tasks Vision** (`Profile` kamera yüz hizalama için `@mediapipe/tasks-vision`)
+  - **HTML Motoru:** Sunucu taraflı CodeIgniter View şablonları + **Alpine.js 3.14** *(yerel Vite paketi; üretimde harici CDN kullanmaz)*
+  - **Vue 3 MPA Motoru:** **Vue 3.5+**, **Vite 8**, **Tailwind CSS v4** (6 `data-color-theme` paletli 3 katmanlı TailwindAdmin bileşen kiti), **PrimeVue 4** (`@primevue/themes` Aura teması), **PrimeIcons 7** (`7.0.0` MIT), **Axios 1.23+** ve **MediaPipe Tasks Vision** (`Profile` kamera yüz hizalama için `@mediapipe/tasks-vision`, yerel WASM)
 
 ### Dahil Edilen Modüller
 - **8 Çekirdek Modül:** `LegalMng`, `MenuMng`, `ModuleMng`, `Profile`, `RoleMng`, `SettingsMng`, `ThemeMng`, `UserMng`
@@ -151,7 +151,15 @@ php spark module:selftest-all
 - **Çıplak Alan Adı (`www` Olmadan) & `HostScopeFilter`:** `app.baseURL` değeriniz `https://www.example.com/` ise çıplak alan adı isteklerinin reddedilmemesi için `.env` içine `app.allowedHostnames.0 = 'example.com'` ekleyin.
 - **Frontend Çıktısını (`public/dist/`) Sunucuya Taşıma:** Gizli `.vite/` klasörünün atlanmaması için canlıya yüklerken `tar` arşivi kullanın (`tar -czf public/dist.tar.gz -C public dist` ile paketleyip sunucuda açın) ve `public/dist/.vite/manifest.json` dosyasının güncel olduğundan emin olun.
 - **OpenLiteSpeed / CyberPanel PHP CLI:** Varsayılan `/usr/bin/php` içinde `mbstring`/`intl` eksikse Spark komutlarını panelin PHP 8.3 yoluyla çalıştırın (örn. `/usr/local/lsws/lsphp83/bin/php spark ...`).
-- **Canlı Ortam Denetimi:** Yayına almadan önce production kurallarını doğrulamak için çalıştırın:
+- **E-posta Aktivasyonu (`Site.requireEmailActivation`):** Yeni kayıtlar için e-posta aktivasyonu (`EmailActivator`) varsayılan olarak açıktır. Kayıt akışını test etmeden önce SMTP (`email.*`) ayarlayın veya `/settings` → **Üyelik, Erişim & Güvenlik** altından aktivasyon zorunluluğunu değiştirin.
+- **Ters Vekil & Çoklu Sunucu `.env` Bayrakları:** Reverse proxy / yük dengeleyici arkasında `.env` içine `APP_BEHIND_PROXY = true` ve `TRUSTED_PROXY_IPS = '...'` ekleyin. Çoklu sunucu ortamında `APP_MULTI_SERVER = true` tanımlayıp Redis/Veritabanı oturum ve önbellek sürücülerini kullanın (`php spark app:check --production` ile denetlenir).
+- **Mevcut Kurulumu Güncelleme:** Güncellemeleri çekip `public/dist/` çıktısını yeniledikten sonra çalıştırın:
+  ```bash
+  php spark migrate --all
+  php spark settings:prune-legacy-context
+  php spark cache:clear
+  ```
+- **Canlı Ortam Denetimi:** Yayına almadan önce 18 üretim hazırlık kontrolünü doğrulamak için çalıştırın:
   ```bash
   php spark app:check --production
   ```

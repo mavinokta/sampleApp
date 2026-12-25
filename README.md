@@ -13,8 +13,8 @@
   - `codeigniter4/queue` (`~1.0`) — Asynchronous background job queues
   - `codeigniter4/translations` (`^4.7.6`) — Official localized framework validation and system strings
 - **Dual-Engine Frontend (`frontend/`):**
-  - **HTML Engine:** Server-rendered CodeIgniter Views + **Alpine.js 3.14**
-  - **Vue 3 MPA Engine:** **Vue 3.5+**, **Vite 8**, **Tailwind CSS v4** (3-layer TailwindAdmin kit with 6 `data-color-theme` palettes), **PrimeVue 4** (`@primevue/themes` Aura preset), **PrimeIcons 7** (`7.0.0` MIT), **Axios 1.18+**, and **MediaPipe Tasks Vision** (`@mediapipe/tasks-vision` client-side camera face framing in `Profile`)
+  - **HTML Engine:** Server-rendered CodeIgniter Views + **Alpine.js 3.14** *(self-hosted Vite bundle; zero external CDN in production)*
+  - **Vue 3 MPA Engine:** **Vue 3.5+**, **Vite 8**, **Tailwind CSS v4** (3-layer TailwindAdmin kit with 6 `data-color-theme` palettes), **PrimeVue 4** (`@primevue/themes` Aura preset), **PrimeIcons 7** (`7.0.0` MIT), **Axios 1.23+**, and **MediaPipe Tasks Vision** (`@mediapipe/tasks-vision` client-side camera face framing in `Profile`, self-hosted WASM)
 
 ### Included Modules
 - **8 Core Modules:** `LegalMng`, `MenuMng`, `ModuleMng`, `Profile`, `RoleMng`, `SettingsMng`, `ThemeMng`, `UserMng`
@@ -151,7 +151,15 @@ php spark module:selftest-all
 - **Apex + `www` Hostnames (`HostScopeFilter`):** If `app.baseURL` points to `https://www.example.com/`, add `app.allowedHostnames.0 = 'example.com'` in `.env` so bare-domain requests are accepted without a host block.
 - **Deploying Frontend Assets (`public/dist/`):** Include the hidden `.vite/` directory when uploading production builds (for example `tar -czf public/dist.tar.gz -C public dist` and extract on the server) so `public/dist/.vite/manifest.json` is never skipped.
 - **OpenLiteSpeed / CyberPanel PHP CLI:** On panel servers where default `/usr/bin/php` lacks `mbstring`/`intl`, run Spark commands using the panel PHP 8.3 binary (e.g. `/usr/local/lsws/lsphp83/bin/php spark ...`).
-- **Production Audit:** Before deploying to production, verify production readiness rules with:
+- **Email Activation (`Site.requireEmailActivation`):** Email activation (`EmailActivator`) is enabled by default for new self-registrations. Configure SMTP (`email.*`) before testing signup, or toggle **Require Email Activation** under `/settings` → **Membership, Access & Security**.
+- **Reverse Proxy & Multi-Server `.env` Flags:** Behind a reverse proxy/load balancer, set `APP_BEHIND_PROXY = true` and `TRUSTED_PROXY_IPS = '...'` in `.env`. On multi-server deployments, set `APP_MULTI_SERVER = true` and use Redis/Database session and cache drivers (verified by `php spark app:check --production`).
+- **Upgrading an Existing Installation:** After pulling updates and refreshing `public/dist/`, run:
+  ```bash
+  php spark migrate --all
+  php spark settings:prune-legacy-context
+  php spark cache:clear
+  ```
+- **Production Audit:** Before deploying to production, verify all 18 production readiness checks with:
   ```bash
   php spark app:check --production
   ```

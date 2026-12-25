@@ -13,8 +13,8 @@
   - `codeigniter4/queue` (`~1.0`) — Asynchrones Hintergrund-Queue-System
   - `codeigniter4/translations` (`^4.7.6`) — Offizielle mehrsprachige System- und Validierungsmeldungen
 - **Dual-Engine-Frontend (`frontend/`):**
-  - **HTML-Engine:** Serverseitige CodeIgniter-Views + **Alpine.js 3.14**
-  - **Vue-3-MPA-Engine:** **Vue 3.5+**, **Vite 8**, **Tailwind CSS v4** (3-schichtiges TailwindAdmin-Kit mit 6 `data-color-theme`-Paletten), **PrimeVue 4** (`@primevue/themes` Aura-Preset), **PrimeIcons 7** (`7.0.0` MIT), **Axios 1.18+** und **MediaPipe Tasks Vision** (`@mediapipe/tasks-vision` für die Kamera-Gesichtserkennung im Modul `Profile`)
+  - **HTML-Engine:** Serverseitige CodeIgniter-Views + **Alpine.js 3.14** *(lokales Vite-Bundle; kein externes CDN im Produktivbetrieb)*
+  - **Vue-3-MPA-Engine:** **Vue 3.5+**, **Vite 8**, **Tailwind CSS v4** (3-schichtiges TailwindAdmin-Kit mit 6 `data-color-theme`-Paletten), **PrimeVue 4** (`@primevue/themes` Aura-Preset), **PrimeIcons 7** (`7.0.0` MIT), **Axios 1.23+** und **MediaPipe Tasks Vision** (`@mediapipe/tasks-vision` für die Kamera-Gesichtserkennung im Modul `Profile`, lokales WASM)
 
 ### Enthaltene Module
 - **8 Kernmodule:** `LegalMng`, `MenuMng`, `ModuleMng`, `Profile`, `RoleMng`, `SettingsMng`, `ThemeMng`, `UserMng`
@@ -151,7 +151,15 @@ php spark module:selftest-all
 - **Apex- & `www`-Domains (`HostScopeFilter`):** Wenn `app.baseURL` auf `https://www.example.com/` zeigt, ergänzen Sie `app.allowedHostnames.0 = 'example.com'` in `.env`, damit Aufrufe ohne `www.` akzeptiert werden.
 - **Bereitstellung von `public/dist/`:** Verpacken Sie `public/dist/` per `tar` (z. B. `tar -czf public/dist.tar.gz -C public dist`), damit der versteckte Ordner `.vite/` mit `manifest.json` beim Upload nicht ausgelassen wird.
 - **OpenLiteSpeed / CyberPanel PHP-CLI:** Falls dem Standard-`/usr/bin/php` Erweiterungen wie `mbstring`/`intl` fehlen, führen Sie Spark-Befehle mit dem Panel-PHP-Binary aus (z. B. `/usr/local/lsws/lsphp83/bin/php spark ...`).
-- **Produktionsprüfung:** Überprüfen Sie vor dem Produktiveinsatz die Sicherheits- und Produktionsregeln mit:
+- **E-Mail-Aktivierung (`Site.requireEmailActivation`):** Die E-Mail-Aktivierung (`EmailActivator`) ist für neue Selbstregistrierungen standardmäßig aktiv. Konfigurieren Sie vor Registrierungstests SMTP (`email.*`) oder passen Sie die Option unter `/settings` → **Mitgliedschaft, Zugriff & Sicherheit** an.
+- **Reverse-Proxy- & Multi-Server-`.env`-Flags:** Hinter einem Reverse Proxy/Load Balancer setzen Sie `APP_BEHIND_PROXY = true` und `TRUSTED_PROXY_IPS = '...'` in `.env`. Bei Multi-Server-Setups setzen Sie `APP_MULTI_SERVER = true` und verwenden Redis-/Datenbank-Treiber für Session und Cache (geprüft durch `php spark app:check --production`).
+- **Bestehende Installation aktualisieren:** Nach `git pull` und Aktualisierung von `public/dist/` ausführen:
+  ```bash
+  php spark migrate --all
+  php spark settings:prune-legacy-context
+  php spark cache:clear
+  ```
+- **Produktionsprüfung:** Überprüfen Sie vor dem Produktiveinsatz alle 18 Sicherheits- und Produktionsregeln mit:
   ```bash
   php spark app:check --production
   ```
