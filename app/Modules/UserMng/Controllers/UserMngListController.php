@@ -502,13 +502,10 @@ final class UserMngListController extends WebBaseController
             return redirect()->to('usermng')->with('error', $msg);
         }
 
-        // Account deletion requires a fresh Sudo Mode confirmation (`SEC-05`, `[A6]`)
-        if (! SudoModeLibrary::ensureConfirmedOrVerify(SudoModeLibrary::resolveInlinePassword($this->readJsonOrPostPayload()))) {
-            if ($this->isAjaxRequest()) {
-                return $this->csrfJsonResponse(SudoModeLibrary::requiredPayload(), 428);
-            }
-
-            return redirect()->to('usermng')->with('error', lang('Settings.sec_policy.sudo_required'));
+        if (! SudoModeLibrary::isConfirmed()) {
+            return $this->isAjaxRequest()
+                ? $this->csrfJsonResponse(SudoModeLibrary::requiredPayload(), 428)
+                : redirect()->to('usermng')->with('error', lang('Settings.sec_policy.sudo_required'));
         }
 
         $deleted = $this->userModel->deleteUserAccount(

@@ -86,7 +86,7 @@ final class LegalMngController extends WebBaseController
     }
 
     /**
-     * Verifies an active Sudo Mode window or inline administrator password before critical actions.
+     * Verifies an active Sudo Mode window or inline administrator password before conditional critical actions.
      *
      * @param array<string, mixed> $payload Extracted request payload
      *
@@ -94,16 +94,8 @@ final class LegalMngController extends WebBaseController
      */
     private function verifySudoOrRespond(array $payload): ?ResponseInterface
     {
-        $rawPassword = $payload['sudoPassword'] ?? $payload['sudo_password'] ?? null;
-        $inlinePwd   = is_scalar($rawPassword) ? (string) $rawPassword : null;
-
-        if (! SudoModeLibrary::ensureConfirmedOrVerify($inlinePwd)) {
-            return $this->jsonResponse([
-                'success'      => false,
-                'error_code'   => 'SUDO_REQUIRED',
-                'sudoRequired' => true,
-                'message'      => lang('LegalMng.sudo_required_msg'),
-            ], 428);
+        if (! SudoModeLibrary::ensureConfirmedOrVerify(SudoModeLibrary::resolveInlinePassword($payload))) {
+            return $this->jsonResponse(SudoModeLibrary::requiredPayload(lang('LegalMng.sudo_required_msg')), 428);
         }
 
         return null;
@@ -528,10 +520,8 @@ final class LegalMngController extends WebBaseController
             return $this->forbiddenJson();
         }
 
-        $payload = LegalMngValidation::normalizeInput($this->readPayload());
-        $sudoErr = $this->verifySudoOrRespond($payload);
-        if ($sudoErr !== null) {
-            return $sudoErr;
+        if (! SudoModeLibrary::isConfirmed()) {
+            return $this->jsonResponse(SudoModeLibrary::requiredPayload(lang('LegalMng.sudo_required_msg')), 428);
         }
 
         $row = $this->legalModel->find($id);

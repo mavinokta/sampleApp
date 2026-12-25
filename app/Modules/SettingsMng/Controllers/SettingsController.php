@@ -374,18 +374,11 @@ final class SettingsController extends WebBaseController
             return $this->forbiddenJson(lang('Settings.hosts_superadmin_only_err'));
         }
 
-        $rawPayload = $this->readRequestPayload();
-        $rawPwd     = $rawPayload['sudo_password'] ?? $rawPayload['sudoPassword'] ?? null;
-        $inlinePwd  = is_scalar($rawPwd) ? (string) $rawPwd : null;
-        if (! SudoModeLibrary::ensureConfirmedOrVerify($inlinePwd)) {
-            return $this->csrfJsonResponse([
-                'success'      => false,
-                'error_code'   => 'SUDO_REQUIRED',
-                'sudoRequired' => true,
-                'message'      => lang('Settings.sec_policy.sudo_required'),
-            ], 428);
+        if (! SudoModeLibrary::isConfirmed()) {
+            return $this->csrfJsonResponse(SudoModeLibrary::requiredPayload(), 428);
         }
 
+        $rawPayload   = $this->readRequestPayload();
         $oldProfiles  = HostProfileLibrary::getProfiles();
         $rawExpected  = $rawPayload['expected_host_hash'] ?? '';
         $expectedHash = trim(is_scalar($rawExpected) ? (string) $rawExpected : '');
@@ -445,18 +438,11 @@ final class SettingsController extends WebBaseController
             return $this->forbiddenJson(lang('Settings.sec_policy.superadmin_only'));
         }
 
-        $raw       = $this->readRequestPayload();
-        $rawPwd    = $raw['sudo_password'] ?? $raw['sudoPassword'] ?? null;
-        $inlinePwd = is_scalar($rawPwd) ? (string) $rawPwd : null;
-        if (! SudoModeLibrary::ensureConfirmedOrVerify($inlinePwd)) {
-            return $this->csrfJsonResponse([
-                'success'      => false,
-                'error_code'   => 'SUDO_REQUIRED',
-                'sudoRequired' => true,
-                'message'      => lang('Settings.sec_policy.sudo_required'),
-            ], 428);
+        if (! SudoModeLibrary::isConfirmed()) {
+            return $this->csrfJsonResponse(SudoModeLibrary::requiredPayload(), 428);
         }
 
+        $raw               = $this->readRequestPayload();
         $oldPolicy         = SecurityPolicyLibrary::getPolicy();
         $rawExpectedPolicy = $raw['expected_policy_hash'] ?? '';
         $expectedPolicy    = trim(is_scalar($rawExpectedPolicy) ? (string) $rawExpectedPolicy : '');

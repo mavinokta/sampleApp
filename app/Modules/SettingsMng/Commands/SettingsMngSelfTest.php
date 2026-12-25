@@ -23,6 +23,7 @@ use Modules\SettingsMng\Libraries\SecurityPolicyLibrary;
 use Modules\SettingsMng\Libraries\SettingsHealthService;
 use Modules\SettingsMng\Libraries\SettingsSelfTestHelperLibrary;
 use Modules\SettingsMng\Libraries\SettingsStateLibrary;
+use Modules\SettingsMng\Libraries\SettingsSudoAndStrikeSelfTestLibrary;
 use Modules\SettingsMng\Libraries\SudoModeLibrary;
 use Modules\SettingsMng\Libraries\SupportImapReaderLibrary;
 use Modules\SettingsMng\Libraries\TelegramAlertLibrary;
@@ -198,19 +199,17 @@ final class SettingsMngSelfTest extends BaseCommand
         try {
             SudoModeLibrary::revoke();
             $sudoSrc = (string) file_get_contents(APPPATH . 'Modules/SettingsMng/Libraries/SudoModeLibrary.php');
-            $sudoOk  = $sessionCfg !== null
-                && (int) $sessionCfg->expiration === 7200
+            $sudoOk  = $sessionCfg !== null && (int) $sessionCfg->expiration === 7200
                 && (bool) $sessionCfg->regenerateDestroy === true
-                && $authTokenCfg !== null
-                && (int) $authTokenCfg->unusedTokenLifetime === (30 * DAY)
-                && SudoModeLibrary::isConfirmed() === false
-                && SudoModeLibrary::verifyAndConfirm('') === false
+                && $authTokenCfg !== null && (int) $authTokenCfg->unusedTokenLifetime === (30 * DAY)
+                && ! SudoModeLibrary::isConfirmed() && ! SudoModeLibrary::verifyAndConfirm('')
                 && str_contains($sudoSrc, "'sudo_failed'");
         } finally {
             $prevSudoTs === null ? session()->remove('security_sudo_confirmed_at') : session()->set('security_sudo_confirmed_at', $prevSudoTs);
             $prevSudoUid === null ? session()->remove('security_sudo_user_id') : session()->set('security_sudo_user_id', $prevSudoUid);
         }
-        $this->check('Registrar::Session() (7200s), AuthToken (30d), and SudoModeLibrary audit contract verified', $sudoOk);
+        $c9c10 = SettingsSudoAndStrikeSelfTestLibrary::verifyAll();
+        $this->check('Registrar::Session()/AuthToken, declarative SudoFilter (7 core routes + 428) & C10 strike/user-throttle verified', $sudoOk && $c9c10['ok'], $c9c10['ok'] ? 'C9 + C10 PASS' : implode(' | ', $c9c10['failures']));
 
         $cspPolicy = CspPolicyLibrary::buildPolicyValue();
         $cspOk     = CspPolicyLibrary::resolveHeaderName('report_only') === 'Content-Security-Policy-Report-Only'

@@ -225,7 +225,7 @@ final class ModuleMngSelfTestHelperLibrary
                 $htmlIndex = $runCtrl('index');
                 $session->set('frontend_engine', 'vue');
                 $vueIndex  = $runCtrl('index');
-                $sudoResp  = $runCtrl('uninstallModule', ['sample']);
+                $sudoResp  = $runCtrl('uninstallModule', ['modulemng']);
                 $sudoJson  = json_decode((string) $sudoResp->getBody(), true);
 
                 // Validate invalid `permission` query triggers 422 JSON in permissionUsers()

@@ -290,11 +290,13 @@ final class LegalMngSelfTest extends BaseCommand
             }
             $this->assertCheck('9. Public /legal/{slug} throws PageNotFoundException (404) on unknown slug', $threw404);
 
-            // 10. Controller Sudo 428 / Forbidden 403 / Audit Log contracts
-            $ctrlSrc = (string) file_get_contents($baseDir . 'Controllers/LegalMngController.php');
+            // 10. Controller Sudo 428 / declarative sudo filter / Forbidden 403 / Audit Log contracts
+            $ctrlSrc    = (string) file_get_contents($baseDir . 'Controllers/LegalMngController.php');
+            $delFilters = (array) ((new \CodeIgniter\Commands\Utilities\Routes\FilterCollector())->get('POST', 'legalmng/delete/1')['before'] ?? []);
             $this->assertCheck(
-                '10. Controller enforces Sudo 428, FORBIDDEN 403, noCache() & HMAC audit logs',
-                str_contains($ctrlSrc, "'SUDO_REQUIRED'")
+                '10. Controller & Routes enforce declarative sudo + Sudo 428, FORBIDDEN 403, noCache() & HMAC audit logs',
+                str_contains($ctrlSrc, 'SudoModeLibrary::requiredPayload(')
+                    && in_array('sudo', $delFilters, true)
                     && str_contains($ctrlSrc, "'FORBIDDEN'")
                     && str_contains($ctrlSrc, 'recordModuleActivity')
                     && str_contains($ctrlSrc, 'swapSortOrder')

@@ -22,7 +22,7 @@ $routes->group('modulemng', ['namespace' => 'Modules\ModuleMng\Controllers', 'fi
 
     // Module lifecycle & synchronization endpoints (POST — stricter bucket)
     $routes->post('install-module/(:segment)', 'ModuleMngController::installModule/$1', ['filter' => ['custom_permission:modulemng.action', 'session', 'throttle:10,60,modulemng_lifecycle']]);
-    $routes->post('uninstall-module/(:segment)', 'ModuleMngController::uninstallModule/$1', ['filter' => ['custom_permission:modulemng.action', 'session', 'throttle:10,60,modulemng_lifecycle']]);
+    $routes->post('uninstall-module/(:segment)', 'ModuleMngController::uninstallModule/$1', ['filter' => ['custom_permission:modulemng.action', 'session', 'throttle:10,60,modulemng_lifecycle', 'sudo']]);
     $routes->post('update-module/(:segment)', 'ModuleMngController::updateModule/$1', ['filter' => ['custom_permission:modulemng.action', 'session', 'throttle:10,60,modulemng_lifecycle']]);
     $routes->post('sync-module/(:segment)', 'ModuleMngController::syncModule/$1', ['filter' => ['custom_permission:modulemng.action', 'session', 'throttle:10,60,modulemng_lifecycle']]);
 

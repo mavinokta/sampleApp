@@ -49,15 +49,21 @@ final class SudoModeLibrary
     /**
      * Returns the standardized `SEC-05` HTTP 428 `SUDO_REQUIRED` JSON payload.
      *
+     * @param string|null $customMessage Optional module-specific localized message override
+     *
      * @return array{success: false, error_code: string, sudoRequired: true, message: string}
      */
-    public static function requiredPayload(): array
+    public static function requiredPayload(?string $customMessage = null): array
     {
+        $resolvedMessage = ($customMessage !== null && trim($customMessage) !== '')
+            ? $customMessage
+            : lang('Settings.sec_policy.sudo_required');
+
         return [
             'success'      => false,
             'error_code'   => 'SUDO_REQUIRED',
             'sudoRequired' => true,
-            'message'      => lang('Settings.sec_policy.sudo_required'),
+            'message'      => $resolvedMessage,
         ];
     }
 

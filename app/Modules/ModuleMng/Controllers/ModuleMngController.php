@@ -126,21 +126,16 @@ final class ModuleMngController extends WebBaseController
     }
 
     /**
-     * Verifies an active Sudo Mode session or inline password before destructive mutations.
+     * Verifies an active Sudo Mode session or inline password before conditional destructive mutations.
+     *
      * @param array<string, mixed> $input Extracted request payload
+     *
      * @return ResponseInterface|null HTTP 428 response when confirmation is required, null when verified
      */
     protected function verifySudoOrRespond(array $input): ?ResponseInterface
     {
-        $rawPassword = $input['sudoPassword'] ?? $input['sudo_password'] ?? null;
-        $inlinePwd   = is_scalar($rawPassword) ? (string) $rawPassword : null;
-        if (! SudoModeLibrary::ensureConfirmedOrVerify($inlinePwd)) {
-            return $this->jsonResponse([
-                'success'      => false,
-                'error_code'   => 'SUDO_REQUIRED',
-                'sudoRequired' => true,
-                'message'      => lang('ModuleMng.sudo_required_msg'),
-            ], 428);
+        if (! SudoModeLibrary::ensureConfirmedOrVerify(SudoModeLibrary::resolveInlinePassword($input))) {
+            return $this->jsonResponse(SudoModeLibrary::requiredPayload(lang('ModuleMng.sudo_required_msg')), 428);
         }
 
         return null;
@@ -349,9 +344,8 @@ final class ModuleMngController extends WebBaseController
             return $this->forbiddenJson();
         }
 
-        $sudoResp = $this->verifySudoOrRespond($input);
-        if ($sudoResp !== null) {
-            return $sudoResp;
+        if (! SudoModeLibrary::isConfirmed()) {
+            return $this->jsonResponse(SudoModeLibrary::requiredPayload(lang('ModuleMng.sudo_required_msg')), 428);
         }
 
         $res = ModuleManager::uninstallModule($moduleKey, $purgeData);

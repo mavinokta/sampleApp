@@ -272,12 +272,7 @@ final class ProfileSecurityController extends WebBaseController
             $rawPwd    = $input['sudoPassword'] ?? $input['sudo_password'] ?? $input['currentPassword'] ?? null;
             $inlinePwd = is_scalar($rawPwd) ? (string) $rawPwd : null;
             if (! SudoModeLibrary::ensureConfirmedOrVerify($inlinePwd)) {
-                return $this->jsonResponse([
-                    'success'      => false,
-                    'error_code'   => 'SUDO_REQUIRED',
-                    'sudoRequired' => true,
-                    'message'      => lang('Profile.sudo_required_msg'),
-                ], 428);
+                return $this->jsonResponse(SudoModeLibrary::requiredPayload(lang('Profile.sudo_required_msg')), 428);
             }
         }
 

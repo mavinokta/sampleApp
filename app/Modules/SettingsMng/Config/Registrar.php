@@ -10,6 +10,7 @@ use Modules\SettingsMng\Filters\CsrfProtectionFilter;
 use Modules\SettingsMng\Filters\HostScopeFilter;
 use Modules\SettingsMng\Filters\IpGuardFilter;
 use Modules\SettingsMng\Filters\MaintenanceFilter;
+use Modules\SettingsMng\Filters\SudoFilter;
 use Modules\SettingsMng\Filters\ThrottleFilter;
 use Modules\SettingsMng\Handlers\CachedDatabaseHandler;
 use Modules\SettingsMng\Libraries\HostRegistrarCacheLibrary;
@@ -145,7 +146,7 @@ final class Registrar
     }
 
     /**
-     * Registers SettingsMng filters (`ip_guard`, `core_runtime`, `csp_guard`, `maintenance`, `throttle`, `host_scope`) into `Config\Filters`.
+     * Registers SettingsMng filters (`ip_guard`, `core_runtime`, `csp_guard`, `maintenance`, `throttle`, `host_scope`, `sudo`) into `Config\Filters`.
      *
      * Places `ip_guard` ahead of `core_runtime` and `csp_guard` in `$required['before']` (`ban -> rate-limit -> locale`)
      * so banned or flooding traffic is rejected before hitting runtime locale/settings or bootstrap snapshot checks.
@@ -166,6 +167,7 @@ final class Registrar
                 'maintenance'  => MaintenanceFilter::class,
                 'throttle'     => ThrottleFilter::class,
                 'host_scope'   => HostScopeFilter::class,
+                'sudo'         => SudoFilter::class,
             ],
             'required' => [
                 'before' => [

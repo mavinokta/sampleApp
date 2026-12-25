@@ -252,12 +252,16 @@ final class RoleMngSelfTest extends BaseCommand
                     && str_contains($permFilterSrc, 'IpStrikeBoxLibrary::suppressStrikeForRequest()')
             );
 
-            // [A6] Matrix save and per-user group/permission updates require Sudo Mode (HTTP 428 contract)
-            $permCtrlSrc = (string) file_get_contents(APPPATH . 'Modules/RoleMng/Controllers/UserMngPermissionController.php');
+            // [A6/C9] Matrix save and per-user group/permission updates enforce declarative 'sudo' route filter after 'session'
+            $roleCollector  = new \CodeIgniter\Commands\Utilities\Routes\FilterCollector();
+            $saveFilters    = (array) ($roleCollector->get('POST', 'rolemng/save')['before'] ?? []);
+            $usrPermFilters = (array) ($roleCollector->get('POST', 'rolemng/updateuserpermissions/1')['before'] ?? []);
             $this->check(
-                '[A6] saveGroup + updateUserPermissions enforce Sudo Mode (requireSudo -> 428 SUDO_REQUIRED)',
-                substr_count($permCtrlSrc, '$this->requireSudo($input,') === 2
-                    && str_contains($permCtrlSrc, 'SudoModeLibrary::requiredPayload(), 428')
+                '[A6/C9] saveGroup + updateUserPermissions enforce declarative sudo route filter after session',
+                in_array('sudo', $saveFilters, true)
+                    && in_array('sudo', $usrPermFilters, true)
+                    && array_search('sudo', $saveFilters, true) > array_search('session', $saveFilters, true)
+                    && array_search('sudo', $usrPermFilters, true) > array_search('session', $usrPermFilters, true)
             );
 
             session()->removeTempdata('beforeLoginUrl');

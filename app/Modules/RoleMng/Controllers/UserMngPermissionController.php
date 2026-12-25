@@ -118,28 +118,6 @@ final class UserMngPermissionController extends WebBaseController
     }
 
     /**
-     * Enforces a fresh Sudo Mode confirmation (`SEC-05`, `[A6]`) before privilege mutations,
-     * accepting an inline `sudo_password` and emitting HTTP 428 `SUDO_REQUIRED` for JSON clients.
-     *
-     * @param array<string, mixed> $input        Decoded JSON or POST payload
-     * @param string               $fallbackPath Fallback path segment for non-AJAX redirects
-     *
-     * @return ResponseInterface|null Null when the mutation may proceed
-     */
-    private function requireSudo(array $input, string $fallbackPath): ?ResponseInterface
-    {
-        if (SudoModeLibrary::ensureConfirmedOrVerify(SudoModeLibrary::resolveInlinePassword($input))) {
-            return null;
-        }
-
-        if ($this->wantsJsonResponse()) {
-            return $this->csrfJsonResponse(SudoModeLibrary::requiredPayload(), 428);
-        }
-
-        return $this->safeRedirectBack($fallbackPath)->with('error', lang('Settings.sec_policy.sudo_required'));
-    }
-
-    /**
      * Returns the current CSRF token information as JSON (`GET /rolemng/csrf`).
      *
      * @return ResponseInterface
@@ -242,9 +220,10 @@ final class UserMngPermissionController extends WebBaseController
             }
         }
 
-        $sudoGate = $this->requireSudo($input, 'usermng/edit/' . (int) $userId);
-        if ($sudoGate !== null) {
-            return $sudoGate;
+        if (! SudoModeLibrary::isConfirmed()) {
+            return $this->wantsJsonResponse()
+                ? $this->csrfJsonResponse(SudoModeLibrary::requiredPayload(), 428)
+                : $this->safeRedirectBack('usermng/edit/' . (int) $userId)->with('error', lang('Settings.sec_policy.sudo_required'));
         }
 
         try {
@@ -451,9 +430,10 @@ final class UserMngPermissionController extends WebBaseController
             return $this->respondForbidden($deniedMsg);
         }
 
-        $sudoGate = $this->requireSudo($input, 'rolemng');
-        if ($sudoGate !== null) {
-            return $sudoGate;
+        if (! SudoModeLibrary::isConfirmed()) {
+            return $this->wantsJsonResponse()
+                ? $this->csrfJsonResponse(SudoModeLibrary::requiredPayload(), 428)
+                : $this->safeRedirectBack('rolemng')->with('error', lang('Settings.sec_policy.sudo_required'));
         }
 
         $matrixService  = new RoleMatrixService();

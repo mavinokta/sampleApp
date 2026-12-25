@@ -273,7 +273,7 @@ final class ProfileSelfTest extends BaseCommand
                 && $badRetUrl === site_url('profile')
                 && $bsRetUrl === site_url('profile')
                 && $logoutRetUrl === site_url('profile')
-                && str_contains($secCtrlSrc, 'SUDO_REQUIRED')
+                && str_contains($secCtrlSrc, 'SudoModeLibrary::requiredPayload(')
                 && str_contains($secCtrlSrc, 'google_unlink_requires_password')
                 && str_contains($verSrc, 'hash_equals(')
         );

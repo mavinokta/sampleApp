@@ -30,7 +30,7 @@ $routes->group('legalmng', ['namespace' => 'Modules\LegalMng\Controllers', 'filt
     $routes->post('active/(:num)', 'LegalMngController::toggleActive/$1', ['filter' => ['custom_permission:legalmng.action', 'session', 'throttle:30,60,legalmng_write']]);
     $routes->post('reorder/(:num)', 'LegalMngController::reorder/$1', ['filter' => ['custom_permission:legalmng.action', 'session', 'throttle:30,60,legalmng_write']]);
     $routes->post('save-imprint', 'LegalMngController::saveImprint', ['filter' => ['custom_permission:legalmng.action', 'session', 'throttle:30,60,legalmng_write']]);
-    $routes->post('delete/(:num)', 'LegalMngController::delete/$1', ['filter' => ['custom_permission:legalmng.action', 'session', 'throttle:15,60,legalmng_critical']]);
+    $routes->post('delete/(:num)', 'LegalMngController::delete/$1', ['filter' => ['custom_permission:legalmng.action', 'session', 'throttle:15,60,legalmng_critical', 'sudo']]);
     $routes->post('toggle-setting', 'LegalMngController::toggleSetting', ['filter' => ['custom_permission:legalmng.action', 'session', 'throttle:15,60,legalmng_critical']]);
     $routes->post('seed-defaults', 'LegalMngController::seedDefaults', ['filter' => ['custom_permission:legalmng.action', 'session', 'throttle:15,60,legalmng_critical']]);
 });

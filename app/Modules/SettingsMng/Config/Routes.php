@@ -25,8 +25,8 @@ $routes->group('settings', ['namespace' => 'Modules\SettingsMng\Controllers', 'f
     $routes->post('api/save', 'SettingsController::apiSave', ['filter' => ['custom_permission:settings.action', 'session', 'throttle:30,60,settings_write']]);
     $routes->post('set-landing', 'SettingsController::setLandingTheme', ['filter' => ['custom_permission:settings.action', 'session', 'throttle:30,60,settings_write']]);
     $routes->post('clear-cache', 'SettingsController::clearCache', ['filter' => ['custom_permission:settings.action', 'session', 'throttle:10,60,settings_critical']]);
-    $routes->post('host-profiles', 'SettingsController::saveHostProfiles', ['filter' => ['custom_permission:settings.action', 'session', 'throttle:10,60,settings_critical']]);
-    $routes->post('security-policy', 'SettingsController::saveSecurityPolicy', ['filter' => ['custom_permission:settings.action', 'session', 'throttle:10,60,settings_critical']]);
+    $routes->post('host-profiles', 'SettingsController::saveHostProfiles', ['filter' => ['custom_permission:settings.action', 'session', 'throttle:10,60,settings_critical', 'sudo']]);
+    $routes->post('security-policy', 'SettingsController::saveSecurityPolicy', ['filter' => ['custom_permission:settings.action', 'session', 'throttle:10,60,settings_critical', 'sudo']]);
     $routes->post('telegram/save', 'SettingsTelegramController::save', ['filter' => ['custom_permission:settings.action', 'session', 'throttle:20,60,settings_telegram_save']]);
     $routes->post('telegram/test', 'SettingsTelegramController::test', ['filter' => ['custom_permission:settings.action', 'session', 'throttle:5,60,settings_telegram_test']]);
 });

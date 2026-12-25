@@ -182,10 +182,13 @@ final class ModuleMngSelfTest extends BaseCommand
         $this->assertCheck('8. ModuleMngController uses $this->validateData() with VAL-01 ModuleMngValidation', $usesValidateData, $usesValidateData ? 'ModuleMngValidation rules & VAL-01 keys enforced' : 'Missing validation');
 
         // 9. Controller uses $this->render(), noCache(), csrf_header(), Sudo & FORBIDDEN
+        $uninstFilters     = (array) ((new \CodeIgniter\Commands\Utilities\Routes\FilterCollector())->get('POST', 'modulemng/uninstall-module/sample')['before'] ?? []);
         $usesRenderAndCsrf = str_contains($ctrlContent, '$this->render(')
             && str_contains($ctrlContent, '->noCache()')
             && str_contains($ctrlContent, 'setHeader(csrf_header()')
             && str_contains($ctrlContent, 'SudoModeLibrary::ensureConfirmedOrVerify')
+            && str_contains($ctrlContent, 'SudoModeLibrary::requiredPayload(')
+            && in_array('sudo', $uninstFilters, true)
             && str_contains($ctrlContent, "'FORBIDDEN'");
         $this->assertCheck('9. Controller enforces noCache(), csrf_header(), Sudo 428, and FORBIDDEN JSON', $usesRenderAndCsrf, $usesRenderAndCsrf ? 'Security response contract verified' : 'Missing security guards');
 

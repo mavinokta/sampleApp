@@ -235,17 +235,27 @@ final class IpStrikeBoxLibrary
     }
 
     /**
-     * Increments the IP strike counter for `$reason` and applies an auto-ban when threshold is reached.
+     * Increments the minute-bucketed IP strike counter (`current + previous` window) via
+     * `CacheInterface::increment()` (`C10`) and applies an auto-ban when threshold is reached.
      *
-     * @param string $ip             Client IP address
-     * @param string $reason         Strike category (`honeypot`, `host_scope`, `http_403`, `http_404`)
-     * @param string $path           Requested URI path
-     * @param bool   $allowCliForTest Allow execution inside CLI Spark self-tests
+     * Falls back cleanly to `get + save` on cache drivers where `increment()` returns `false`
+     * (such as Memcached with `raw = false`).
+     *
+     * @param string   $ip              Client IP address
+     * @param string   $reason          Strike category (`honeypot`, `host_scope`, `http_403`, `http_404`)
+     * @param string   $path            Requested URI path
+     * @param bool     $allowCliForTest Allow execution inside CLI Spark self-tests
+     * @param int|null $nowOverride     Optional deterministic Unix timestamp for window-boundary tests
      *
      * @return bool True when an auto-ban was triggered by this strike
      */
-    public static function recordStrike(string $ip, string $reason, string $path = '', bool $allowCliForTest = false): bool
-    {
+    public static function recordStrike(
+        string $ip,
+        string $reason,
+        string $path = '',
+        bool $allowCliForTest = false,
+        ?int $nowOverride = null
+    ): bool {
         if ((is_cli() && ! $allowCliForTest) || ! isset(self::THRESHOLDS[$reason])) {
             return false;
         }
@@ -261,22 +271,28 @@ final class IpStrikeBoxLibrary
         try {
             $cache     = cache();
             $hash      = self::subjectKey($ip);
-            $strikeKey = 'ip_strike_' . $reason . '_' . $hash;
-            $now       = time();
-            $window    = $cache->get($strikeKey);
+            $now       = ($nowOverride !== null && $nowOverride > 0) ? $nowOverride : time();
+            $windowId  = intdiv($now, self::STRIKE_WINDOW_SECONDS);
+            $curKey    = self::windowStrikeKey($reason, $hash, $windowId);
+            $prevKey   = self::windowStrikeKey($reason, $hash, $windowId - 1);
+            $windowTtl = self::STRIKE_WINDOW_SECONDS * 2;
 
-            if (is_array($window) && (int) ($window['expires_ts'] ?? 0) > $now) {
-                $strikes   = (int) ($window['count'] ?? 0) + 1;
-                $expiresTs = (int) $window['expires_ts'];
-            } else {
-                $strikes   = 1;
-                $expiresTs = $now + self::STRIKE_WINDOW_SECONDS;
+            if ($cache->get($curKey) === null) {
+                $cache->save($curKey, 0, $windowTtl);
             }
 
-            $cache->save($strikeKey, [
-                'count'      => $strikes,
-                'expires_ts' => $expiresTs,
-            ], max(1, $expiresTs - $now));
+            $incremented = $cache->increment($curKey);
+            if (is_int($incremented)) {
+                $curCount = $incremented;
+            } else {
+                $existing = $cache->get($curKey);
+                $curCount = (is_numeric($existing) ? max(0, (int) $existing) : 0) + 1;
+                $cache->save($curKey, $curCount, $windowTtl);
+            }
+
+            $prevRaw   = $cache->get($prevKey);
+            $prevCount = is_numeric($prevRaw) ? max(0, (int) $prevRaw) : 0;
+            $strikes   = $curCount + $prevCount;
 
             $policy       = SecurityPolicyLibrary::getPolicy();
             $thresholdMap = [
@@ -423,26 +439,27 @@ final class IpStrikeBoxLibrary
     }
 
     /**
-     * Removes an IP ban and clears all accumulated strike counters for that IP.
+     * Removes an IP ban and clears current and previous window strike counters for that IP.
      *
-     * @param string $ip Target IP address
+     * @param string   $ip          Target IP address
+     * @param int|null $nowOverride Optional deterministic Unix timestamp for window-boundary tests
      *
      * @return bool
      */
-    public static function unblockIp(string $ip): bool
+    public static function unblockIp(string $ip, ?int $nowOverride = null): bool
     {
         if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
             return false;
         }
 
         try {
-            $cache = cache();
-            $hash  = self::subjectKey($ip);
+            $cache    = cache();
+            $hash     = self::subjectKey($ip);
+            $now      = ($nowOverride !== null && $nowOverride > 0) ? $nowOverride : time();
+            $windowId = intdiv($now, self::STRIKE_WINDOW_SECONDS);
             $cache->delete(self::BAN_KEY_PREFIX . $hash);
 
-            foreach (array_keys(self::THRESHOLDS) as $reason) {
-                $cache->delete('ip_strike_' . $reason . '_' . $hash);
-            }
+            self::deleteStrikeWindowsForHash($cache, $hash, $windowId);
 
             $index = $cache->get(self::BAN_INDEX_KEY);
             if (is_array($index) && isset($index[$hash])) {
@@ -464,9 +481,10 @@ final class IpStrikeBoxLibrary
     public static function clearAllBlocks(): int
     {
         try {
-            $cache   = cache();
-            $index   = $cache->get(self::BAN_INDEX_KEY);
-            $cleared = 0;
+            $cache    = cache();
+            $index    = $cache->get(self::BAN_INDEX_KEY);
+            $cleared  = 0;
+            $windowId = intdiv(time(), self::STRIKE_WINDOW_SECONDS);
 
             if (is_array($index)) {
                 foreach ($index as $hash => $ip) {
@@ -475,9 +493,7 @@ final class IpStrikeBoxLibrary
                         $cleared++;
                     }
                     $cache->delete(self::BAN_KEY_PREFIX . $hash);
-                    foreach (array_keys(self::THRESHOLDS) as $reason) {
-                        $cache->delete('ip_strike_' . $reason . '_' . $hash);
-                    }
+                    self::deleteStrikeWindowsForHash($cache, (string) $hash, $windowId);
                 }
             }
 
@@ -531,6 +547,38 @@ final class IpStrikeBoxLibrary
             }
         } catch (\Throwable $e) {
             // Non-fatal if cache driver is temporarily unavailable
+        }
+    }
+
+    /**
+     * Builds a minute-bucketed strike counter cache key (`ip_strike_{reason}_{hash}_{windowId}`).
+     *
+     * @param string $reason   Strike category
+     * @param string $hash     Normalized IPv4 or IPv6 `/64` subject hash
+     * @param int    $windowId Minute bucket index (`intdiv($timestamp, STRIKE_WINDOW_SECONDS)`)
+     *
+     * @return string
+     */
+    private static function windowStrikeKey(string $reason, string $hash, int $windowId): string
+    {
+        return 'ip_strike_' . $reason . '_' . $hash . '_' . $windowId;
+    }
+
+    /**
+     * Deletes legacy, current-window, and previous-window strike counter keys for a subject hash.
+     *
+     * @param \CodeIgniter\Cache\CacheInterface $cache    Active cache handler
+     * @param string                            $hash     Subject hash
+     * @param int                               $windowId Current minute window index
+     *
+     * @return void
+     */
+    private static function deleteStrikeWindowsForHash(\CodeIgniter\Cache\CacheInterface $cache, string $hash, int $windowId): void
+    {
+        foreach (array_keys(self::THRESHOLDS) as $reason) {
+            $cache->delete('ip_strike_' . $reason . '_' . $hash);
+            $cache->delete(self::windowStrikeKey($reason, $hash, $windowId));
+            $cache->delete(self::windowStrikeKey($reason, $hash, $windowId - 1));
         }
     }
 }

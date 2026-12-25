@@ -389,6 +389,9 @@ final class AppCheck extends BaseCommand
         if (! in_array('throttle', (array) ($filters->methods['POST'] ?? []), true)) {
             $missing[] = 'throttle';
         }
+        if (! isset($filters->aliases['sudo'])) {
+            $missing[] = 'sudo';
+        }
         if ((array) (config('Exceptions')->sensitiveDataInTrace ?? []) === []) {
             $missing[] = 'Exceptions::$sensitiveDataInTrace';
         }
@@ -573,17 +576,18 @@ final class AppCheck extends BaseCommand
     }
 
     /**
-     * Check reverse-proxy IP trust (`proxyIPs`) and multi-server session driver readiness (`C12`).
+     * Check reverse-proxy IP trust (`proxyIPs`) and multi-server session/cache driver readiness (`C10`, `C12`).
      *
      * @return array{check: string, status: string, detail: string}
      */
     private function checkProductionProxyAndTopology(): array
     {
-        $behindProxy = filter_var(env('APP_BEHIND_PROXY', false), FILTER_VALIDATE_BOOLEAN);
-        $multiServer = filter_var(env('APP_MULTI_SERVER', false), FILTER_VALIDATE_BOOLEAN);
-        $proxyIPs    = (array) (config(App::class)->proxyIPs ?? []);
-        $sessDriver  = (string) (config(SessionConfig::class)->driver ?? '');
-        $issues      = [];
+        $behindProxy  = filter_var(env('APP_BEHIND_PROXY', false), FILTER_VALIDATE_BOOLEAN);
+        $multiServer  = filter_var(env('APP_MULTI_SERVER', false), FILTER_VALIDATE_BOOLEAN);
+        $proxyIPs     = (array) (config(App::class)->proxyIPs ?? []);
+        $sessDriver   = (string) (config(SessionConfig::class)->driver ?? '');
+        $cacheHandler = strtolower(trim((string) (config('Cache')->handler ?? 'file')));
+        $issues       = [];
 
         if ($behindProxy && $proxyIPs === []) {
             $issues[] = 'APP_BEHIND_PROXY=true but Config\\App::$proxyIPs is empty (set TRUSTED_PROXY_IPS in .env)';
@@ -591,12 +595,15 @@ final class AppCheck extends BaseCommand
         if ($multiServer && $sessDriver === \CodeIgniter\Session\Handlers\FileHandler::class) {
             $issues[] = 'APP_MULTI_SERVER=true requires RedisHandler/DatabaseHandler instead of FileHandler';
         }
+        if ($multiServer && in_array($cacheHandler, ['file', 'dummy'], true)) {
+            $issues[] = 'APP_MULTI_SERVER=true requires redis/predis/memcached Config\\Cache::$handler instead of ' . $cacheHandler;
+        }
 
         return [
             'check'  => '17. Proxy & Multi-Server Topology',
             'status' => $issues === [] ? 'PASS' : 'FAIL',
             'detail' => $issues === []
-                ? 'proxyIPs=' . count($proxyIPs) . ', sessionDriver=' . basename(str_replace('\\', '/', $sessDriver))
+                ? 'proxyIPs=' . count($proxyIPs) . ', sessionDriver=' . basename(str_replace('\\', '/', $sessDriver)) . ', cache=' . $cacheHandler
                 : implode('; ', $issues),
         ];
     }

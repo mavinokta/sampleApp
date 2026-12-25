@@ -618,13 +618,14 @@ final class UserMngSelfTest extends BaseCommand
             'GoogleLoginController: Shield Email2FA (Site.force2FA), loginRedirect(), LoginModel & zero redirect()->back() verified',
             UserMngSelfTestHelperLibrary::verifyGoogleLoginSecurityContracts($um)
         );
-        $secCtrlSrc  = (string) file_get_contents(APPPATH . 'Modules/UserMng/Controllers/UserMngSecurityController.php');
-        $listCtrlSrc = (string) file_get_contents(APPPATH . 'Modules/UserMng/Controllers/UserMngListController.php');
+        $secCtrlSrc    = (string) file_get_contents(APPPATH . 'Modules/UserMng/Controllers/UserMngSecurityController.php');
+        $delFilters    = (array) ((new \CodeIgniter\Commands\Utilities\Routes\FilterCollector())->get('POST', 'usermng/delete/1')['before'] ?? []);
         $this->check(
-            '[A6] Admin password reset (non-self) and account delete enforce Sudo Mode (428 SUDO_REQUIRED)',
+            '[A6/C9] Admin password reset (non-self) and declarative account delete (sudo filter) enforce Sudo Mode',
             str_contains($secCtrlSrc, '} elseif (! SudoModeLibrary::ensureConfirmedOrVerify(SudoModeLibrary::resolveInlinePassword($rawPayload)))')
-                && str_contains($listCtrlSrc, 'SudoModeLibrary::ensureConfirmedOrVerify(SudoModeLibrary::resolveInlinePassword($this->readJsonOrPostPayload()))')
-                && substr_count($secCtrlSrc . $listCtrlSrc, 'SudoModeLibrary::requiredPayload(), 428') === 2
+                && str_contains($secCtrlSrc, 'SudoModeLibrary::requiredPayload(), 428')
+                && in_array('sudo', $delFilters, true)
+                && array_search('sudo', $delFilters, true) > array_search('session', $delFilters, true)
         );
 
         CLI::newLine();

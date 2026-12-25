@@ -244,7 +244,7 @@ final class SettingsSelfTestHelperLibrary
         $tgLibSrc = (string) file_get_contents($root . '/Libraries/TelegramAlertLibrary.php');
         if (
             str_contains($ctrlSrc, 'redirect()->back()')
-            || ! str_contains($ctrlSrc, 'SUDO_REQUIRED')
+            || ! str_contains($ctrlSrc, 'SudoModeLibrary::requiredPayload()')
             || ! str_contains($ctrlSrc, 'expected_policy_hash')
             || ! str_contains($tgLibSrc, "str_contains(\$chatId, '***')")
         ) {
