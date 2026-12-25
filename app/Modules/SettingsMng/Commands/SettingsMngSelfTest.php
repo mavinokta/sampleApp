@@ -327,36 +327,32 @@ final class SettingsMngSelfTest extends BaseCommand
     private function checkValidationAndLanguageParity(): void
     {
         $norm = SettingsValidation::normalizeInput([
-            'siteTitle'          => '  Management Portal  ',
-            'siteEmail'          => 'null',
-            'defaultEngine'      => 'undefined',
-            'supportedLanguages' => [' tr ', 'en', ''],
+            'siteTitle' => '  Management Portal  ', 'siteEmail' => 'null', 'defaultEngine' => 'undefined',
+            'supportedLanguages' => [' tr ', 'en', ''], 'allowLanguageSwitch' => true, 'force2FA' => false,
         ]);
         $this->check(
-            'SettingsValidation::normalizeInput strips "null"/"undefined" and preserves array checkboxes',
-            $norm['siteTitle'] === 'Management Portal'
-                && $norm['siteEmail'] === ''
-                && $norm['defaultEngine'] === ''
-                && $norm['supportedLanguages'] === ['tr', 'en']
+            'SettingsValidation::normalizeInput strips "null"/"undefined", converts JSON bools, and preserves arrays',
+            $norm['siteTitle'] === 'Management Portal' && $norm['siteEmail'] === '' && $norm['defaultEngine'] === ''
+                && $norm['supportedLanguages'] === ['tr', 'en'] && $norm['allowLanguageSwitch'] === '1' && $norm['force2FA'] === '0'
         );
 
         $v = service('validation');
         $v->reset();
         $v->setRules(SettingsValidation::rules(['default', 'login_only'], ['tr', 'en']));
         $bad = $v->run([
-            'siteTitle'           => 'A',
-            'siteEmail'           => 'invalid-email',
-            'sitePhone'           => 'invalid<script>',
-            'defaultEngine'       => 'react',
-            'defaultLanguage'     => 'fr',
-            'defaultTheme'        => 'neon',
-            'defaultColorTheme'   => 'Neon_Theme',
-            'defaultLandingTheme' => 'unknown_theme',
+            'siteTitle' => 'A', 'siteEmail' => 'invalid-email', 'sitePhone' => 'invalid<script>',
+            'defaultEngine' => 'react', 'defaultLanguage' => 'fr', 'defaultTheme' => 'neon',
+            'defaultColorTheme' => 'Neon_Theme', 'defaultLandingTheme' => 'unknown_theme',
         ]);
         $errs = $v->getErrors();
         $v->reset();
         $v->setRules(SettingsValidation::rules(['default'], ['tr', 'en', 'de']));
-        $deValid = $v->run(['siteTitle' => 'SelfTest', 'sitePhone' => '+90 212 555 00 00', 'defaultLanguage' => 'de']);
+        $deValid = $v->run(SettingsValidation::normalizeInput([
+            'siteTitle' => 'SelfTest', 'sitePhone' => '+90 212 555 00 00', 'defaultLanguage' => 'de',
+            'supportedLanguages' => ['tr', 'en', 'de'], 'allowEngineSwitch' => true, 'allowLanguageSwitch' => true,
+            'allowThemeSwitch' => true, 'allowRegistration' => true, 'requireEmailActivation' => true,
+            'allowGoogleLogin' => true, 'force2FA' => false, 'maintenanceMode' => false,
+        ]));
         $v->reset();
         $this->check(
             'SettingsValidation::rules rejects invalid inputs (incl. sitePhone) with localized VAL-01 errors',

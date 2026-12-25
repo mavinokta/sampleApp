@@ -14,6 +14,7 @@ final class SettingsValidation
 {
     /**
      * Cleans `"null"` or `"undefined"` string values received via Form or JSON,
+     * converts native JSON booleans to `'1'`/`'0'` for CI4 `StrictRules::in_list`,
      * trims scalar strings, and preserves array fields (`supportedLanguages`, `supportedEngines`).
      *
      * @param array<string, mixed> $input
@@ -29,6 +30,8 @@ final class SettingsValidation
             if (is_string($value)) {
                 $trimmed       = trim(strip_tags($value));
                 $cleaned[$key] = in_array(strtolower($trimmed), ['null', 'undefined'], true) ? '' : $trimmed;
+            } elseif (is_bool($value)) {
+                $cleaned[$key] = $value ? '1' : '0';
             } elseif (is_array($value)) {
                 if (in_array((string) $key, $arrayKeys, true)) {
                     $cleaned[$key] = array_values(array_filter(array_map(
