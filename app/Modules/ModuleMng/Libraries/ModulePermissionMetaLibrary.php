@@ -51,10 +51,94 @@ final class ModulePermissionMetaLibrary
     }
 
     /**
+     * Checks whether a `Registrar::AuthGroups()` label uses the deferred dot-notation format
+     * (`Bundle.registrar.key`) rather than plain text (such as stock Shield English descriptions).
+     *
+     * @param string $value Raw permission description or group label
+     *
+     * @return bool
+     */
+    public static function isDeferredRegistrarKey(string $value): bool
+    {
+        return preg_match('/^[A-Za-z][A-Za-z0-9_]*\.registrar\.[A-Za-z0-9_]+$/', trim($value)) === 1;
+    }
+
+    /**
+     * Lazily translates a deferred `Bundle.registrar.key` label using the active runtime locale
+     * while returning plain-text strings untouched without triggering `FileLocator` scans.
+     *
+     * @param string $value Raw registrar label or deferred language key
+     *
+     * @return string
+     */
+    public static function translateRegistrarLabel(string $value): string
+    {
+        $trimmed = trim($value);
+        if ($trimmed === '') {
+            return '';
+        }
+
+        if (self::isDeferredRegistrarKey($trimmed)) {
+            return (string) lang($trimmed);
+        }
+
+        return $value;
+    }
+
+    /**
+     * Resolves localized title and description for a Shield group key.
+     *
+     * Prefers `UserMng.groups.{group}.*` translations for stock Shield groups, then lazily
+     * translates deferred module registrar keys (`Bundle.registrar.*`) in the active locale.
+     *
+     * @param string               $groupKey  Normalized Shield group key
+     * @param array<string, mixed> $groupInfo Optional raw `Config\AuthGroups::$groups[$groupKey]` entry
+     *
+     * @return array{title: string, description: string}
+     */
+    public static function resolveGroupMeta(string $groupKey, array $groupInfo = []): array
+    {
+        $titleKey        = "UserMng.groups.{$groupKey}.title";
+        $descKey         = "UserMng.groups.{$groupKey}.description";
+        $translatedTitle = lang($titleKey);
+        $translatedDesc  = lang($descKey);
+
+        $rawTitle = is_string($groupInfo['title'] ?? null) ? $groupInfo['title'] : '';
+        $rawDesc  = is_string($groupInfo['description'] ?? null) ? $groupInfo['description'] : '';
+
+        $resolvedRawTitle = self::translateRegistrarLabel($rawTitle);
+        $title            = ($translatedTitle !== $titleKey)
+            ? $translatedTitle
+            : ($resolvedRawTitle !== '' ? $resolvedRawTitle : ucfirst($groupKey));
+
+        $description = ($translatedDesc !== $descKey)
+            ? $translatedDesc
+            : self::translateRegistrarLabel($rawDesc);
+
+        return [
+            'title'       => $title,
+            'description' => $description,
+        ];
+    }
+
+    /**
+     * Resolves the localized display title for a single Shield group key.
+     *
+     * @param string      $groupKey Normalized Shield group key
+     * @param string|null $rawTitle Optional raw `title` from `Config\AuthGroups::$groups`
+     *
+     * @return string
+     */
+    public static function resolveGroupTitle(string $groupKey, ?string $rawTitle = null): string
+    {
+        return self::resolveGroupMeta($groupKey, ['title' => $rawTitle ?? ''])['title'];
+    }
+
+    /**
      * Resolves localized title and description for a permission key (`{category}.{action}`).
      *
      * @param string $permName      Permission key
-     * @param string $registrarDesc Optional description from `Config/Registrar.php::AuthGroups()`
+     * @param string $registrarDesc Optional description or deferred key from `Config/Registrar.php::AuthGroups()`
      *
      * @return array{name: string, title: string, description: string}
      */
@@ -64,12 +148,12 @@ final class ModulePermissionMetaLibrary
         $category = $parts[0] ?? $permName;
         $action   = $parts[1] ?? '';
 
-        $titleKey        = "UserMng.permission_names.{$permName}.title";
-        $descKey         = "UserMng.permission_names.{$permName}.description";
-        $translatedTitle = lang($titleKey);
-        $translatedDesc  = lang($descKey);
+        $permNamesMap    = lang('UserMng.permission_names');
+        $permEntry       = (is_array($permNamesMap) && is_array($permNamesMap[$permName] ?? null)) ? $permNamesMap[$permName] : null;
+        $translatedTitle = is_string($permEntry['title'] ?? null) ? trim($permEntry['title']) : '';
+        $translatedDesc  = is_string($permEntry['description'] ?? null) ? trim($permEntry['description']) : '';
 
-        if ($translatedTitle !== $titleKey) {
+        if ($translatedTitle !== '') {
             $title = $translatedTitle;
         } else {
             $categories = self::getPermissionCategoryMeta();
@@ -83,9 +167,16 @@ final class ModulePermissionMetaLibrary
             }
         }
 
-        $description = ($registrarDesc !== '')
-            ? $registrarDesc
-            : (($translatedDesc !== $descKey) ? $translatedDesc : $permName);
+        $resolvedRegistrarDesc = self::translateRegistrarLabel($registrarDesc);
+        if (self::isDeferredRegistrarKey($registrarDesc)) {
+            $description = ($resolvedRegistrarDesc !== '' && $resolvedRegistrarDesc !== trim($registrarDesc))
+                ? $resolvedRegistrarDesc
+                : ($translatedDesc !== '' ? $translatedDesc : $resolvedRegistrarDesc);
+        } else {
+            $description = ($translatedDesc !== '')
+                ? $translatedDesc
+                : (($resolvedRegistrarDesc !== '') ? $resolvedRegistrarDesc : $permName);
+        }
 
         return [
             'name'        => $permName,

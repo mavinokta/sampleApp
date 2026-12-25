@@ -21,14 +21,14 @@ final class Registrar
         return [
             'groups' => [
                 'sample_user' => [
-                    'title'       => lang('Sample.registrar.group_title'),
-                    'description' => lang('Sample.registrar.group_desc'),
+                    'title'       => 'Sample.registrar.group_title',
+                    'description' => 'Sample.registrar.group_desc',
                 ],
             ],
             'permissions' => [
-                'sample.access' => lang('Sample.registrar.sample_access'),
-                'sample.view'   => lang('Sample.registrar.sample_view'),
-                'sample.action' => lang('Sample.registrar.sample_action'),
+                'sample.access' => 'Sample.registrar.sample_access',
+                'sample.view'   => 'Sample.registrar.sample_view',
+                'sample.action' => 'Sample.registrar.sample_action',
             ],
             'matrix' => [
                 'superadmin'  => ['sample.*'],

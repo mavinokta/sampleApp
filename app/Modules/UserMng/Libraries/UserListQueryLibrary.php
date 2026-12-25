@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\UserMng\Libraries;
 
 use CodeIgniter\Database\BaseBuilder;
+use Modules\ModuleMng\Libraries\ModulePermissionMetaLibrary;
 use Modules\Profile\Libraries\ProfileImageStorage;
 use Modules\UserMng\Models\UserModel;
 
@@ -136,13 +137,12 @@ final class UserListQueryLibrary
         $authGroupsConfig = config('AuthGroups');
 
         foreach ($groupsQuery as $gRow) {
-            $uId        = $gRow['user_id'];
-            $gKey       = (string) $gRow['group'];
-            $tKey       = "UserMng.groups.{$gKey}.title";
-            $translated = lang($tKey);
-            $gTitle     = ($translated !== $tKey)
-                ? $translated
-                : ($authGroupsConfig->groups[$gKey]['title'] ?? ucfirst($gKey));
+            $uId    = $gRow['user_id'];
+            $gKey   = (string) $gRow['group'];
+            $gTitle = ModulePermissionMetaLibrary::resolveGroupTitle(
+                $gKey,
+                is_string($authGroupsConfig->groups[$gKey]['title'] ?? null) ? $authGroupsConfig->groups[$gKey]['title'] : null
+            );
 
             if (! isset($userGroupsMap[$uId])) {
                 $userGroupsMap[$uId] = [];

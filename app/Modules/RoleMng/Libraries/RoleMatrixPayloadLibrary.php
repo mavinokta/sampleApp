@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\RoleMng\Libraries;
 
 use Modules\ModuleMng\Libraries\ModuleManager;
+use Modules\ModuleMng\Libraries\ModulePermissionMetaLibrary;
 use Modules\ModuleMng\Models\SystemActivityLogModel;
 use Modules\UserMng\Models\UserModel;
 
@@ -97,17 +98,14 @@ final class RoleMatrixPayloadLibrary
 
         $groups = [];
         foreach ($authGroupsConfig->groups as $gName => $gInfo) {
-            $gKey            = (string) $gName;
-            $titleKey        = "UserMng.groups.{$gKey}.title";
-            $descKey         = "UserMng.groups.{$gKey}.description";
-            $translatedTitle = lang($titleKey);
-            $translatedDesc  = lang($descKey);
-            $editPolicy      = RoleAccessPolicyLibrary::evaluateGroupMatrixEditPolicy($actor, $gKey, $userModel);
+            $gKey       = (string) $gName;
+            $groupMeta  = ModulePermissionMetaLibrary::resolveGroupMeta($gKey, is_array($gInfo) ? $gInfo : []);
+            $editPolicy = RoleAccessPolicyLibrary::evaluateGroupMatrixEditPolicy($actor, $gKey, $userModel);
 
             $groups[] = [
                 'name'               => $gKey,
-                'title'              => ($translatedTitle !== $titleKey) ? $translatedTitle : ($gInfo['title'] ?? ucfirst($gKey)),
-                'description'        => ($translatedDesc !== $descKey) ? $translatedDesc : ($gInfo['description'] ?? ''),
+                'title'              => $groupMeta['title'],
+                'description'        => $groupMeta['description'],
                 'user_count'         => $userCounts[$gKey] ?? 0,
                 'can_edit'           => $editPolicy['allowed'],
                 'readonly_reason'    => $editPolicy['reason'],

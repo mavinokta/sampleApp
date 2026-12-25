@@ -24,9 +24,9 @@ final class Registrar
     {
         return [
             'permissions' => [
-                'legalmng.access' => lang('LegalMng.registrar.legalmng_access'),
-                'legalmng.view'   => lang('LegalMng.registrar.legalmng_view'),
-                'legalmng.action' => lang('LegalMng.registrar.legalmng_action'),
+                'legalmng.access' => 'LegalMng.registrar.legalmng_access',
+                'legalmng.view'   => 'LegalMng.registrar.legalmng_view',
+                'legalmng.action' => 'LegalMng.registrar.legalmng_action',
             ],
             'matrix' => [
                 'superadmin' => ['legalmng.*'],

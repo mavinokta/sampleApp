@@ -8,6 +8,7 @@ use ArrayObject;
 use CodeIgniter\Events\Events;
 use Modules\MenuMng\Models\MenuModel;
 use Modules\ModuleMng\Libraries\ModuleManager;
+use Modules\ModuleMng\Libraries\ModulePermissionMetaLibrary;
 use Modules\SettingsMng\Services\RequestContext;
 use Throwable;
 
@@ -363,16 +364,8 @@ final class LayoutViewData
                 $groups     = auth()->user()->getGroups();
                 $firstGroup = (string) ($groups[0] ?? 'user');
                 $agConfig   = config('AuthGroups');
-                $titleKey   = "UserMng.groups.{$firstGroup}.title";
-                $translated = lang($titleKey);
-
-                if ($translated !== $titleKey) {
-                    $groupTitle = $translated;
-                } elseif (! empty($agConfig->groups[$firstGroup]['title'])) {
-                    $groupTitle = (string) $agConfig->groups[$firstGroup]['title'];
-                } else {
-                    $groupTitle = ucfirst($firstGroup);
-                }
+                $rawTitle   = is_string($agConfig->groups[$firstGroup]['title'] ?? null) ? $agConfig->groups[$firstGroup]['title'] : null;
+                $groupTitle = ModulePermissionMetaLibrary::resolveGroupTitle($firstGroup, $rawTitle);
             }
         } catch (Throwable $e) {
             // Preserve default fallback labels when auth or config services are unavailable

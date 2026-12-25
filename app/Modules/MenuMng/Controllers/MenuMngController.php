@@ -11,6 +11,7 @@ use Modules\MenuMng\Libraries\MenuLocalizer;
 use Modules\MenuMng\Libraries\MenuRouteInspector;
 use Modules\MenuMng\Models\MenuModel;
 use Modules\MenuMng\Validation\MenuMngValidation;
+use Modules\ModuleMng\Libraries\ModulePermissionMetaLibrary;
 use Modules\ThemeMng\Controllers\WebBaseController;
 use Psr\Log\LoggerInterface;
 
@@ -131,9 +132,11 @@ final class MenuMngController extends WebBaseController
         if ($canAction) {
             $authGroups = config('AuthGroups');
             foreach ((array) ($authGroups->permissions ?? []) as $pKey => $pDesc) {
+                $permKey = (string) $pKey;
+                $meta    = ModulePermissionMetaLibrary::resolvePermissionMeta($permKey, is_string($pDesc) ? $pDesc : '');
                 $allPermissions[] = [
-                    'name'  => (string) $pKey,
-                    'title' => is_string($pDesc) ? $pDesc : (string) $pKey,
+                    'name'  => $permKey,
+                    'title' => (string) ($meta['description'] ?? $permKey),
                 ];
             }
         }

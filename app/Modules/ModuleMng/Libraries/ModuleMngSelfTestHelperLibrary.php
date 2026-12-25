@@ -569,13 +569,17 @@ final class ModuleMngSelfTestHelperLibrary
                 && (! ModuleManager::isInstalled('auditmng') || in_array('auditmng', ModuleDiscoveryLibrary::getActiveManifestPrefixes('banRecoveryPrefixes'), true))
                 && (! ModuleManager::isInstalled('support') || in_array('support/contact', ModuleDiscoveryLibrary::getActiveManifestPrefixes('publicBypassPrefixes'), true));
 
+            $deferredRegOk = ModulePermissionMetaLibrary::isDeferredRegistrarKey((string) ($authGroups->permissions['modulemng.access'] ?? ''))
+                && ModulePermissionMetaLibrary::translateRegistrarLabel('Complete control of the site.') === 'Complete control of the site.';
+
             $pkg3Ok = ! ModuleDiscoveryLibrary::isCoreModuleFolder('EvilOptionalMod')
                 && ModuleDiscoveryLibrary::isCoreModuleFolder('SettingsMng')
                 && str_ends_with(str_replace('\\', '/', ModuleDiscoveryLibrary::enabledCacheFilePath()), '/modules/enabled_modules_map.json')
                 && ModuleSyncSetupLibrary::resolveExclusiveModuleWildcards('fake_opt', ['admin.reports', 'settings.custom', 'fake_opt.access']) === ['fake_opt.*']
                 && $dbNegMarked
                 && $dbNegReset
-                && $p2ManifestOk;
+                && $p2ManifestOk
+                && $deferredRegOk;
 
             $tasksOk = Events::listeners('tasks.schedule') !== [];
             $ok      = $locatorOk && $matrixOk && $filtersOk && $exceptionsOk && $registrarCoreOk && $stockVendorOk && $urlGuardOk && $apiV1Ok && $apiV1Count >= 9 && $tasksOk && $schemaHardOk && $pkg3Ok;

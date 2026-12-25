@@ -22,15 +22,15 @@ final class Registrar
     {
         return [
             'permissions' => [
-                'book.access'     => lang('BiblioSystem.registrar.book_access'),
-                'book.view'       => lang('BiblioSystem.registrar.book_view'),
-                'book.action'     => lang('BiblioSystem.registrar.book_action'),
-                'author.access'   => lang('BiblioSystem.registrar.author_access'),
-                'author.view'     => lang('BiblioSystem.registrar.author_view'),
-                'author.action'   => lang('BiblioSystem.registrar.author_action'),
-                'category.access' => lang('BiblioSystem.registrar.category_access'),
-                'category.view'   => lang('BiblioSystem.registrar.category_view'),
-                'category.action' => lang('BiblioSystem.registrar.category_action'),
+                'book.access'     => 'BiblioSystem.registrar.book_access',
+                'book.view'       => 'BiblioSystem.registrar.book_view',
+                'book.action'     => 'BiblioSystem.registrar.book_action',
+                'author.access'   => 'BiblioSystem.registrar.author_access',
+                'author.view'     => 'BiblioSystem.registrar.author_view',
+                'author.action'   => 'BiblioSystem.registrar.author_action',
+                'category.access' => 'BiblioSystem.registrar.category_access',
+                'category.view'   => 'BiblioSystem.registrar.category_view',
+                'category.action' => 'BiblioSystem.registrar.category_action',
             ],
             'matrix' => [
                 'superadmin' => ['book.*', 'author.*', 'category.*'],

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\UserMng\Libraries;
 
 use CodeIgniter\Shield\Entities\User as ShieldUser;
+use Modules\ModuleMng\Libraries\ModulePermissionMetaLibrary;
 use Modules\UserMng\Models\UserModel;
 
 /**
@@ -26,16 +27,9 @@ final class UserAccessPolicyLibrary
         $groups           = $authGroupsConfig->groups ?? [];
 
         foreach ($groups as $gName => &$gInfo) {
-            $tKey   = "UserMng.groups.{$gName}.title";
-            $dKey   = "UserMng.groups.{$gName}.description";
-            $tTitle = lang($tKey);
-            $tDesc  = lang($dKey);
-            if ($tTitle !== $tKey) {
-                $gInfo['title'] = $tTitle;
-            }
-            if ($tDesc !== $dKey) {
-                $gInfo['description'] = $tDesc;
-            }
+            $resolved             = ModulePermissionMetaLibrary::resolveGroupMeta((string) $gName, is_array($gInfo) ? $gInfo : []);
+            $gInfo['title']       = $resolved['title'];
+            $gInfo['description'] = $resolved['description'];
         }
         unset($gInfo);
 

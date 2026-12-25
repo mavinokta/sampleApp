@@ -40,9 +40,9 @@ final class Registrar
     {
         return [
             'permissions' => [
-                'theme.access' => lang('ThemeMng.registrar.theme_access'),
-                'theme.view'   => lang('ThemeMng.registrar.theme_view'),
-                'theme.action' => lang('ThemeMng.registrar.theme_action'),
+                'theme.access' => 'ThemeMng.registrar.theme_access',
+                'theme.view'   => 'ThemeMng.registrar.theme_view',
+                'theme.action' => 'ThemeMng.registrar.theme_action',
             ],
             'matrix' => [
                 'superadmin' => ['theme.*'],

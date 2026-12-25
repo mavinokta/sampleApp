@@ -8,6 +8,7 @@ use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\ModuleMng\Libraries\ModuleManager;
+use Modules\ModuleMng\Libraries\ModulePermissionMetaLibrary;
 use Modules\RoleMng\Libraries\RoleAccessPolicyLibrary;
 use Modules\RoleMng\Libraries\RoleMatrixPayloadLibrary;
 use Modules\RoleMng\Libraries\RoleMatrixService;
@@ -572,11 +573,9 @@ final class UserMngPermissionController extends WebBaseController
             return $this->csrfJsonResponse(['success' => false, 'message' => lang('RoleMng.group_not_found')], 404);
         }
 
-        $titleKey        = "UserMng.groups.{$cleanGroup}.title";
-        $translatedTitle = lang($titleKey);
-        $matrixService   = new RoleMatrixService();
-        $expandedMatrix  = RoleMatrixPayloadLibrary::buildExpandedGroupMatrix($matrixService, $authGroups);
-        $members         = $matrixService->buildEnrichedGroupMembers(
+        $matrixService  = new RoleMatrixService();
+        $expandedMatrix = RoleMatrixPayloadLibrary::buildExpandedGroupMatrix($matrixService, $authGroups);
+        $members        = $matrixService->buildEnrichedGroupMembers(
             $cleanGroup,
             $actor,
             (string) ($authGroups->defaultGroup ?? 'user'),
@@ -584,9 +583,11 @@ final class UserMngPermissionController extends WebBaseController
             $expandedMatrix
         );
 
+        $groupTitle = ModulePermissionMetaLibrary::resolveGroupTitle($cleanGroup, is_string($groupInfo['title'] ?? null) ? $groupInfo['title'] : null);
+
         return $this->csrfJsonResponse([
             'success' => true,
-            'group'   => ['name' => $cleanGroup, 'title' => ($translatedTitle !== $titleKey) ? $translatedTitle : ($groupInfo['title'] ?? ucfirst($cleanGroup))],
+            'group'   => ['name' => $cleanGroup, 'title' => $groupTitle],
             'members' => $members,
         ]);
     }

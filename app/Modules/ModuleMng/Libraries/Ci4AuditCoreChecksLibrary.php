@@ -36,14 +36,35 @@ final class Ci4AuditCoreChecksLibrary
                 if (! preg_match('/\bfinal\s+class\s+Registrar\b/', $regSrc)) {
                     $configViolations[] = "{$mod}: Registrar 'final class Registrar' olmalı";
                 }
-                if (preg_match('/[\'"][a-z0-9_]+\.(?:access|view|action)[\'"]\s*=>\s*[\'"]/i', $regSrc)) {
-                    $configViolations[] = "{$mod}: Registrar içinde lang() yerine sabit metin kullanılmış";
+                $regCode = Ci4AuditManifestValidationLibrary::stripComments($regSrc);
+                if (preg_match('/\blang\s*\(/i', $regCode)) {
+                    $configViolations[] = "{$mod}: Config/Registrar.php içinde erken lang() çağrısı yasaktır; 'Bundle.registrar.anahtar' nokta sözdizimi kullanılmalıdır";
                 }
                 $regData = (\Closure::bind(static fn () => \call_user_func(["Modules\\{$mod}\\Config\\Registrar", 'AuthGroups']), null))();
                 $byScope = [];
-                foreach (array_keys((array) ($regData['permissions'] ?? [])) as $pk) {
-                    [$sc, $ac]       = explode('.', (string) $pk, 2);
+                foreach ((array) ($regData['permissions'] ?? []) as $pk => $pDesc) {
+                    $pkStr   = (string) $pk;
+                    $descStr = is_string($pDesc) ? trim($pDesc) : '';
+                    if (! ModulePermissionMetaLibrary::isDeferredRegistrarKey($descStr)) {
+                        $configViolations[] = "{$mod}: Registrar '{$pkStr}' açıklaması 'Bundle.registrar.anahtar' nokta sözdizimi olmalı";
+                    } elseif (lang($descStr) === $descStr) {
+                        $configViolations[] = "{$mod}: Registrar '{$pkStr}' dil anahtarı ('{$descStr}') dil dosyasında bulunamadı";
+                    }
+                    [$sc, $ac]      = explode('.', $pkStr, 2);
                     $byScope[$sc][] = $ac;
+                }
+                foreach ((array) ($regData['groups'] ?? []) as $gk => $gMeta) {
+                    if (! is_array($gMeta)) {
+                        continue;
+                    }
+                    foreach (['title', 'description'] as $gField) {
+                        $gVal = is_string($gMeta[$gField] ?? null) ? trim($gMeta[$gField]) : '';
+                        if (! ModulePermissionMetaLibrary::isDeferredRegistrarKey($gVal)) {
+                            $configViolations[] = "{$mod}: Registrar groups['{$gk}']['{$gField}'] 'Bundle.registrar.anahtar' nokta sözdizimi olmalı";
+                        } elseif (lang($gVal) === $gVal) {
+                            $configViolations[] = "{$mod}: Registrar groups['{$gk}']['{$gField}'] dil anahtarı ('{$gVal}') dil dosyasında bulunamadı";
+                        }
+                    }
                 }
                 foreach ($byScope as $sc => $acts) {
                     if ($acts !== ['access', 'view', 'action']) {

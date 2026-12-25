@@ -24,9 +24,9 @@ final class Registrar
     {
         return [
             'permissions' => [
-                'rolemng.access' => lang('RoleMng.registrar.rolemng_access'),
-                'rolemng.view'   => lang('RoleMng.registrar.rolemng_view'),
-                'rolemng.action' => lang('RoleMng.registrar.rolemng_action'),
+                'rolemng.access' => 'RoleMng.registrar.rolemng_access',
+                'rolemng.view'   => 'RoleMng.registrar.rolemng_view',
+                'rolemng.action' => 'RoleMng.registrar.rolemng_action',
             ],
             'matrix' => [
                 'superadmin' => ['rolemng.*'],

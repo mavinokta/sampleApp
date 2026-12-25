@@ -23,9 +23,9 @@ final class Registrar
     {
         return [
             'permissions' => [
-                'profile.access' => lang('Profile.registrar.profile_access'),
-                'profile.view'   => lang('Profile.registrar.profile_view'),
-                'profile.action' => lang('Profile.registrar.profile_action'),
+                'profile.access' => 'Profile.registrar.profile_access',
+                'profile.view'   => 'Profile.registrar.profile_view',
+                'profile.action' => 'Profile.registrar.profile_action',
             ],
             'matrix' => [
                 'superadmin' => ['profile.*'],

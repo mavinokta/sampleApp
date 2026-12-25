@@ -274,7 +274,7 @@ final class ModuleRbacStatusLibrary
                 }
 
                 $permissionList[] = [
-                    'key' => $pKeyStr, 'description' => (string) $pDesc,
+                    'key' => $pKeyStr, 'description' => ModulePermissionMetaLibrary::translateRegistrarLabel((string) $pDesc),
                     'groups' => array_values(array_unique($assignedGroups)),
                     'directUserCount' => count($permDirectUsers),
                     'directUsers' => array_slice($permDirectUsers, 0, 10),
@@ -284,7 +284,9 @@ final class ModuleRbacStatusLibrary
             $moduleGroupList = [];
             foreach ($rawGroups as $gKey => $gMeta) {
                 $moduleGroupList[] = [
-                    'key' => (string) $gKey, 'title' => (string) ($gMeta['title'] ?? $gKey), 'description' => (string) ($gMeta['description'] ?? ''),
+                    'key'         => (string) $gKey,
+                    'title'       => ModulePermissionMetaLibrary::translateRegistrarLabel((string) ($gMeta['title'] ?? $gKey)),
+                    'description' => ModulePermissionMetaLibrary::translateRegistrarLabel((string) ($gMeta['description'] ?? '')),
                 ];
             }
 
@@ -295,7 +297,7 @@ final class ModuleRbacStatusLibrary
             $matrixList = [];
             foreach ($effectiveByGroup as $gNameStr => $effData) {
                 $gTitle = isset($rawGroups[$gNameStr]['title'])
-                    ? (string) $rawGroups[$gNameStr]['title']
+                    ? ModulePermissionMetaLibrary::translateRegistrarLabel((string) $rawGroups[$gNameStr]['title'])
                     : ($coreGroupTitles[$gNameStr] ?? ucfirst($gNameStr));
 
                 $matrixList[] = [

@@ -133,9 +133,9 @@ final class Registrar
     {
         return [
             'permissions' => [
-                'settings.access' => lang('Settings.registrar.settings_access'),
-                'settings.view'   => lang('Settings.registrar.settings_view'),
-                'settings.action' => lang('Settings.registrar.settings_action'),
+                'settings.access' => 'Settings.registrar.settings_access',
+                'settings.view'   => 'Settings.registrar.settings_view',
+                'settings.action' => 'Settings.registrar.settings_action',
             ],
             'matrix' => [
                 'superadmin' => ['settings.*'],

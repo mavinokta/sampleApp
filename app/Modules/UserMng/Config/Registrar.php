@@ -27,9 +27,9 @@ final class Registrar
     {
         return [
             'permissions' => [
-                'usermng.access' => lang('UserMng.registrar.usermng_access'),
-                'usermng.view'   => lang('UserMng.registrar.usermng_view'),
-                'usermng.action' => lang('UserMng.registrar.usermng_action'),
+                'usermng.access' => 'UserMng.registrar.usermng_access',
+                'usermng.view'   => 'UserMng.registrar.usermng_view',
+                'usermng.action' => 'UserMng.registrar.usermng_action',
             ],
             'matrix' => [
                 'superadmin' => ['usermng.*'],

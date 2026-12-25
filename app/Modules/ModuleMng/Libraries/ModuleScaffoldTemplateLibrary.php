@@ -95,9 +95,9 @@ final class Registrar
     {
         return [
             'permissions' => [
-                '{$moduleKey}.access' => lang('{$moduleName}.registrar.{$moduleKey}_access'),
-                '{$moduleKey}.view'   => lang('{$moduleName}.registrar.{$moduleKey}_view'),
-                '{$moduleKey}.action' => lang('{$moduleName}.registrar.{$moduleKey}_action'),
+                '{$moduleKey}.access' => '{$moduleName}.registrar.{$moduleKey}_access',
+                '{$moduleKey}.view'   => '{$moduleName}.registrar.{$moduleKey}_view',
+                '{$moduleKey}.action' => '{$moduleName}.registrar.{$moduleKey}_action',
             ],
             'matrix' => [
                 'superadmin' => ['{$moduleKey}.*'],

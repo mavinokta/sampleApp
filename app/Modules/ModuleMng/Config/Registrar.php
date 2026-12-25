@@ -20,9 +20,9 @@ final class Registrar
     {
         return [
             'permissions' => [
-                'modulemng.access' => lang('ModuleMng.registrar.modulemng_access'),
-                'modulemng.view'   => lang('ModuleMng.registrar.modulemng_view'),
-                'modulemng.action' => lang('ModuleMng.registrar.modulemng_action'),
+                'modulemng.access' => 'ModuleMng.registrar.modulemng_access',
+                'modulemng.view'   => 'ModuleMng.registrar.modulemng_view',
+                'modulemng.action' => 'ModuleMng.registrar.modulemng_action',
             ],
             'matrix' => [
                 'superadmin' => ['modulemng.*'],

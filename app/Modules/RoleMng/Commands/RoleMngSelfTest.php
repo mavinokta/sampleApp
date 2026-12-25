@@ -464,6 +464,54 @@ final class RoleMngSelfTest extends BaseCommand
             $this->check('Runtime Dual-Engine DOM assertions (`TestResponse` HTML & Vue SSR bridge)', $htmlOk && $vueOk);
             $lockOk = RoleAccessPolicyLibrary::withAuthMatrixLock(static fn (): string => 'locked_ok') === 'locked_ok';
             $this->check('AuthGroups.matrix advisory lock & fresh settings re-hydration helper works (`A10`)', $lockOk);
+
+            // Behavioral DEFERRED-LANG test (`DEBT-11`): fresh `config('AuthGroups')` loads 0 language files
+            // and translates dynamically across `tr` -> `en` -> `de` on the same singleton without FileLocator punctuation scans.
+            $freshLang = new \CodeIgniter\Language\Language('tr');
+            Services::injectMock('language', $freshLang);
+            \CodeIgniter\Config\Factories::reset('config');
+            $freshAuthGroups = config('AuthGroups');
+            $loadedProp      = new \ReflectionProperty(\CodeIgniter\Language\Language::class, 'loadedFiles');
+            $loadedAfterCfg  = (array) $loadedProp->getValue($freshLang);
+
+            $rawRolePerm = (string) ($freshAuthGroups->permissions['rolemng.access'] ?? '');
+            $rawAdmPerm  = (string) ($freshAuthGroups->permissions['admin.access'] ?? '');
+            $trRoleDesc  = \Modules\ModuleMng\Libraries\ModulePermissionMetaLibrary::resolvePermissionMeta('rolemng.access', $rawRolePerm)['description'];
+            $trAdmDesc   = \Modules\ModuleMng\Libraries\ModulePermissionMetaLibrary::resolvePermissionMeta('admin.access', $rawAdmPerm)['description'];
+            $freshLang->setLocale('en');
+            $enRoleDesc  = \Modules\ModuleMng\Libraries\ModulePermissionMetaLibrary::resolvePermissionMeta('rolemng.access', $rawRolePerm)['description'];
+            $enAdmDesc   = \Modules\ModuleMng\Libraries\ModulePermissionMetaLibrary::resolvePermissionMeta('admin.access', $rawAdmPerm)['description'];
+            $freshLang->setLocale('de');
+            $deRoleDesc  = \Modules\ModuleMng\Libraries\ModulePermissionMetaLibrary::resolvePermissionMeta('rolemng.access', $rawRolePerm)['description'];
+
+            $punctLiteral   = 'Complete control of the site.';
+            $punctPreserved = \Modules\ModuleMng\Libraries\ModulePermissionMetaLibrary::translateRegistrarLabel($punctLiteral);
+            $loadedAfterPnc = (array) $loadedProp->getValue($freshLang);
+            $noPunctScan    = ! in_array('Complete control of the site', (array) ($loadedAfterPnc['de'] ?? []), true);
+
+            $lazyLangOk = $loadedAfterCfg === []
+                && $rawRolePerm === 'RoleMng.registrar.rolemng_access'
+                && $trRoleDesc !== $rawRolePerm
+                && $enRoleDesc !== $rawRolePerm
+                && $deRoleDesc !== $rawRolePerm
+                && $trRoleDesc !== $enRoleDesc
+                && $trAdmDesc !== $enAdmDesc
+                && $punctPreserved === $punctLiteral
+                && $noPunctScan;
+            $this->check(
+                'Registrar::AuthGroups() defers lang() (0 Language files on config instantiation, live TR/EN/DE switching & punctuation guard — `DEBT-11`)',
+                $lazyLangOk,
+                $lazyLangOk ? '' : json_encode([
+                    'loadedAfterCfg' => $loadedAfterCfg,
+                    'rawRolePerm'    => $rawRolePerm,
+                    'trRoleDesc'     => $trRoleDesc,
+                    'enRoleDesc'     => $enRoleDesc,
+                    'deRoleDesc'     => $deRoleDesc,
+                    'trAdmDesc'      => $trAdmDesc,
+                    'enAdmDesc'      => $enAdmDesc,
+                    'noPunctScan'    => $noPunctScan,
+                ])
+            );
         } catch (\Throwable $e) {
             $this->check('Unexpected exception during RoleMngSelfTest execution', false, $e->getMessage());
         } finally {

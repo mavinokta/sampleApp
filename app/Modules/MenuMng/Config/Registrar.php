@@ -20,9 +20,9 @@ final class Registrar
     {
         return [
             'permissions' => [
-                'menu.access' => lang('MenuMng.registrar.menu_access'),
-                'menu.view'   => lang('MenuMng.registrar.menu_view'),
-                'menu.action' => lang('MenuMng.registrar.menu_action'),
+                'menu.access' => 'MenuMng.registrar.menu_access',
+                'menu.view'   => 'MenuMng.registrar.menu_view',
+                'menu.action' => 'MenuMng.registrar.menu_action',
             ],
             'matrix' => [
                 'superadmin' => ['menu.*'],
