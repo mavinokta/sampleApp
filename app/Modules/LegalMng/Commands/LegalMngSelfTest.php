@@ -199,7 +199,9 @@ final class LegalMngSelfTest extends BaseCommand
                 $cleanPk && (! $db->tableExists('legalpages') || $hasUq)
             );
 
-            // 5. Core templates, placeholder resolution in getLightweightLinks(), and admin masking
+            // 5. Core templates, placeholder resolution in getLightweightLinks(), CI4 cache(), and admin masking
+            \Modules\LegalMng\Libraries\LegalPolicyAndTemplateLibrary::clearCache();
+            \Modules\LegalMng\Libraries\LegalPolicyAndTemplateLibrary::getPolicySettings();
             $templates    = LegalPageModel::getDefaultTemplates();
             $links        = $model->getLightweightLinks('tr', 'BrandCheckX');
             $deLinks      = $model->getLightweightLinks('de', 'BrandCheckX');
@@ -210,9 +212,10 @@ final class LegalMngSelfTest extends BaseCommand
             $imprintMask  = LegalPageModel::getCompanyImprint(false);
             $maskingWorks = ($maskedFirst === null || (($maskedFirst['is_masked'] ?? false) === true && ($maskedFirst['content_tr'] ?? 'x') === ''))
                 && ($imprintMask['companyAddress'] === '' || $imprintMask['companyAddress'] === '***')
-                && $deFallbackOk;
+                && $deFallbackOk
+                && ! is_file(WRITEPATH . 'cache' . DIRECTORY_SEPARATOR . 'legal_settings.php');
             $this->assertCheck(
-                '5. Templates, lightweight links & legalmng.view masking verified',
+                '5. Templates, lightweight links, CI4 cache() (zero executable PHP cache) & legalmng.view masking verified',
                 count($templates) === 4 && $links !== [] && $maskingWorks
             );
 

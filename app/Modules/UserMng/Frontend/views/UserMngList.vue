@@ -16,10 +16,10 @@ import { resolveBcp47Locale } from '@/utils/formatters'
 import { withAppBasePath } from '@/utils/globalCsrf'
 import usermngHttp, { isUserMngCancel } from '../utils/usermngHttp'
 import {
-  USERMNG_API, usermngMemoryCache, hydrateUserListStateFromWindow,
-  applyUserListRevalidatePayload, computeUserListSummaryFromRows,
+  USERMNG_API, hydrateUserListStateFromWindow, applyUserListRevalidatePayload,
   resolveGroupBadgeClass, resolveUserListFullName, resolveUserListAvatar,
-  filterAndSortUserList, buildUserListExportUrl, resolveStatusToggleTitle
+  filterAndSortUserList, buildUserListExportUrl, resolveStatusToggleTitle,
+  applyUserActiveToggleSuccess, applyUserDeleteSuccess
 } from '../utils/usermngApi'
 
 const { t, currentLang } = useI18n()
@@ -34,25 +34,12 @@ const initialPerms = hydrated.perms
 const canAction = ref(Boolean(initialPerms.canAction))
 const canView = ref(Boolean(initialPerms.canView))
 const canRoles = ref(Boolean(initialPerms.canRoles))
-const canManageRoles = ref(
-  initialPerms.canManageRoles !== undefined
-    ? Boolean(initialPerms.canManageRoles)
-    : Boolean(initialPerms.canRoles)
-)
-/**
- * Checks whether the current actor can manage actions for a given user row.
- *
- * @param {Record<string, any>|null} user Target user row
- * @returns {boolean}
- */
+const canManageRoles = ref(initialPerms.canManageRoles !== undefined ? Boolean(initialPerms.canManageRoles) : Boolean(initialPerms.canRoles))
+
+/** @param {Record<string, any>|null} user @returns {boolean} */
 const canManageRow = (user) => Boolean(canAction.value && Boolean(user?.can_manage))
 
-/**
- * Checks whether the current actor has read-only detail access for a given user row.
- *
- * @param {Record<string, any>|null} user Target user row
- * @returns {boolean}
- */
+/** @param {Record<string, any>|null} user @returns {boolean} */
 const canViewRow = (user) => Boolean(canView.value && !canManageRow(user))
 
 // Rule 3: No Ghost Search Filters in Vue Mount
@@ -137,25 +124,15 @@ const startRecord = computed(() => (totalRecords.value === 0 ? 0 : (page.value -
 const endRecord = computed(() => Math.min(page.value * limit.value, totalRecords.value))
 
 // Rule 4: Pagination Safety Watcher
-watch(
-  totalPages,
-  (newTotalPages) => {
-    if (page.value > newTotalPages) {
-      page.value = 1
-    }
-  },
-  { immediate: true }
-)
+watch(totalPages, (newTotalPages) => {
+  if (page.value > newTotalPages) {
+    page.value = 1
+  }
+}, { immediate: true })
 
-const paginatedUsers = computed(() => {
-  const start = (page.value - 1) * limit.value
-  return filteredUsers.value.slice(start, start + limit.value)
-})
+const paginatedUsers = computed(() => filteredUsers.value.slice((page.value - 1) * limit.value, page.value * limit.value))
 
-/**
- * Resets pagination back to page 1 when filter inputs change.
- * @returns {void}
- */
+/** @returns {void} */
 const handleSearch = () => {
   page.value = 1
 }
@@ -239,42 +216,43 @@ const exportUrl = computed(() =>
   })
 )
 
-// Rule 9: Interactive Clickable Active/Passive Status Toggle with reactive double-click lock
+// Rule 9: Interactive Clickable Active/Passive Status Toggle with reactive double-click lock & Sudo Mode support
 const togglingIds = ref({})
+const sudoModalOpen = ref(false)
+const sudoModalError = ref('')
+const sudoActionType = ref('delete')
+const pendingDeleteUser = ref(null)
+const pendingToggleUser = ref(null)
 
 /**
- * Toggles a user's active status via POST without reloading the page.
- * @param {Record<string, any>} user Target user row object
+ * Toggles a user's active status via POST without reloading the page (supports Sudo Mode `428`).
+ * @param {Record<string, any>} user           Target user row object
+ * @param {string}              [inlinePwd=''] Optional Sudo Mode confirmation password
  * @returns {Promise<void>}
  */
-const toggleActive = async (user) => {
+const toggleActive = async (user, inlinePwd = '') => {
   const uid = Number(user.id)
   if (togglingIds.value[uid]) {
     return
   }
   togglingIds.value = { ...togglingIds.value, [uid]: true }
-
   const oldActive = Number(user.active) ? 1 : 0
   const newActive = oldActive ? 0 : 1
   user.active = newActive
   errorMsg.value = ''
+  sudoModalError.value = ''
 
   try {
     const formData = new FormData()
     formData.append('data', newActive ? 'true' : 'false')
-    const res = await usermngHttp.post(USERMNG_API.active(uid), formData)
-    const data = res.data
+    if (inlinePwd) {
+      formData.append('sudo_password', inlinePwd)
+    }
+    const { data } = await usermngHttp.post(USERMNG_API.active(uid), formData)
     if (data && data.success) {
-      user.active = data.active !== undefined ? Number(data.active) : newActive
-      usermngMemoryCache.users = [...users.value]
-      if (oldActive !== user.active) {
-        summary.value.active = Math.max(0, Number(summary.value.active || 0) + (user.active ? 1 : -1))
-        summary.value.inactive = Math.max(0, Number(summary.value.inactive || 0) + (user.active ? -1 : 1))
-        usermngMemoryCache.summary = { ...summary.value }
-      }
-      if (usermngMemoryCache.detailsById[uid]?.user) {
-        usermngMemoryCache.detailsById[uid].user.active = Boolean(user.active)
-      }
+      applyUserActiveToggleSuccess(user, oldActive, newActive, data, users, summary)
+      sudoModalOpen.value = false
+      pendingToggleUser.value = null
     } else {
       user.active = oldActive
       errorMsg.value = (data && data.message) || t('UserMng.status_update_error')
@@ -282,6 +260,13 @@ const toggleActive = async (user) => {
   } catch (err) {
     user.active = oldActive
     const resp = err && err.response ? err.response.data : null
+    if (err?.response?.status === 428 || resp?.sudoRequired) {
+      pendingToggleUser.value = user
+      sudoActionType.value = 'toggle'
+      sudoModalError.value = sudoModalOpen.value ? ((resp && resp.message) || t('App.sudo.required')) : ''
+      sudoModalOpen.value = true
+      return
+    }
     errorMsg.value = (resp && resp.message) || t('UserMng.status_update_error')
   } finally {
     const nextMap = { ...togglingIds.value }
@@ -300,13 +285,34 @@ const confirmDelete = (event, user) => {
   if (event) {
     event.preventDefault()
   }
+  sudoActionType.value = 'delete'
   userToDelete.value = user
   deleteModalOpen.value = true
 }
 
-const sudoModalOpen = ref(false)
-const sudoModalError = ref('')
-const pendingDeleteUser = ref(null)
+/**
+ * Dispatches Sudo Mode password confirmation to the pending toggle or delete action.
+ *
+ * @param {string} password Entered current password
+ * @returns {void}
+ */
+const handleSudoModalConfirm = (password) => {
+  if (sudoActionType.value === 'toggle' && pendingToggleUser.value) {
+    toggleActive(pendingToggleUser.value, password)
+  } else {
+    handleDeleteConfirm(password)
+  }
+}
+
+/**
+ * Clears pending Sudo action targets when the modal closes.
+ *
+ * @returns {void}
+ */
+const clearPendingSudoTargets = () => {
+  pendingDeleteUser.value = null
+  pendingToggleUser.value = null
+}
 
 /**
  * Executes confirmed user deletion via POST with Sudo Mode support and updates cached summary counters.
@@ -329,11 +335,7 @@ const handleDeleteConfirm = async (inlinePwd = '') => {
     const res = await usermngHttp.post(USERMNG_API.delete(targetUser.id), payload)
     const data = res.data
     if (data && data.success) {
-      users.value = users.value.filter((u) => Number(u.id) !== Number(targetUser.id))
-      usermngMemoryCache.users = [...users.value]
-      delete usermngMemoryCache.detailsById[Number(targetUser.id)]
-      summary.value = computeUserListSummaryFromRows(users.value)
-      usermngMemoryCache.summary = { ...summary.value }
+      applyUserDeleteSuccess(targetUser.id, users, summary)
       deleteModalOpen.value = false
       sudoModalOpen.value = false
       userToDelete.value = null
@@ -688,6 +690,6 @@ const handleDeleteConfirm = async (inlinePwd = '') => {
       :itemTitle="userToDelete ? (getUserFullName(userToDelete) !== '-' ? `${userToDelete.username} (${getUserFullName(userToDelete)})` : userToDelete.username) : ''"
       @confirm="handleDeleteConfirm()"
     />
-    <SudoConfirmModal v-model:is-open="sudoModalOpen" :loading="deleting" :error="sudoModalError" input-id="vue-usermng-delete-sudo-pwd" @confirm="handleDeleteConfirm" @close="pendingDeleteUser = null" />
+    <SudoConfirmModal v-model:is-open="sudoModalOpen" :loading="deleting || Boolean(pendingToggleUser && togglingIds[pendingToggleUser.id])" :error="sudoModalError" input-id="vue-usermng-delete-sudo-pwd" @confirm="handleSudoModalConfirm" @close="clearPendingSudoTargets" />
   </div>
 </template>

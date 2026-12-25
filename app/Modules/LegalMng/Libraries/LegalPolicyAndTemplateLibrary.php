@@ -11,12 +11,25 @@ use Modules\SettingsMng\Libraries\HostProfileLibrary;
  * LegalPolicyAndTemplateLibrary (`app/Modules/LegalMng/Libraries/LegalPolicyAndTemplateLibrary.php`)
  *
  * Centralizes default bilingual legal templates (`about`, `kvkk`, `terms`, `privacy`),
- * atomic `writable/cache/legal_settings.php` storage for policy flags and corporate imprint data,
+ * official CI4 `cache()` (`legal_settings_v1`) storage for policy flags and corporate imprint data,
  * placeholder substitution (`{{site_title}}`, `{{year}}`, `{{company_*}}`), and `legalmng.view`
  * field masking so `LegalPageModel` remains focused on SQL persistence.
  */
 final class LegalPolicyAndTemplateLibrary
 {
+    /**
+     * PSR-6 safe CI4 Cache key storing `LegalMng` policy flags and corporate imprint data (`legal_*` flush-compatible).
+     *
+     * @var string
+     */
+    public const CACHE_KEY = 'legal_settings_v1';
+
+    /**
+     * Cache entry time-to-live in seconds (1 hour).
+     *
+     * @var int
+     */
+    private const CACHE_TTL = 3600;
     /**
      * Whitelisted boolean policy flag keys managed under `LegalMng.*`.
      *
@@ -65,70 +78,67 @@ final class LegalPolicyAndTemplateLibrary
     private static ?array $companyImprintCache = null;
 
     /**
-     * Returns the atomic PHP cache file path for `LegalMng` policy flags and imprint data.
-     *
-     * @return string
-     */
-    private static function settingsCacheFile(): string
-    {
-        return WRITEPATH . 'cache' . DIRECTORY_SEPARATOR . 'legal_settings.php';
-    }
-
-    /**
-     * Reads cached `LegalMng` settings data from `writable/cache/legal_settings.php`.
+     * Reads cached `LegalMng` policy and imprint data from official CI4 `cache()` (`zero` executable PHP files).
      *
      * @return array<string, mixed>
      */
     private static function loadSettingsCache(): array
     {
-        $path = self::settingsCacheFile();
-        if (! is_file($path)) {
+        try {
+            $data = cache()->get(self::CACHE_KEY);
+
+            return is_array($data) ? $data : [];
+        } catch (\Throwable $e) {
             return [];
         }
-
-        $data = @include $path;
-
-        return is_array($data) ? $data : [];
     }
 
     /**
-     * Atomically persists a PHP array to the specified cache file path.
+     * Persists `LegalMng` policy and imprint data into official CI4 `cache()`.
      *
-     * @param string               $path Cache file path
      * @param array<string, mixed> $data Serializable cache payload
      *
      * @return void
      */
-    private static function writeCacheFile(string $path, array $data): void
+    private static function saveSettingsCache(array $data): void
     {
-        $dir = dirname($path);
-        if (! is_dir($dir)) {
-            @mkdir($dir, 0755, true);
-        }
-
-        $tmpFile = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
-        $content = "<?php\n\ndeclare(strict_types=1);\n\nreturn " . var_export($data, true) . ";\n";
-
-        if (@file_put_contents($tmpFile, $content, LOCK_EX) !== false) {
-            if (! @rename($tmpFile, $path)) {
-                @unlink($tmpFile);
-            }
+        try {
+            cache()->save(self::CACHE_KEY, $data, self::CACHE_TTL);
+        } catch (\Throwable $e) {
+            // Non-fatal when cache driver is unavailable
         }
     }
 
     /**
-     * Clears in-memory and file-backed caches for LegalMng policies and corporate imprint.
+     * Resets per-request in-memory policy and imprint memoization (safe for FrankenPHP Worker Mode).
+     *
+     * @return void
+     */
+    public static function resetRuntimeState(): void
+    {
+        self::$policySettingsCache = null;
+        self::$companyImprintCache = null;
+    }
+
+    /**
+     * Clears in-memory and CI4 `cache()` entries for LegalMng policies and corporate imprint,
+     * and removes any legacy `writable/cache/legal_settings.php` file if present on disk.
      *
      * @return void
      */
     public static function clearCache(): void
     {
-        self::$policySettingsCache = null;
-        self::$companyImprintCache = null;
+        self::resetRuntimeState();
 
-        $path = self::settingsCacheFile();
-        if (is_file($path)) {
-            @unlink($path);
+        try {
+            cache()->delete(self::CACHE_KEY);
+        } catch (\Throwable $e) {
+            // Non-fatal when cache driver is unavailable
+        }
+
+        $legacyPhpCache = WRITEPATH . 'cache' . DIRECTORY_SEPARATOR . 'legal_settings.php';
+        if (is_file($legacyPhpCache)) {
+            @unlink($legacyPhpCache);
         }
     }
 
@@ -277,7 +287,7 @@ final class LegalPolicyAndTemplateLibrary
         }
 
         $fileCache['policies'] = $policies;
-        self::writeCacheFile(self::settingsCacheFile(), $fileCache);
+        self::saveSettingsCache($fileCache);
 
         return self::$policySettingsCache = $policies;
     }
@@ -343,7 +353,7 @@ final class LegalPolicyAndTemplateLibrary
                 }
 
                 $fileCache['imprint'] = $defaults;
-                self::writeCacheFile(self::settingsCacheFile(), $fileCache);
+                self::saveSettingsCache($fileCache);
                 self::$companyImprintCache = $defaults;
             }
         }

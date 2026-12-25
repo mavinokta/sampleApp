@@ -8,7 +8,9 @@ use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\Negotiate;
 use CodeIgniter\HTTP\RequestInterface;
 use Config\Services;
+use Modules\SettingsMng\Handlers\CachedDatabaseHandler;
 use Modules\SettingsMng\Libraries\HostProfileLibrary;
+use Modules\SettingsMng\Libraries\SettingsPersistenceLibrary;
 use Modules\ThemeMng\Libraries\LayoutViewData;
 use Throwable;
 
@@ -27,46 +29,22 @@ use Throwable;
  */
 final class RequestContext
 {
-    /**
-     * Object ID of the currently bound `RequestInterface` instance for memoized lookups.
-     *
-     * @var int|null
-     */
+    /** @var int|null Object ID of the currently bound `RequestInterface` instance for memoized lookups */
     private ?int $boundRequestId = null;
 
-    /**
-     * Memoized normalized relative route path for the bound request.
-     *
-     * @var string|null
-     */
+    /** @var string|null Memoized normalized relative route path for the bound request */
     private ?string $memoNormalizedPath = null;
 
-    /**
-     * Memoized JSON expectation flag for the bound request.
-     *
-     * @var bool|null
-     */
+    /** @var bool|null Memoized JSON expectation flag for the bound request */
     private ?bool $memoWantsJson = null;
 
-    /**
-     * Memoized normalized HTTP hostname for the bound request.
-     *
-     * @var string|null
-     */
+    /** @var string|null Memoized normalized HTTP hostname for the bound request */
     private ?string $memoHost = null;
 
-    /**
-     * Memoized session-cookie presence flag for the bound request.
-     *
-     * @var bool|null
-     */
+    /** @var bool|null Memoized session-cookie presence flag for the bound request */
     private ?bool $memoHasSessionCookie = null;
 
-    /**
-     * Memoized session-or-remember-cookie presence flag for the bound request.
-     *
-     * @var bool|null
-     */
+    /** @var bool|null Memoized session-or-remember-cookie presence flag for the bound request */
     private ?bool $memoHasSessionOrAuthCookie = null;
 
     /**
@@ -83,7 +61,6 @@ final class RequestContext
                     return $svc;
                 }
             } catch (Throwable $e) {
-                // Fall back to fresh instance if service discovery is unavailable
             }
         }
 
@@ -100,7 +77,6 @@ final class RequestContext
         try {
             Services::resetSingle('requestcontext');
         } catch (Throwable $e) {
-            // Ignore when Services container is not initialized
         }
     }
 
@@ -111,12 +87,12 @@ final class RequestContext
      */
     public function resetMemo(): void
     {
-        $this->boundRequestId              = null;
-        $this->memoNormalizedPath          = null;
-        $this->memoWantsJson               = null;
-        $this->memoHost                    = null;
-        $this->memoHasSessionCookie        = null;
-        $this->memoHasSessionOrAuthCookie  = null;
+        $this->boundRequestId             = null;
+        $this->memoNormalizedPath         = null;
+        $this->memoWantsJson              = null;
+        $this->memoHost                   = null;
+        $this->memoHasSessionCookie       = null;
+        $this->memoHasSessionOrAuthCookie = null;
     }
 
     /**
@@ -233,12 +209,7 @@ final class RequestContext
         $accept = strtolower($req->getHeaderLine('Accept'));
         if ($accept !== '' && str_contains($accept, 'json')) {
             $negotiated = (new Negotiate($req))->media(['text/html', 'application/json'], true);
-            if ($negotiated === 'application/json') {
-                $this->memoWantsJson = true;
-
-                return true;
-            }
-            if (str_contains($accept, '+json') && ! str_contains($accept, 'text/html')) {
+            if ($negotiated === 'application/json' || (str_contains($accept, '+json') && ! str_contains($accept, 'text/html'))) {
                 $this->memoWantsJson = true;
 
                 return true;
@@ -450,65 +421,49 @@ final class RequestContext
      */
     public function syncLocale(?RequestInterface $request = null, ?string $explicitOverride = null): string
     {
-        $policy    = $this->readLocalePolicy();
-        $resolved  = $this->resolveLocale($request, $explicitOverride);
-        $req       = $this->resolveRequest($request);
-        $supported = $policy['supported'];
-
-        try {
-            if ($req instanceof IncomingRequest) {
-                $validLocales = array_values(array_unique(array_merge(['en', 'tr'], $supported)));
-                $req->setValidLocales($validLocales)->setLocale($resolved);
-            }
-            if (function_exists('service')) {
-                service('language')->setLocale($resolved);
-            }
-        } catch (Throwable $e) {
-            // Keep resolved locale string even if request or language service is unavailable
-        }
+        $policy   = $this->readLocalePolicy();
+        $resolved = $this->resolveLocale($request, $explicitOverride);
+        $this->applyLocaleToRuntime($this->resolveRequest($request), $resolved, $policy['supported']);
 
         return $resolved;
     }
 
     /**
-     * Synchronizes a safe locale for early short-circuit responses (`429` IP ban / flood limit)
-     * without querying the database (`setting()`) or starting a PHP session on cookieless guests.
+     * Synchronizes the active locale for lightweight/stateless responses (`404`, `/api/v1/*`, `/i18n/*`, `429`)
+     * without starting a PHP session on cookieless guests (`[KI-21]`) while honoring `Site.defaultLanguage` (`[C1]`).
      *
-     * @param RequestInterface|null $request Optional explicit request instance
+     * When `$allowSettingsService` is `false` (used on banned/flood `429` short-circuits), inspects only
+     * warm CI4 Cache (`settings_ctx_general_v1`) and static `Config\Site` so `service('settings')` and SQL never run.
      *
-     * @return string Active synchronized locale code (`tr`, `en`, or `de`)
+     * @param RequestInterface|null $request              Optional explicit request instance
+     * @param bool                  $allowSettingsService Whether `setting()` may be consulted on cache miss
+     *
+     * @return string Active synchronized locale code
      */
-    public function syncLightweightLocale(?RequestInterface $request = null): string
+    public function syncLightweightLocale(?RequestInterface $request = null, bool $allowSettingsService = true): string
     {
-        $supported = ['tr', 'en', 'de'];
+        $policy    = $allowSettingsService ? $this->readLocalePolicy() : $this->readWarmCacheOnlyLocalePolicy();
+        $req       = $this->resolveRequest($request);
         $candidate = '';
 
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            try {
-                $session   = session();
-                $candidate = strtolower(trim((string) ($session->get('lang') ?? $session->get('language') ?? '')));
-            } catch (Throwable $e) {
-                $candidate = '';
+        if ($policy['allowSwitch']) {
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                try {
+                    $session   = session();
+                    $candidate = strtolower(trim((string) ($session->get('lang') ?? $session->get('language') ?? '')));
+                } catch (Throwable $e) {
+                    $candidate = '';
+                }
+            }
+            if ($candidate === '' && $req instanceof IncomingRequest) {
+                $candidate = $this->readLanguageCookie($req);
             }
         }
 
-        $req = $this->resolveRequest($request);
-        if ($candidate === '' && $req instanceof IncomingRequest) {
-            $candidate = $this->readLanguageCookie($req);
-        }
-
-        $resolved = in_array($candidate, $supported, true) ? $candidate : 'tr';
-
-        try {
-            if ($req instanceof IncomingRequest) {
-                $req->setValidLocales($supported)->setLocale($resolved);
-            }
-            if (function_exists('service')) {
-                service('language')->setLocale($resolved);
-            }
-        } catch (Throwable $e) {
-            // Keep resolved locale string even if request or language service is unavailable
-        }
+        $resolved = ($candidate !== '' && in_array($candidate, $policy['supported'], true))
+            ? $candidate
+            : $policy['default'];
+        $this->applyLocaleToRuntime($req, $resolved, $policy['supported']);
 
         return $resolved;
     }
@@ -574,52 +529,110 @@ final class RequestContext
     }
 
     /**
+     * Applies the resolved locale onto `IncomingRequest` and `service('language')` safely.
+     *
+     * @param RequestInterface|null $req       Target request instance
+     * @param string                $resolved  Normalized locale code
+     * @param list<string>          $supported Allowed locale codes
+     *
+     * @return void
+     */
+    private function applyLocaleToRuntime(?RequestInterface $req, string $resolved, array $supported): void
+    {
+        try {
+            if ($req instanceof IncomingRequest) {
+                $validLocales = array_values(array_unique(array_merge(['en', 'tr'], $supported)));
+                $req->setValidLocales($validLocales)->setLocale($resolved);
+            }
+            if (function_exists('service')) {
+                service('language')->setLocale($resolved);
+            }
+        } catch (Throwable $e) {
+            // Keep resolved locale string even if request or language service is unavailable
+        }
+    }
+
+    /**
+     * Normalizes raw locale policy inputs into `{default, allowSwitch, supported}` invariants.
+     *
+     * @param string        $rawDef      Candidate default language
+     * @param bool          $allowSwitch Whether user language switching is allowed
+     * @param array<mixed>  $rawSup      Candidate supported language list
+     *
+     * @return array{default: string, allowSwitch: bool, supported: list<string>}
+     */
+    private function normalizeLocalePolicyValues(string $rawDef, bool $allowSwitch, array $rawSup): array
+    {
+        $cleanDef  = strtolower(trim($rawDef));
+        $default   = ($cleanDef !== '' && preg_match('/^[a-z]{2,5}$/', $cleanDef) === 1) ? $cleanDef : 'tr';
+        $cleanSup  = array_values(array_unique(array_filter(
+            array_map(static fn (mixed $v): string => strtolower(trim((string) $v)), $rawSup),
+            static fn (string $v): bool => preg_match('/^[a-z]{2,5}$/', $v) === 1
+        )));
+        $supported = $cleanSup !== [] ? $cleanSup : ['tr', 'en', 'de'];
+        if (! in_array($default, $supported, true)) {
+            array_unshift($supported, $default);
+        }
+
+        return ['default' => $default, 'allowSwitch' => $allowSwitch, 'supported' => $supported];
+    }
+
+    /**
+     * Reads locale policy strictly from warm CI4 Cache (`settings_ctx_general_v1`) or `Config\Site` (`0` `service('settings')`, `0` SQL).
+     *
+     * @return array{default: string, allowSwitch: bool, supported: list<string>}
+     */
+    private function readWarmCacheOnlyLocalePolicy(): array
+    {
+        $rawDef      = 'tr';
+        $allowSwitch = true;
+        $rawSup      = ['tr', 'en', 'de'];
+
+        try {
+            $siteCfg = function_exists('config') ? config('Site') : null;
+            if (is_object($siteCfg) && isset($siteCfg->defaultLanguage)) {
+                $rawDef = (string) $siteCfg->defaultLanguage;
+            }
+            $rows     = SettingsPersistenceLibrary::readCacheEnvelope(CachedDatabaseHandler::buildStaticCacheKey(null));
+            $siteRows = is_array($rows) ? ($rows['Config\\Site'] ?? $rows['Site'] ?? null) : null;
+            if (is_array($siteRows)) {
+                $rawDef      = (string) ($siteRows['defaultLanguage'] ?? $rawDef);
+                $allowSwitch = array_key_exists('allowLanguageSwitch', $siteRows) ? (bool) $siteRows['allowLanguageSwitch'] : true;
+                $rawSup      = (array) ($siteRows['supportedLanguages'] ?? $rawSup);
+            }
+        } catch (Throwable $e) {
+        }
+
+        return $this->normalizeLocalePolicyValues($rawDef, $allowSwitch, $rawSup);
+    }
+
+    /**
      * Reads Central Site Settings locale policy with safe defaults during DB outages.
      *
      * @return array{default: string, allowSwitch: bool, supported: list<string>}
      */
     private function readLocalePolicy(): array
     {
-        $defaultLang = 'tr';
+        $rawDef      = 'tr';
         $allowSwitch = true;
-        $supported   = ['tr', 'en', 'de'];
+        $rawSup      = ['tr', 'en', 'de'];
 
         try {
             if (function_exists('setting')) {
-                $rawDef = strtolower(trim((string) (setting('Site.defaultLanguage') ?? 'tr')));
-                if ($rawDef !== '' && preg_match('/^[a-z]{2,5}$/', $rawDef) === 1) {
-                    $defaultLang = $rawDef;
-                }
+                $rawDef      = (string) (setting('Site.defaultLanguage') ?? 'tr');
                 $allowSwitch = (bool) (setting('Site.allowLanguageSwitch') ?? true);
                 $rawSup      = (array) (setting('Site.supportedLanguages') ?? ['tr', 'en', 'de']);
-                $cleanSup    = array_values(array_unique(array_filter(
-                    array_map(static fn (mixed $v): string => strtolower(trim((string) $v)), $rawSup),
-                    static fn (string $v): bool => preg_match('/^[a-z]{2,5}$/', $v) === 1
-                )));
-                if ($cleanSup !== []) {
-                    $supported = $cleanSup;
-                }
             }
         } catch (Throwable $e) {
-            // Preserve safe defaults during early bootstrap or DB outages
         }
 
-        if (! in_array($defaultLang, $supported, true)) {
-            array_unshift($supported, $defaultLang);
-        }
-
-        return [
-            'default'     => $defaultLang,
-            'allowSwitch' => $allowSwitch,
-            'supported'   => $supported,
-        ];
+        return $this->normalizeLocalePolicyValues($rawDef, $allowSwitch, $rawSup);
     }
 
     /**
      * Reads the `language` cookie from the given request while honoring `Config\Cookie::$prefix`.
      *
      * @param IncomingRequest $request Active HTTP request instance
-     *
      * @return string Lowercase cookie value or empty string
      */
     private function readLanguageCookie(IncomingRequest $request): string
@@ -644,19 +657,13 @@ final class RequestContext
      * Resolves the explicit or global active request instance safely.
      *
      * @param RequestInterface|null $request Optional explicit request
-     *
      * @return RequestInterface|null
      */
     private function resolveRequest(?RequestInterface $request): ?RequestInterface
     {
-        if ($request !== null) {
+        if ($request !== null || ! function_exists('service')) {
             return $request;
         }
-
-        if (! function_exists('service')) {
-            return null;
-        }
-
         try {
             $svc = service('request');
 
@@ -670,7 +677,6 @@ final class RequestContext
      * Binds memoized request fields to `$request` and resets them when the Request object changes.
      *
      * @param RequestInterface $request Active request instance
-     *
      * @return void
      */
     private function bindRequest(RequestInterface $request): void

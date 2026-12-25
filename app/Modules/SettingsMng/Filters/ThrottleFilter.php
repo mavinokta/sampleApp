@@ -10,6 +10,7 @@ use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\Session\Handlers\FileHandler;
+use Modules\SettingsMng\Libraries\IpStrikeBoxLibrary;
 use Modules\SettingsMng\Services\RequestContext;
 
 /**
@@ -22,8 +23,9 @@ use Modules\SettingsMng\Services\RequestContext;
  * - Scoped route buckets (`'throttle:20,60,usermng_write'`) run after Shield `'session'` (or `'tokens'`)
  *   and key authenticated actors by user ID (`throttle_{scope}_u{id}`) without starting new sessions
  *   on cookie-less guest requests (`[KI-21]`), preventing shared office/NAT false positives.
- * - Global `POST` method buckets (`'throttle'`) remain IP-keyed (`throttle_global_{md5(ip)}`) and grant
- *   a `GLOBAL_NAT_MULTIPLIER` (`5x`) ceiling strictly to requests carrying a verified authenticated session.
+ * - Global `POST` method buckets (`'throttle'`) and unauthenticated route buckets remain IP-keyed
+ *   via `IpStrikeBoxLibrary::subjectKey()` (IPv4 exact, IPv6 `/64` prefix) and grant a
+ *   `GLOBAL_NAT_MULTIPLIER` (`5x`) ceiling strictly to requests carrying a verified authenticated session.
  */
 final class ThrottleFilter implements FilterInterface
 {
@@ -84,7 +86,7 @@ final class ThrottleFilter implements FilterInterface
             $bucketKey   = 'throttle_' . $scope . '_u' . $actorId;
         } else {
             $subjectType = 'ip';
-            $bucketKey   = 'throttle_' . $scope . '_' . md5($ipAddress);
+            $bucketKey   = 'throttle_' . $scope . '_' . IpStrikeBoxLibrary::subjectKey($ipAddress);
             if (! $isScopedRoute && $this->hasVerifiedAuthenticatedSession($request, $actorId)) {
                 $capacity *= self::GLOBAL_NAT_MULTIPLIER;
             }

@@ -93,6 +93,7 @@ const form = reactive({
   supportedLanguages: Array.isArray(initialSettings.supportedLanguages) ? [...initialSettings.supportedLanguages] : ['tr', 'en', 'de'],
   supportedEngines: Array.isArray(initialSettings.supportedEngines) ? [...initialSettings.supportedEngines] : ['html', 'vue'],
   allowRegistration: initialSettings.allowRegistration ?? true,
+  requireEmailActivation: initialSettings.requireEmailActivation ?? true,
   allowGoogleLogin: initialSettings.allowGoogleLogin ?? true,
   force2FA: initialSettings.force2FA ?? false,
   maintenanceMode: initialSettings.maintenanceMode ?? false
@@ -611,6 +612,17 @@ onBeforeUnmount(() => {
               <div class="inline-flex items-center gap-2.5" :class="canAction ? 'cursor-pointer' : 'opacity-70 cursor-default'" @click="canAction && (form.allowRegistration = !form.allowRegistration)">
                 <button type="button" :disabled="!canAction" :aria-label="t('Settings.reg_title')" :aria-pressed="form.allowRegistration ? 'true' : 'false'" :class="form.allowRegistration ? 'bg-primary' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track"><span :class="form.allowRegistration ? 'ml-5' : 'ml-0'" class="toggle-thumb"></span></button>
                 <span class="text-xs font-semibold w-12 text-left transition-colors" :class="form.allowRegistration ? 'text-primary' : 'text-muted'">{{ form.allowRegistration ? t('Settings.yes') : t('Settings.no') }}</span>
+              </div>
+            </div>
+
+            <div class="pt-4 flex items-center justify-between gap-4">
+              <div class="space-y-0.5" :class="canAction ? 'cursor-pointer' : 'cursor-default'" @click="canAction && (form.requireEmailActivation = !form.requireEmailActivation)">
+                <span class="text-xs font-bold text-ld block">{{ t('Settings.email_act_title') }}</span>
+                <p class="text-xs text-muted">{{ t('Settings.email_act_desc') }}</p>
+              </div>
+              <div class="inline-flex items-center gap-2.5" :class="canAction ? 'cursor-pointer' : 'opacity-70 cursor-default'" @click="canAction && (form.requireEmailActivation = !form.requireEmailActivation)">
+                <button type="button" :disabled="!canAction" :aria-label="t('Settings.email_act_title')" :aria-pressed="form.requireEmailActivation ? 'true' : 'false'" :class="form.requireEmailActivation ? 'bg-primary' : 'bg-bordergray dark:bg-darkgray'" class="toggle-track"><span :class="form.requireEmailActivation ? 'ml-5' : 'ml-0'" class="toggle-thumb"></span></button>
+                <span class="text-xs font-semibold w-12 text-left transition-colors" :class="form.requireEmailActivation ? 'text-primary' : 'text-muted'">{{ form.requireEmailActivation ? t('Settings.yes') : t('Settings.no') }}</span>
               </div>
             </div>
 

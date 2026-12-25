@@ -6,8 +6,10 @@ namespace Modules\SettingsMng\Config;
 
 use CodeIgniter\Events\Events;
 use CodeIgniter\Tasks\Scheduler;
+use Modules\LegalMng\Libraries\LegalPolicyAndTemplateLibrary;
 use Modules\MenuMng\Models\MenuModel;
 use Modules\ModuleMng\Libraries\ModuleManager;
+use Modules\Profile\Libraries\UserDeviceTracker;
 use Modules\SettingsMng\Filters\IpGuardFilter;
 use Modules\SettingsMng\Handlers\CachedDatabaseHandler;
 use Modules\SettingsMng\Libraries\HostProfileLibrary;
@@ -40,11 +42,23 @@ Events::on('pre_system', static function (): void {
     if (class_exists(PublicLayoutContextLibrary::class)) {
         PublicLayoutContextLibrary::clearCache();
     }
+    if (class_exists(UserDeviceTracker::class)) {
+        UserDeviceTracker::resetRuntimeState();
+    }
+    if (class_exists(LegalPolicyAndTemplateLibrary::class)) {
+        LegalPolicyAndTemplateLibrary::resetRuntimeState();
+    }
 }, Events::PRIORITY_HIGH);
 
 Events::on('post_system', static function (): void {
     IpGuardFilter::resetRequestContext();
     RequestContext::reset();
+    if (class_exists(UserDeviceTracker::class)) {
+        UserDeviceTracker::resetRuntimeState();
+    }
+    if (class_exists(LegalPolicyAndTemplateLibrary::class)) {
+        LegalPolicyAndTemplateLibrary::resetRuntimeState();
+    }
 });
 
 Events::on('system.cache_cleared', [CachedDatabaseHandler::class, 'clearCache']);

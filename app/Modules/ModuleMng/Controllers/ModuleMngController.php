@@ -29,17 +29,6 @@ final class ModuleMngController extends WebBaseController
     protected string $viewFolder = 'modulemng';
 
     /**
-     * Checks whether the current request expects a JSON response.
-     * @return bool
-     */
-    protected function wantsJsonResponse(): bool
-    {
-        return $this->request->isAJAX()
-            || $this->request->is('json')
-            || str_contains(strtolower($this->request->getHeaderLine('Accept')), 'application/json');
-    }
-
-    /**
      * Extracts incoming payload parameters from JSON body or form POST data.
      * @return array<string, mixed>
      */

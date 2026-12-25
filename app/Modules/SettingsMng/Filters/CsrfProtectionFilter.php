@@ -10,6 +10,7 @@ use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\Security\Exceptions\SecurityException;
 use CodeIgniter\Security\Security;
+use Modules\SettingsMng\Libraries\IpStrikeBoxLibrary;
 use Modules\SettingsMng\Services\RequestContext;
 
 /**
@@ -45,6 +46,10 @@ final class CsrfProtectionFilter implements FilterInterface
         try {
             $security->verify($request);
         } catch (SecurityException $e) {
+            if (IpStrikeBoxLibrary::isCurrentActorAuthenticated()) {
+                IpStrikeBoxLibrary::suppressStrikeForRequest();
+            }
+
             if (RequestContext::current()->wantsJson($request)) {
                 return service('response')
                     ->noCache()

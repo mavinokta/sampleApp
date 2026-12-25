@@ -203,7 +203,7 @@ final class GoogleLoginController extends WebBaseController
         // 1) Existing account already linked by Google `sub` ID (even if its primary email differs)
         $linkedUser = $this->userModel->findUserByGoogleIdentity($googleId);
         if ($linkedUser instanceof ShieldUser) {
-            if (UserAccountLifecycleLibrary::isUserBlockedFromAuth($linkedUser)) {
+            if (UserAccountLifecycleLibrary::isUserBlockedFromAuth($linkedUser) || ! $linkedUser->active) {
                 $this->recordGoogleLoginAttempt($email, false, (int) $linkedUser->id);
                 Events::trigger('failedLogin', ['email' => $email, 'provider' => self::ID_TYPE_GOOGLE]);
 
@@ -218,7 +218,7 @@ final class GoogleLoginController extends WebBaseController
         // 2) Existing account sharing the exact verified Google email -> auto-link Google identity
         $emailUser = $this->userModel->findByCredentials(['email' => $email]);
         if ($emailUser instanceof ShieldUser) {
-            if (UserAccountLifecycleLibrary::isUserBlockedFromAuth($emailUser)) {
+            if (UserAccountLifecycleLibrary::isUserBlockedFromAuth($emailUser) || ! $emailUser->active) {
                 $this->recordGoogleLoginAttempt($email, false, (int) $emailUser->id);
                 Events::trigger('failedLogin', ['email' => $email, 'provider' => self::ID_TYPE_GOOGLE]);
 
@@ -515,9 +515,8 @@ final class GoogleLoginController extends WebBaseController
             }
         }
 
-        // Purge any stale activation/2FA codes before starting a fresh Shield login cycle
+        // Purge any stale 2FA codes before starting a fresh Shield login cycle on an active user
         $identityModel = model(UserIdentityModel::class);
-        $identityModel->deleteIdentitiesByType($user, ShieldSession::ID_TYPE_EMAIL_ACTIVATE);
         $identityModel->deleteIdentitiesByType($user, ShieldSession::ID_TYPE_EMAIL_2FA);
         $user->identities = null;
 

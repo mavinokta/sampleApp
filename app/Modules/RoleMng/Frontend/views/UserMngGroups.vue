@@ -17,11 +17,12 @@ import { ROLEMNG_API } from '../utils/rolemngApi'
 import {
   normalizeRoleMngTab, arePermissionSetsEqual, filterRoleGroups, filterPermissionGroupsMap,
   toggleCategorySelection, collectAllPermissionNames, clearEditablePermissionNames,
-  createRoleMngMemoryCache, hydrateRoleMngCacheFromSsr, syncRoleMngMemoryCache
+  createRoleMngMemoryCache, hydrateRoleMngCacheFromSsr, syncRoleMngMemoryCache,
+  buildRoleMngConfirmFormData, applyRoleMngMutationPayload
 } from '../utils/rolemngHelpers'
 
 const rolemngMemoryCache = createRoleMngMemoryCache()
-const sudoModal = reactive({ open: false, error: '' })
+const sudoModal = reactive({ open: false, error: '', target: 'save_group' })
 
 let activeRevalidateController = null
 let activeMembersController = null
@@ -182,33 +183,11 @@ const syncCache = () => {
  * @returns {void}
  */
 const applyMutationResponseData = (data) => {
-  if (Array.isArray(data.groups)) {
-    groups.value = data.groups
-    if (selectedGroup.value) {
-      const updatedSel = data.groups.find((g) => g.name === selectedGroup.value.name)
-      if (updatedSel) {
-        selectedGroup.value = { ...updatedSel }
-      }
-    }
-  }
-  if (data.groupMatrix && typeof data.groupMatrix === 'object') {
-    groupMatrix.value = data.groupMatrix
-  }
-  if (data.groupMatrixHashes && typeof data.groupMatrixHashes === 'object') {
-    groupMatrixHashes.value = data.groupMatrixHashes
-  }
-  if (typeof data.uniqueAssignedUsers === 'number') {
-    uniqueAssignedUsers.value = data.uniqueAssignedUsers
-  }
-  if (Array.isArray(data.members)) {
-    membersModal.members = data.members
-  }
-  if (data.directPermissions) {
-    directPermissions.value = data.directPermissions
-  }
-  if (Array.isArray(data.auditHistory)) {
-    auditHistory.value = data.auditHistory
-  }
+  applyRoleMngMutationPayload(
+    data,
+    { groups, selectedGroup, groupMatrix, groupMatrixHashes, uniqueAssignedUsers, directPermissions, auditHistory },
+    membersModal
+  )
   syncCache()
 }
 
@@ -406,6 +385,7 @@ const saveGroup = async (inlinePwd = '') => {
   } catch (err) {
     const respData = err?.response?.data
     if (err?.response?.status === 428 || respData?.sudoRequired) {
+      sudoModal.target = 'save_group'
       sudoModal.error = sudoModal.open ? (respData?.message || t('App.sudo.required')) : ''
       sudoModal.open = true
       return
@@ -508,11 +488,12 @@ const requestRevokeDirectPermission = (user, permKey) => {
 }
 
 /**
- * Executes confirmed group-switch discard, member removal, or direct-permission revocation.
+ * Executes confirmed group-switch discard, member removal, or direct-permission revocation with Sudo Mode support.
  *
+ * @param {string} [inlinePwd=''] Optional Sudo Mode confirmation password
  * @returns {Promise<void>}
  */
-const executeConfirmAction = async () => {
+const executeConfirmAction = async (inlinePwd = '') => {
   if (confirmModal.action === 'discard_switch') {
     const targetGroup = confirmModal.payload?.group
     confirmModal.open = false
@@ -526,11 +507,11 @@ const executeConfirmAction = async () => {
   }
   const url = confirmModal.action === 'remove_member' ? ROLEMNG_API.removeGroupMember : ROLEMNG_API.revokeDirectPermission
   confirmModal.busy = true
+  sudoModal.error = ''
   try {
-    const fd = new FormData()
-    Object.entries(confirmModal.payload || {}).forEach(([k, v]) => fd.append(k, String(v)))
-    const { data } = await rolemngHttp.post(url, fd)
+    const { data } = await rolemngHttp.post(url, buildRoleMngConfirmFormData(confirmModal.payload, inlinePwd))
     if (data && data.success) {
+      sudoModal.open = false
       applyMutationResponseData(data)
       confirmModal.open = false
       addToast({ type: 'success', title: t('RoleMng.toast_success_title'), message: data.message || '' })
@@ -538,11 +519,26 @@ const executeConfirmAction = async () => {
       addToast({ type: 'error', title: t('RoleMng.toast_error_title'), message: (data && data.message) || t('RoleMng.connection_error_msg') })
     }
   } catch (err) {
-    addToast({ type: 'error', title: t('RoleMng.toast_error_title'), message: err?.response?.data?.message || t('RoleMng.connection_error_msg') })
+    const respData = err?.response?.data
+    if (err?.response?.status === 428 || respData?.sudoRequired) {
+      sudoModal.target = 'confirm_action'
+      sudoModal.error = sudoModal.open ? (respData?.message || t('App.sudo.required')) : ''
+      sudoModal.open = true
+      return
+    }
+    addToast({ type: 'error', title: t('RoleMng.toast_error_title'), message: respData?.message || t('RoleMng.connection_error_msg') })
   } finally {
     confirmModal.busy = false
   }
 }
+
+/**
+ * Dispatches Sudo Mode password confirmation to the active matrix save or member/permission revocation.
+ *
+ * @param {string} password Entered current password
+ * @returns {void}
+ */
+const handleSudoConfirm = (password) => (sudoModal.target === 'confirm_action' ? executeConfirmAction(password) : saveGroup(password))
 
 onMounted(() => {
   if (ssrFlash?.success) {
@@ -693,6 +689,6 @@ onBeforeUnmount(() => {
       @close-confirm-modal="closeConfirmModal"
       @execute-confirm="executeConfirmAction"
     />
-    <SudoConfirmModal v-model:is-open="sudoModal.open" :loading="saving" :error="sudoModal.error" input-id="vue-rolemng-sudo-pwd" @confirm="saveGroup" />
+    <SudoConfirmModal v-model:is-open="sudoModal.open" :loading="saving || confirmModal.busy" :error="sudoModal.error" input-id="vue-rolemng-sudo-pwd" @confirm="handleSudoConfirm" />
   </div>
 </template>

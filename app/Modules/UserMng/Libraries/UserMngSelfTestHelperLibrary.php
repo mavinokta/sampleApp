@@ -299,7 +299,52 @@ final class UserMngSelfTestHelperLibrary
             $stamp2 = (int) ($mockSession->get(\Modules\UserMng\Filters\ActiveDateThrottleFilter::SESSION_STAMP_KEY) ?? 0);
             $c13Ok  = $c13RegistrarOk && $stamp1 > 0 && $stamp2 === $stamp1;
 
-            return $normalOk && $loginRowOk && $twoFaOk && $noPwdOk && $pwdGuardOk && $c13Ok && $db->transStatus() !== false;
+            // 5) [A5] Unactivated account with `email_activate` identity allows login->activator but blocks forgot-password magic-link pre-takeover
+            $unactEmail  = 'unact.' . bin2hex(random_bytes(4)) . '@ci4shield.test';
+            $unactEntity = $um->createNewUser([
+                'username' => 'uprobe.' . substr(bin2hex(random_bytes(5)), 0, 10),
+                'active'   => 0,
+            ]);
+            $a5Ok = false;
+            if ($um->save($unactEntity)) {
+                $unactUser = $um->findById((int) $um->getInsertID());
+                if ($unactUser instanceof \CodeIgniter\Shield\Entities\User) {
+                    $idModel->insert([
+                        'user_id' => (int) $unactUser->id,
+                        'type'    => \CodeIgniter\Shield\Authentication\Authenticators\Session::ID_TYPE_EMAIL_PASSWORD,
+                        'secret'  => $unactEmail,
+                        'secret2' => service('passwords')->hash('Selftest#' . bin2hex(random_bytes(4))),
+                    ]);
+                    $idModel->insert([
+                        'user_id' => (int) $unactUser->id,
+                        'type'    => \CodeIgniter\Shield\Authentication\Authenticators\Session::ID_TYPE_EMAIL_ACTIVATE,
+                        'secret'  => '123456',
+                    ]);
+                    service('settings')->set('Auth.actions', [
+                        'register' => \CodeIgniter\Shield\Authentication\Actions\EmailActivator::class,
+                        'login'    => null,
+                    ]);
+                    $unactUser = $um->findById((int) $unactUser->id);
+                    $pendingOk = $unactUser instanceof \CodeIgniter\Shield\Entities\User
+                        && UserAccountLifecycleLibrary::hasPendingEmailActivation($unactUser) === true
+                        && UserAccountLifecycleLibrary::isUserBlockedFromAuth($unactUser) === false;
+
+                    $forgotReq = new \CodeIgniter\HTTP\IncomingRequest(
+                        config('App'),
+                        new \CodeIgniter\HTTP\SiteURI(config('App'), 'forgot-password'),
+                        null,
+                        new \CodeIgniter\HTTP\UserAgent()
+                    );
+                    $forgotReq->setMethod('POST');
+                    $forgotReq->setGlobal('post', ['email' => $unactEmail]);
+                    $forgotRes = (new \Modules\UserMng\Filters\ActiveAccountAuthFilter())->before($forgotReq, ['selftest_active_auth']);
+                    $noMagicId = $unactUser instanceof \CodeIgniter\Shield\Entities\User
+                        && $idModel->getIdentityByType($unactUser, \CodeIgniter\Shield\Authentication\Authenticators\Session::ID_TYPE_MAGIC_LINK) === null;
+                    $a5Ok = $pendingOk && $forgotRes instanceof \CodeIgniter\HTTP\ResponseInterface && $forgotRes->getStatusCode() === 200 && $noMagicId;
+                }
+            }
+
+            return $normalOk && $loginRowOk && $twoFaOk && $noPwdOk && $pwdGuardOk && $c13Ok && $a5Ok && $db->transStatus() !== false;
         } finally {
             $db->transRollback();
             $authCfg->actions = $origActions;

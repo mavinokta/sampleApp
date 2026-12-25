@@ -11,7 +11,8 @@
  * @var \CodeIgniter\View\View $this
  */
 ?>
-    <!-- Tailwind CSS v4 Browser & PrimeIcons v7.0.0 (MIT) CDN Fallback (Loaded only when Vite CSS is not built yet) -->
+<?php if (! defined('ENVIRONMENT') || ENVIRONMENT !== 'production'): ?>
+    <!-- Tailwind CSS v4 Browser & PrimeIcons v7.0.0 (MIT) CDN Fallback (Loaded only in non-production zero-build development) -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/primeicons@7.0.0/primeicons.css" integrity="sha384-hNrzZtGh6HtRBhu3vrg8Fu0z8K9T70OblwsOAYzfQ4oQvZhpdfZCnKOpeqAVYh9N" crossorigin="anonymous">
     <script <?= csp_script_nonce() ?>>
         (function() {
@@ -149,3 +150,4 @@
         })();
     </script>
     <script <?= csp_script_nonce() ?> src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11/dist/index.global.js" integrity="sha384-XXN6/S6yXj8EpXnBTw3JGR9ZM+hixGxFCLYn0FHtg9cWh0ziKmAgTPEhecbCDOmj" crossorigin="anonymous"></script>
+<?php endif; ?>

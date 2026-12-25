@@ -63,18 +63,18 @@
                     <i class="pi pi-times text-base"></i>
                 </button>
             </div>
-            <div @keydown.enter.prevent="sudoModal.password.trim() ? submitDelete(sudoModal.password) : (sudoModal.error = '<?= esc(lang('App.sudo.required'), 'js') ?>')" class="space-y-4">
+            <div @keydown.enter.prevent="submitListSudo()" class="space-y-4">
                 <div>
                     <label for="usermng-list-sudo-pwd" class="form-label"><?= esc(lang('Settings.sec_policy.sudo_password_label')) ?></label>
                     <input id="usermng-list-sudo-pwd" type="password" maxlength="72" x-model="sudoModal.password" autocomplete="current-password" class="form-control text-sm">
                     <p x-show="sudoModal.error !== ''" x-cloak class="form-error mt-1" x-text="sudoModal.error"></p>
                 </div>
                 <div class="form-actions">
-                    <button type="button" @click="sudoModal.open = false" :disabled="deleting" class="btn-outline">
+                    <button type="button" @click="sudoModal.open = false" :disabled="deleting || Boolean(togglingIds[sudoModal.toggleUid])" class="btn-outline">
                         <span><?= esc(lang('App.action.cancel')) ?></span>
                     </button>
-                    <button type="button" @click="sudoModal.password.trim() ? submitDelete(sudoModal.password) : (sudoModal.error = '<?= esc(lang('App.sudo.required'), 'js') ?>')" :disabled="deleting" class="btn-error">
-                        <i :class="deleting ? 'pi pi-spin pi-spinner text-xs' : 'pi pi-check text-xs'"></i>
+                    <button type="button" @click="submitListSudo()" :disabled="deleting || Boolean(togglingIds[sudoModal.toggleUid])" :class="sudoModal.mode === 'toggle' ? 'btn' : 'btn-error'">
+                        <i :class="(deleting || Boolean(togglingIds[sudoModal.toggleUid])) ? 'pi pi-spin pi-spinner text-xs' : 'pi pi-check text-xs'"></i>
                         <span><?= esc(lang('App.sudo.confirm_btn')) ?></span>
                     </button>
                 </div>

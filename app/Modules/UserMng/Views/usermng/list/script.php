@@ -36,7 +36,7 @@ $initialSearch = (string) ($search ?? ($dataLike['q'] ?? ''));
                 deleteModalOpen: false,
                 deleteUrl: '',
                 deleteTitle: '',
-                sudoModal: { open: false, password: '', error: '' },
+                sudoModal: { open: false, password: '', error: '', mode: 'delete', toggleUid: 0, toggleCurrent: 0 },
                 csrf: window.__USERMNG_LIST_CSRF__ || {},
                 /**
                  * Submits user deletion via CSRF-protected AJAX POST with Sudo Mode (`428`) support.
@@ -60,13 +60,13 @@ $initialSearch = (string) ($search ?? ($dataLike['q'] ?? ''));
                         if (data && data.sudoRequired) {
                             this.deleteModalOpen = false;
                             this.sudoModal = this.sudoModal.open
-                                ? { open: true, password: '', error: data.message || <?= json_encode(lang('App.sudo.required'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?> }
-                                : { open: true, password: '', error: '' };
+                                ? { ...this.sudoModal, open: true, mode: 'delete', password: '', error: data.message || <?= json_encode(lang('App.sudo.required'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?> }
+                                : { open: true, password: '', error: '', mode: 'delete', toggleUid: 0, toggleCurrent: 0 };
                             return;
                         }
                         if (data && data.success) {
                             this.deleteModalOpen = false;
-                            this.sudoModal = { open: false, password: '', error: '' };
+                            this.sudoModal = { open: false, password: '', error: '', mode: 'delete', toggleUid: 0, toggleCurrent: 0 };
                             window.location.assign(window.location.pathname + window.location.search);
                             return;
                         }
@@ -129,25 +129,37 @@ $initialSearch = (string) ($search ?? ($dataLike['q'] ?? ''));
                     this.deleteModalOpen = true;
                 },
                 /**
-                 * Toggles a user's active status via AJAX POST and returns the resulting numeric flag.
+                 * Toggles a user's active status via AJAX POST with Sudo Mode (`428`) support and returns the resulting numeric flag.
                  *
-                 * @param {number|string}  uId           Target user ID
-                 * @param {boolean|number} currentActive Current active state
+                 * @param {number|string}  uId              Target user ID
+                 * @param {boolean|number} currentActive    Current active state
+                 * @param {string}         [inlinePwd='']   Optional Sudo Mode confirmation password
                  * @returns {Promise<number>} Updated active state (`1` or `0`)
                  */
-                async toggleUserActive(uId, currentActive) {
+                async toggleUserActive(uId, currentActive, inlinePwd = '') {
                     const prev = currentActive ? 1 : 0;
                     if (this.togglingIds[uId]) {
                         return prev;
                     }
                     this.togglingIds = { ...this.togglingIds, [uId]: true };
                     this.ajaxError = '';
+                    this.sudoModal.error = '';
                     const newActive = !currentActive;
                     const fd = new FormData();
                     fd.append('data', newActive ? 'true' : 'false');
+                    if (inlinePwd) {
+                        fd.append('sudo_password', inlinePwd);
+                    }
                     try {
                         const data = await this.postWithCsrf('<?= esc(site_url('/usermng/active/'), 'js') ?>' + uId, fd);
+                        if (data && data.sudoRequired) {
+                            this.sudoModal = this.sudoModal.open
+                                ? { ...this.sudoModal, open: true, mode: 'toggle', toggleUid: Number(uId), toggleCurrent: prev, password: '', error: data.message || <?= json_encode(lang('App.sudo.required'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?> }
+                                : { open: true, password: '', error: '', mode: 'toggle', toggleUid: Number(uId), toggleCurrent: prev };
+                            return prev;
+                        }
                         if (data && data.success) {
+                            this.sudoModal = { open: false, password: '', error: '', mode: 'delete', toggleUid: 0, toggleCurrent: 0 };
                             const resolved = data.active !== undefined ? (Number(data.active) ? 1 : 0) : (newActive ? 1 : 0);
                             if (resolved !== prev) {
                                 if (resolved === 1) {
@@ -158,6 +170,7 @@ $initialSearch = (string) ($search ?? ($dataLike['q'] ?? ''));
                                     this.kpiInactive = Math.max(0, Number(this.kpiInactive || 0) + 1);
                                 }
                             }
+                            window.dispatchEvent(new CustomEvent('usermng-active-updated', { detail: { id: Number(uId), active: resolved } }));
                             return resolved;
                         }
                         if (data && data.message) {
@@ -171,6 +184,22 @@ $initialSearch = (string) ($search ?? ($dataLike['q'] ?? ''));
                         this.togglingIds = nextMap;
                     }
                     return prev;
+                },
+                /**
+                 * Submits the active Sudo Mode modal password for either pending user deletion or status toggle.
+                 *
+                 * @returns {void}
+                 */
+                submitListSudo() {
+                    if (!this.sudoModal.password || !this.sudoModal.password.trim()) {
+                        this.sudoModal.error = <?= json_encode(lang('App.sudo.required'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+                        return;
+                    }
+                    if (this.sudoModal.mode === 'toggle' && this.sudoModal.toggleUid > 0) {
+                        this.toggleUserActive(this.sudoModal.toggleUid, this.sudoModal.toggleCurrent, this.sudoModal.password);
+                    } else {
+                        this.submitDelete(this.sudoModal.password);
+                    }
                 },
                 /**
                  * Sends a CSRF-protected AJAX POST request, syncing rotated response headers,

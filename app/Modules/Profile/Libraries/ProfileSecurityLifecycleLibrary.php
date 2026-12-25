@@ -268,15 +268,19 @@ final class ProfileSecurityLifecycleLibrary
                 return '';
             }
 
-            $rawToken = '';
-            $req      = service('request');
+            $cookiePrefix = (string) (setting('Cookie.prefix') ?? config('Cookie')->prefix ?? '');
+            $prefixedName = $cookiePrefix . $cookieName;
+            $rawToken     = '';
+            $req          = service('request');
             if ($req instanceof IncomingRequest) {
-                $rawToken = (string) ($req->getCookie($cookieName) ?? '');
+                $rawToken = (string) ($req->getCookie($prefixedName) ?? '');
+                if ($rawToken === '' && $cookiePrefix !== '') {
+                    $rawToken = (string) ($req->getCookie($cookieName) ?? '');
+                }
             }
 
             if ($rawToken === '') {
-                $cookiePrefix = (string) (setting('Cookie.prefix') ?? '');
-                $respCookie   = service('response')->getCookie($cookieName, $cookiePrefix);
+                $respCookie = service('response')->getCookie($cookieName, $cookiePrefix);
                 if ($respCookie !== null) {
                     $rawToken = (string) $respCookie->getValue();
                 }

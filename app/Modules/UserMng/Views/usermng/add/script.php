@@ -28,6 +28,8 @@
                 showPassword: false,
                 passwordCopied: false,
                 submitting: false,
+                ajaxError: '',
+                sudoModal: { open: false, password: '', error: '' },
                 /**
                  * Hydrates role group descriptions from the root element dataset.
                  *
@@ -41,19 +43,76 @@
                     }
                 },
                 /**
-                 * Prevents duplicate submissions and blocks submission when confirmation password mismatches.
+                 * Validates password confirmation and submits the form via CSRF-protected AJAX POST with Sudo Mode (`428`) support.
                  *
-                 * @param {SubmitEvent} event Form submit event
-                 * @returns {void}
+                 * @param {string} [inlinePwd=''] Optional Sudo Mode confirmation password
+                 * @returns {Promise<void>}
                  */
-                handleFormSubmit(event) {
+                async submitForm(inlinePwd = '') {
                     if (this.submitting || this.password !== this.passwordConfirm) {
-                        if (event && typeof event.preventDefault === 'function') {
-                            event.preventDefault();
-                        }
+                        return;
+                    }
+                    const formEl = this.$refs.userAddForm;
+                    if (!formEl) {
                         return;
                     }
                     this.submitting = true;
+                    this.ajaxError = '';
+                    this.sudoModal.error = '';
+                    try {
+                        const fd = new FormData(formEl);
+                        fd.set('active', this.isActive ? '1' : '0');
+                        if (inlinePwd) {
+                            fd.set('sudo_password', inlinePwd);
+                        } else {
+                            fd.delete('sudo_password');
+                        }
+                        const headerName = '<?= esc((string) ($csrfHeaderName ?? csrf_header()), 'js') ?>';
+                        const meta = document.querySelector(`meta[name="${headerName}"]`);
+                        const headers = { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' };
+                        if (meta && meta.getAttribute('content')) {
+                            headers[headerName] = meta.getAttribute('content');
+                        }
+                        const res = await fetch(formEl.action, { method: 'POST', headers, body: fd });
+                        if (res.status === 401 || (res.redirected && /\/(login|auth\/a\/)/i.test(res.url || ''))) {
+                            window.location.assign(res.url || '<?= esc(site_url('/login'), 'js') ?>');
+                            return;
+                        }
+                        const rotated = res.headers && (res.headers.get(headerName) || res.headers.get('x-csrf-token'));
+                        if (rotated && typeof window.__syncCsrfTokenDom === 'function') {
+                            window.__syncCsrfTokenDom(rotated);
+                        }
+                        const data = await res.json().catch(() => ({}));
+                        if (res.status === 428 || (data && data.sudoRequired)) {
+                            this.sudoModal = this.sudoModal.open
+                                ? { open: true, password: '', error: (data && data.message) || <?= json_encode(lang('App.sudo.required'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?> }
+                                : { open: true, password: '', error: '' };
+                            return;
+                        }
+                        if (data && data.success) {
+                            this.sudoModal = { open: false, password: '', error: '' };
+                            window.location.assign('<?= esc(site_url('/usermng'), 'js') ?>');
+                            return;
+                        }
+                        this.ajaxError = (data && data.message) || <?= json_encode(lang('UserMng.addmodul.create_error'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                    } catch (_) {
+                        this.ajaxError = <?= json_encode(lang('UserMng.addmodul.create_error'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+                    } finally {
+                        this.submitting = false;
+                    }
+                },
+                /**
+                 * Confirms Sudo Mode password in the modal and replays user creation.
+                 *
+                 * @returns {void}
+                 */
+                confirmAddSudo() {
+                    if (!this.sudoModal.password || !this.sudoModal.password.trim()) {
+                        this.sudoModal.error = <?= json_encode(lang('App.sudo.required'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+                        return;
+                    }
+                    this.submitForm(this.sudoModal.password);
                 },
                 /**
                  * Generates a random 16-character password meeting Shield complexity rules.

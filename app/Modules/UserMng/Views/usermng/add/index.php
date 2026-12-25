@@ -62,6 +62,11 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
             </div>
         <?php endif; ?>
 
+        <div x-show="ajaxError !== ''" x-cloak class="alert-error text-xs font-semibold">
+            <i class="pi pi-exclamation-circle"></i>
+            <span x-text="ajaxError"></span>
+        </div>
+
         <!-- Page Header & Action Bar -->
         <div class="page-header">
             <div>
@@ -90,9 +95,10 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
 
         <!-- Add Form Container -->
         <div class="card card-body">
-            <form id="userAddForm" action="<?= esc(site_url('usermng/add/save'), 'attr'); ?>" method="post" @submit="handleFormSubmit($event)" class="space-y-6">
+            <form id="userAddForm" x-ref="userAddForm" action="<?= esc(site_url('usermng/add/save'), 'attr'); ?>" method="post" @submit.prevent="submitForm()" class="space-y-6">
                 <?= csrf_field(); ?>
                 <input type="hidden" name="active" :value="isActive ? 1 : 0">
+                <input type="hidden" name="sudo_password" :value="sudoModal.password">
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <!-- Column 1: Account Details -->
@@ -218,6 +224,42 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                 </div>
             </form>
         </div>
+
+        <!-- Sudo Mode Confirmation Modal (`428 SUDO_REQUIRED`) -->
+        <template x-teleport="body">
+            <div x-show="sudoModal.open" x-cloak role="dialog" aria-modal="true" @keydown.escape.window="sudoModal.open && !submitting && (sudoModal.open = false)" @click.self="!submitting && (sudoModal.open = false)" class="modal-backdrop">
+                <div class="modal-card max-w-md p-6 space-y-4">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="flex items-center gap-3">
+                            <div class="section-icon-box-warning"><i class="pi pi-lock text-base"></i></div>
+                            <div>
+                                <h3 class="text-base font-bold text-ld"><?= esc(lang('App.sudo.title')) ?></h3>
+                                <p class="text-xs text-muted mt-0.5"><?= esc(lang('App.sudo.desc')) ?></p>
+                            </div>
+                        </div>
+                        <button type="button" @click="sudoModal.open = false" aria-label="<?= esc(lang('App.action.cancel'), 'attr') ?>" class="text-muted hover:text-ld cursor-pointer">
+                            <i class="pi pi-times text-base"></i>
+                        </button>
+                    </div>
+                    <div @keydown.enter.prevent="confirmAddSudo()" class="space-y-4">
+                        <div>
+                            <label for="usermng-add-sudo-pwd" class="form-label"><?= esc(lang('Settings.sec_policy.sudo_password_label')) ?></label>
+                            <input id="usermng-add-sudo-pwd" type="password" maxlength="72" x-model="sudoModal.password" autocomplete="current-password" class="form-control text-sm">
+                            <p x-show="sudoModal.error !== ''" x-cloak class="form-error mt-1" x-text="sudoModal.error"></p>
+                        </div>
+                        <div class="form-actions">
+                            <button type="button" @click="sudoModal.open = false" :disabled="submitting" class="btn-outline">
+                                <span><?= esc(lang('App.action.cancel')) ?></span>
+                            </button>
+                            <button type="button" @click="confirmAddSudo()" :disabled="submitting" class="btn">
+                                <i :class="submitting ? 'pi pi-spin pi-spinner text-xs' : 'pi pi-check text-xs'"></i>
+                                <span><?= esc(lang('App.sudo.confirm_btn')) ?></span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </template>
     </div>
     <?= $this->include('Modules\UserMng\Views\usermng\add\script') ?>
 <?php endif; ?>

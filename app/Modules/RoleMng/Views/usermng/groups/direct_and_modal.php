@@ -306,7 +306,7 @@
 
 <!-- Sudo Mode Confirmation Modal (`428 SUDO_REQUIRED`) -->
 <template x-teleport="body">
-    <div x-show="sudoModal.open" x-cloak role="dialog" aria-modal="true" @keydown.escape.window="sudoModal.open && !saving && (sudoModal.open = false)" @click.self="!saving && (sudoModal.open = false)" class="modal-backdrop">
+    <div x-show="sudoModal.open" x-cloak role="dialog" aria-modal="true" @keydown.escape.window="sudoModal.open && !(saving || confirmModal.busy) && (sudoModal.open = false)" @click.self="!(saving || confirmModal.busy) && (sudoModal.open = false)" class="modal-backdrop">
         <div class="modal-card max-w-md p-6 space-y-4">
             <div class="flex items-start justify-between gap-3">
                 <div class="flex items-center gap-3">
@@ -320,18 +320,18 @@
                     <i class="pi pi-times text-base"></i>
                 </button>
             </div>
-            <div @keydown.enter.prevent="sudoModal.password.trim() ? saveGroup(sudoModal.password) : (sudoModal.error = '<?= esc(lang('App.sudo.required'), 'js') ?>')" class="space-y-4">
+            <div @keydown.enter.prevent="submitSudoConfirm()" class="space-y-4">
                 <div>
                     <label for="rolemng-sudo-pwd" class="form-label"><?= esc(lang('Settings.sec_policy.sudo_password_label')) ?></label>
                     <input id="rolemng-sudo-pwd" type="password" maxlength="72" x-model="sudoModal.password" autocomplete="current-password" class="form-control text-sm">
                     <p x-show="sudoModal.error !== ''" x-cloak class="form-error mt-1" x-text="sudoModal.error"></p>
                 </div>
                 <div class="form-actions">
-                    <button type="button" @click="sudoModal.open = false" :disabled="saving" class="btn-outline">
+                    <button type="button" @click="sudoModal.open = false" :disabled="saving || confirmModal.busy" class="btn-outline">
                         <span><?= esc(lang('RoleMng.cancel_btn')) ?></span>
                     </button>
-                    <button type="button" @click="sudoModal.password.trim() ? saveGroup(sudoModal.password) : (sudoModal.error = '<?= esc(lang('App.sudo.required'), 'js') ?>')" :disabled="saving" class="btn">
-                        <i :class="saving ? 'pi pi-spin pi-spinner text-xs' : 'pi pi-check text-xs'"></i>
+                    <button type="button" @click="submitSudoConfirm()" :disabled="saving || confirmModal.busy" class="btn">
+                        <i :class="(saving || confirmModal.busy) ? 'pi pi-spin pi-spinner text-xs' : 'pi pi-check text-xs'"></i>
                         <span><?= esc(lang('App.sudo.confirm_btn')) ?></span>
                     </button>
                 </div>

@@ -32,8 +32,12 @@ final class SettingsSudoAndStrikeSelfTestLibrary
         'settings/host-profiles',
         'settings/security-policy',
         'usermng/delete/1',
+        'usermng/active/1',
+        'usermng/add/save',
         'rolemng/save',
         'rolemng/updateuserpermissions/1',
+        'rolemng/remove-group-member',
+        'rolemng/revoke-direct-permission',
         'modulemng/uninstall-module/sample',
         'legalmng/delete/1',
     ];
@@ -196,6 +200,26 @@ final class SettingsSudoAndStrikeSelfTestLibrary
             if (cache()->get($curKey) !== null || cache()->get($prevKey) !== null || IpStrikeBoxLibrary::isBlocked($probeIp) !== null) {
                 $failures[] = '[C10] unblockIp() left residual current/previous window strike keys';
             }
+
+            // [A1] Sliding-window decay: strikes from previous minute decay near end of current minute (:58)
+            $http404Limit = (int) (SecurityPolicyLibrary::getPolicy()['strikeHttp404'] ?? IpStrikeBoxLibrary::THRESHOLDS['http_404']);
+            $lateTs       = 1800000058;
+            $prevWinTs    = 1799999998;
+            IpStrikeBoxLibrary::unblockIp($probeIp, $lateTs);
+            $steadyCount = max(2, intdiv($http404Limit, 2) + 1);
+            for ($i = 0; $i < $steadyCount; $i++) {
+                IpStrikeBoxLibrary::recordStrike($probeIp, 'http_404', '/probe-' . $i, true, $prevWinTs);
+            }
+            $falseBan = false;
+            for ($i = 0; $i < $steadyCount; $i++) {
+                if (IpStrikeBoxLibrary::recordStrike($probeIp, 'http_404', '/probe2-' . $i, true, $lateTs)) {
+                    $falseBan = true;
+                }
+            }
+            if ($falseBan) {
+                $failures[] = '[A1] Sliding-window strike interpolation false-banned steady sub-threshold traffic';
+            }
+            IpStrikeBoxLibrary::unblockIp($probeIp, $lateTs);
         } finally {
             IpStrikeBoxLibrary::unblockIp($probeIp, $baseTs);
             IpStrikeBoxLibrary::resetRequestFlag();
@@ -255,6 +279,58 @@ final class SettingsSudoAndStrikeSelfTestLibrary
 
             if ($u1 !== null || $u2 !== null || ! ($u3 instanceof ResponseInterface) || $u3->getStatusCode() !== 429 || $guestBehindSameNat !== null) {
                 $failures[] = '[C10] ThrottleFilter did not isolate authenticated user bucket from shared NAT IP bucket';
+            }
+
+            // [A1] Authenticated actor `http_403` never records an IP strike
+            $session->set($authSessionKey, ['id' => $userIdA]);
+            Services::resetSingle('auth');
+            IpStrikeBoxLibrary::unblockIp($natIp);
+            $auth403Banned = false;
+            for ($s = 0; $s < 20; $s++) {
+                if (IpStrikeBoxLibrary::recordStrike($natIp, 'http_403', '/forbidden-probe', true)) {
+                    $auth403Banned = true;
+                }
+            }
+            if ($auth403Banned || IpStrikeBoxLibrary::isBlocked($natIp) !== null) {
+                $failures[] = '[A1] Authenticated actor http_403 unexpectedly recorded IP strikes';
+            }
+            $session->remove($authSessionKey);
+            Services::resetSingle('auth');
+
+            // [A1] IPv6 /64 rotation shares the same ThrottleFilter guest bucket
+            $v6IpA    = '2001:db8:abcd:12::1';
+            $v6IpB    = '2001:db8:abcd:12::ffff';
+            $v6Bucket = 'throttle_selftest_throttle_' . IpStrikeBoxLibrary::subjectKey($v6IpA);
+            $throttler->remove($v6Bucket);
+            $reqV6A = new IncomingRequest($appCfg, new SiteURI($appCfg, 'login'), null, new UserAgent());
+            $reqV6A->setMethod('POST');
+            $reqV6A->setGlobal('server', ['REMOTE_ADDR' => $v6IpA]);
+            $reqV6B = new IncomingRequest($appCfg, new SiteURI($appCfg, 'login'), null, new UserAgent());
+            $reqV6B->setMethod('POST');
+            $reqV6B->setGlobal('server', ['REMOTE_ADDR' => $v6IpB]);
+            $v6First  = $filter->before($reqV6A, ['1', '60', 'selftest_throttle']);
+            $v6Second = $filter->before($reqV6B, ['1', '60', 'selftest_throttle']);
+            $throttler->remove($v6Bucket);
+            if ($v6First !== null || ! ($v6Second instanceof ResponseInterface) || $v6Second->getStatusCode() !== 429) {
+                $failures[] = '[A1] ThrottleFilter failed to share IPv6 /64 prefix bucket across rotated interface IDs';
+            }
+
+            // [C1] RequestContext::syncLightweightLocale() honors configured `Site.defaultLanguage`
+            $origDefLang = setting('Site.defaultLanguage');
+            try {
+                service('settings')->set('Site.defaultLanguage', 'de');
+                $reqDe      = new IncomingRequest($appCfg, new SiteURI($appCfg, 'missing-404-page'), null, new UserAgent());
+                $resolvedDe = \Modules\SettingsMng\Services\RequestContext::current()->syncLightweightLocale($reqDe);
+                if ($resolvedDe !== 'de') {
+                    $failures[] = '[C1] syncLightweightLocale() ignored Site.defaultLanguage=de (got ' . $resolvedDe . ')';
+                }
+            } finally {
+                if ($origDefLang === null) {
+                    service('settings')->forget('Site.defaultLanguage');
+                } else {
+                    service('settings')->set('Site.defaultLanguage', $origDefLang);
+                }
+                \Modules\SettingsMng\Services\RequestContext::current()->syncLocale($origReq);
             }
 
             $throttler->remove($userBucketA);

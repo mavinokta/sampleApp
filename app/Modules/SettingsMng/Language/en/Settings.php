@@ -75,6 +75,8 @@ return [
     'sec_subtitle'      => 'User registration permissions, two-factor authentication, and maintenance mode control.',
     'reg_title'           => 'New User Registrations',
     'reg_desc'            => 'When enabled, visitors can register a new account via the registration screen.',
+    'email_act_title'     => 'Require Email Activation on Registration',
+    'email_act_desc'      => 'When enabled, newly registered accounts remain inactive until the 6-digit email verification code is confirmed.',
     'google_login_title'  => 'Google Sign-In & Registration (OAuth 2.0)',
     'google_login_desc'   => 'When enabled and Google OAuth credentials are configured on the server, shows the "Continue with Google" button on login and registration pages.',
     'twofa_title'       => 'Two-Factor Email Verification (2FA)',
@@ -96,7 +98,7 @@ return [
     // Messages
     'no_access'            => 'You do not have permission to access site settings.',
     'no_save_access'       => 'You do not have permission to modify site settings.',
-    'auth_security_superadmin_only' => 'Only a superadmin can change 2FA enforcement, registration, and Google sign-in settings.',
+    'auth_security_superadmin_only' => 'Only a superadmin can change 2FA enforcement, email activation, registration, and Google sign-in settings.',
     'unauthorized'         => 'Unauthorized access.',
     'saved_success'        => 'Site settings saved successfully.',
     'updated_success'      => 'Site settings updated successfully.',

@@ -476,4 +476,46 @@ export function buildUserMngPermissionsFormData(groups, perms, inlinePwd = '') {
   return fd
 }
 
+/**
+ * Applies a successful active/passive status toggle response to reactive list rows, KPI counters, and SPA memory cache.
+ *
+ * @param {Record<string, any>} user       Target user row object
+ * @param {number}              oldActive  Previous numeric active state (`0` or `1`)
+ * @param {number}              newActive  Optimistic target numeric active state (`0` or `1`)
+ * @param {Record<string, any>} data       Parsed server JSON response
+ * @param {Record<string, any>} usersRef   Reactive `users` ref
+ * @param {Record<string, any>} summaryRef Reactive `summary` ref
+ * @returns {void}
+ */
+export function applyUserActiveToggleSuccess(user, oldActive, newActive, data, usersRef, summaryRef) {
+  const uid = Number(user.id)
+  user.active = data.active !== undefined ? Number(data.active) : newActive
+  usermngMemoryCache.users = [...usersRef.value]
+  if (oldActive !== user.active) {
+    summaryRef.value.active = Math.max(0, Number(summaryRef.value.active || 0) + (user.active ? 1 : -1))
+    summaryRef.value.inactive = Math.max(0, Number(summaryRef.value.inactive || 0) + (user.active ? -1 : 1))
+    usermngMemoryCache.summary = { ...summaryRef.value }
+  }
+  if (usermngMemoryCache.detailsById[uid]?.user) {
+    usermngMemoryCache.detailsById[uid].user.active = Boolean(user.active)
+  }
+}
+
+/**
+ * Removes a deleted user row from reactive state and recomputes KPI summary counters in `usermngMemoryCache`.
+ *
+ * @param {number|string}       deletedId  Deleted user ID
+ * @param {Record<string, any>} usersRef   Reactive `users` ref
+ * @param {Record<string, any>} summaryRef Reactive `summary` ref
+ * @returns {void}
+ */
+export function applyUserDeleteSuccess(deletedId, usersRef, summaryRef) {
+  const numericId = Number(deletedId)
+  usersRef.value = usersRef.value.filter((u) => Number(u.id) !== numericId)
+  usermngMemoryCache.users = [...usersRef.value]
+  delete usermngMemoryCache.detailsById[numericId]
+  summaryRef.value = computeUserListSummaryFromRows(usersRef.value)
+  usermngMemoryCache.summary = { ...summaryRef.value }
+}
+
 export default USERMNG_API

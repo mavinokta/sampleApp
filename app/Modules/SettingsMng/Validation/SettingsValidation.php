@@ -214,6 +214,13 @@ final class SettingsValidation
                     'in_list' => 'Settings.validation.invalid_choice',
                 ],
             ],
+            'requireEmailActivation' => [
+                'label'  => 'Settings.email_act_title',
+                'rules'  => ['permit_empty', 'in_list[0,1,true,false,on]'],
+                'errors' => [
+                    'in_list' => 'Settings.validation.invalid_choice',
+                ],
+            ],
             'allowGoogleLogin' => [
                 'label'  => 'Settings.google_login_title',
                 'rules'  => ['permit_empty', 'in_list[0,1,true,false,on]'],

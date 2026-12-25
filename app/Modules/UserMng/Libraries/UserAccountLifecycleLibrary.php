@@ -40,10 +40,43 @@ final class UserAccountLifecycleLibrary
     }
 
     /**
+     * Checks whether an inactive user account holds an active Shield registration activation identity
+     * (`email_activate`) while an `*Activator` registration action is configured in `Auth.actions['register']`.
+     *
+     * Distinguishes genuinely pending post-registration accounts (which Shield's `Session::attempt()`
+     * must route to `/auth/a/show`) from admin-deactivated `active = 0` accounts.
+     *
+     * @param ShieldUser $user Target Shield user entity
+     *
+     * @return bool
+     */
+    public static function hasPendingEmailActivation(ShieldUser $user): bool
+    {
+        if ($user->isBanned() || $user->active || (int) ($user->id ?? 0) <= 0) {
+            return false;
+        }
+
+        $actions        = function_exists('setting') ? (array) (setting('Auth.actions') ?? []) : [];
+        $registerAction = (string) ($actions['register'] ?? '');
+        if ($registerAction === '' || ! str_contains($registerAction, 'Activator')) {
+            return false;
+        }
+
+        try {
+            /** @var UserIdentityModel $identityModel */
+            $identityModel = model(UserIdentityModel::class);
+
+            return $identityModel->getIdentityByType($user, Session::ID_TYPE_EMAIL_ACTIVATE) !== null;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    /**
      * Checks whether a Shield user account is blocked from signing in (banned or admin-deactivated).
      *
-     * Preserves Shield's pending activation state (`active = 0` with null status) only when an
-     * `*Activator` registration action is explicitly configured in `Auth.actions['register']`.
+     * Preserves Shield's pending activation state (`active = 0` with an active `email_activate` identity)
+     * strictly for `POST /login` so Shield can prompt `/auth/a/show`, while blocking deactivated accounts.
      *
      * @param ShieldUser $user Target Shield user entity
      *
@@ -56,11 +89,7 @@ final class UserAccountLifecycleLibrary
         }
 
         if (! $user->active) {
-            $actions        = function_exists('setting') ? (array) (setting('Auth.actions') ?? []) : [];
-            $registerAction = (string) ($actions['register'] ?? '');
-            $hasActivator   = $registerAction !== '' && str_contains($registerAction, 'Activator');
-
-            return ! $hasActivator;
+            return ! self::hasPendingEmailActivation($user);
         }
 
         return false;

@@ -8,6 +8,7 @@ use CodeIgniter\Filters\FilterInterface;
 use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
+use CodeIgniter\Session\Handlers\FileHandler;
 use Modules\ModuleMng\Libraries\ModuleDiscoveryLibrary;
 use Modules\SettingsMng\Libraries\IpStrikeBoxLibrary;
 use Modules\SettingsMng\Libraries\SecurityPolicyLibrary;
@@ -120,8 +121,9 @@ final class IpGuardFilter implements FilterInterface
             try {
                 $policy    = SecurityPolicyLibrary::getPolicy();
                 $getLimit  = (int) ($policy['globalGetLimitPerMinute'] ?? self::GET_RATE_CAPACITY);
+                $bucketKey = $this->resolveGetThrottleBucketKey($request, $ip);
                 $throttler = service('throttler');
-                if ($throttler->check('throttle_get_global_' . IpStrikeBoxLibrary::subjectKey($ip), $getLimit, MINUTE) === false) {
+                if ($throttler->check($bucketKey, $getLimit, MINUTE) === false) {
                     $retryAfter = max(1, (int) $throttler->getTokentime());
 
                     return $this->buildTooManyRequestsResponse($request, $retryAfter, false);
@@ -186,6 +188,63 @@ final class IpGuardFilter implements FilterInterface
     }
 
     /**
+     * Resolves the global `GET` rate-limit bucket key without starting a PHP session (`[KI-21]`, `[A1]`).
+     *
+     * Keys active authenticated actors by user ID (`throttle_get_global_u{id}`), isolates verified
+     * existing `FileHandler` browser sessions behind shared office NATs (`throttle_get_global_s_{hash}`),
+     * and falls back to IPv4 / IPv6 `/64` subject keying for guests and forged cookies.
+     *
+     * @param RequestInterface $request Current HTTP request
+     * @param string           $ip      Client IP address
+     *
+     * @return string
+     */
+    private function resolveGetThrottleBucketKey(RequestInterface $request, string $ip): string
+    {
+        if (function_exists('auth')) {
+            try {
+                $hasActiveSession = session_status() === PHP_SESSION_ACTIVE;
+                if (! $hasActiveSession && is_cli()) {
+                    $sessField        = (string) (config('Auth')->sessionConfig['field'] ?? 'user');
+                    $hasActiveSession = session()->get($sessField) !== null;
+                }
+                if ($hasActiveSession && auth('session')->loggedIn()) {
+                    $actorId = max(0, (int) (auth('session')->id() ?? 0));
+                    if ($actorId > 0) {
+                        return 'throttle_get_global_u' . $actorId;
+                    }
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+
+        if (session_status() !== PHP_SESSION_ACTIVE && $request instanceof IncomingRequest) {
+            try {
+                $sessionCfg = config('Session');
+                if (($sessionCfg->driver ?? '') === FileHandler::class) {
+                    $cookieName = (string) ($sessionCfg->cookieName ?: 'ci_session');
+                    $cookieVal  = $cookieName !== '' ? (string) ($request->getCookie($cookieName) ?? '') : '';
+                    if (preg_match('/\A[0-9a-f]{32}\z/', $cookieVal) === 1) {
+                        $rawSavePath = trim((string) ($sessionCfg->savePath ?? ''));
+                        if ($rawSavePath === '') {
+                            $rawSavePath = trim((string) ini_get('session.save_path'));
+                        }
+                        $savePath    = rtrim($rawSavePath !== '' ? $rawSavePath : (WRITEPATH . 'session'), '/\\');
+                        $ipPrefix    = ! empty($sessionCfg->matchIP) ? md5((string) $request->getIPAddress()) : '';
+                        $sessionFile = $savePath . DIRECTORY_SEPARATOR . $cookieName . $ipPrefix . $cookieVal;
+                        if (is_file($sessionFile)) {
+                            return 'throttle_get_global_s_' . md5($cookieVal);
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+
+        return 'throttle_get_global_' . IpStrikeBoxLibrary::subjectKey($ip);
+    }
+
+    /**
      * Checks whether the normalized path is a superadmin IP-ban recovery endpoint
      * (core `settings`/`login`/`logout` or an active module's `banRecoveryPrefixes`).
      *
@@ -236,7 +295,7 @@ final class IpGuardFilter implements FilterInterface
     private function buildTooManyRequestsResponse(RequestInterface $request, int $retryAfter, bool $isAutoBan): ResponseInterface
     {
         $ctx = RequestContext::current();
-        $ctx->syncLightweightLocale($request);
+        $ctx->syncLightweightLocale($request, false);
 
         $minutes = max(1, (int) ceil($retryAfter / 60));
         $message = $isAutoBan

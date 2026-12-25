@@ -378,3 +378,59 @@ export const syncRoleMngMemoryCache = (cache, state) => {
   cache.auditHistory = [...state.auditHistory]
 }
 
+/**
+ * Builds `FormData` for RoleMng member removal or direct-permission revocation with optional Sudo password.
+ *
+ * @param {Record<string, any>|null} payload   Key-value form fields
+ * @param {string}                   inlinePwd Optional Sudo Mode confirmation password
+ * @returns {FormData}
+ */
+export const buildRoleMngConfirmFormData = (payload, inlinePwd = '') => {
+  const fd = new FormData()
+  Object.entries(payload || {}).forEach(([k, v]) => fd.append(k, String(v)))
+  if (inlinePwd) {
+    fd.append('sudo_password', inlinePwd)
+  }
+  return fd
+}
+
+/**
+ * Applies RoleMng mutation response payload fields to reactive refs and members modal state.
+ *
+ * @param {Record<string, any>} data         Parsed API response object
+ * @param {Record<string, any>} refs         Reactive refs bundle
+ * @param {Record<string, any>} membersModal Reactive members modal state
+ * @returns {void}
+ */
+export const applyRoleMngMutationPayload = (data, refs, membersModal) => {
+  if (Array.isArray(data.groups)) {
+    refs.groups.value = data.groups
+    if (refs.selectedGroup.value) {
+      const updatedSel = data.groups.find((g) => g.name === refs.selectedGroup.value.name)
+      if (updatedSel) {
+        refs.selectedGroup.value = { ...updatedSel }
+      }
+    }
+  }
+  if (data.groupMatrix && typeof data.groupMatrix === 'object') {
+    refs.groupMatrix.value = data.groupMatrix
+  }
+  if (data.groupMatrixHashes && typeof data.groupMatrixHashes === 'object') {
+    refs.groupMatrixHashes.value = data.groupMatrixHashes
+  }
+  if (typeof data.uniqueAssignedUsers === 'number') {
+    refs.uniqueAssignedUsers.value = data.uniqueAssignedUsers
+  }
+  if (Array.isArray(data.members)) {
+    membersModal.members = data.members
+  }
+  if (data.directPermissions) {
+    refs.directPermissions.value = data.directPermissions
+  }
+  if (Array.isArray(data.auditHistory)) {
+    refs.auditHistory.value = data.auditHistory
+  }
+}
+
+
+

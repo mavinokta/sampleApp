@@ -75,6 +75,8 @@ return [
     'sec_subtitle'      => 'Benutzerregistrierungsrechte, Zwei-Faktor-Authentifizierung und Steuerung des Wartungsmodus.',
     'reg_title'           => 'Neue Benutzerregistrierungen',
     'reg_desc'            => 'Wenn aktiviert, können Besucher über den Registrierungsbildschirm ein neues Konto erstellen.',
+    'email_act_title'     => 'E-Mail-Aktivierung bei Registrierung erzwingen',
+    'email_act_desc'      => 'Wenn aktiviert, bleiben neu registrierte Konten bis zur Bestätigung des 6-stelligen E-Mail-Verifizierungscodes inaktiv.',
     'google_login_title'  => 'Google-Anmeldung & -Registrierung (OAuth 2.0)',
     'google_login_desc'   => 'Wenn aktiviert und Google-OAuth-Zugangsdaten auf dem Server konfiguriert sind, wird auf den Anmelde- und Registrierungsseiten die Schaltfläche „Mit Google fortfahren“ angezeigt.',
     'twofa_title'       => 'Zwei-Faktor-E-Mail-Verifizierung (2FA)',
@@ -96,7 +98,7 @@ return [
     // Messages
     'no_access'            => 'Sie sind nicht berechtigt, auf die Website-Einstellungen zuzugreifen.',
     'no_save_access'       => 'Sie sind nicht berechtigt, die Website-Einstellungen zu ändern.',
-    'auth_security_superadmin_only' => 'Nur ein Superadmin darf 2FA-Pflicht, Registrierung und Google-Anmeldung ändern.',
+    'auth_security_superadmin_only' => 'Nur ein Superadmin darf 2FA-Pflicht, E-Mail-Aktivierung, Registrierung und Google-Anmeldung ändern.',
     'unauthorized'         => 'Unbefugter Zugriff.',
     'saved_success'        => 'Website-Einstellungen wurden erfolgreich gespeichert.',
     'updated_success'      => 'Website-Einstellungen wurden erfolgreich aktualisiert.',

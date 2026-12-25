@@ -37,6 +37,7 @@
             allowLanguageSwitch: true,
             allowThemeSwitch: true,
             allowRegistration: true,
+            requireEmailActivation: true,
             allowGoogleLogin: true,
             force2FA: false,
             maintenanceMode: false,
@@ -215,6 +216,7 @@
                     this.allowLanguageSwitch = Boolean(p.allowLanguageSwitch);
                     this.allowThemeSwitch = Boolean(p.allowThemeSwitch);
                     this.allowRegistration = Boolean(p.allowRegistration);
+                    this.requireEmailActivation = Boolean(p.requireEmailActivation);
                     this.allowGoogleLogin = Boolean(p.allowGoogleLogin);
                     this.force2FA = Boolean(p.force2FA);
                     this.maintenanceMode = Boolean(p.maintenanceMode);
@@ -310,11 +312,12 @@
             /**
              * Checks whether any Sudo-protected authentication toggle changed from its loaded server value.
              *
-             * @returns {boolean} True when `allowRegistration`, `allowGoogleLogin`, or `force2FA` changed
+             * @returns {boolean} True when `allowRegistration`, `requireEmailActivation`, `allowGoogleLogin`, or `force2FA` changed
              */
             hasAuthSecurityFlagChanges() {
                 const p = this.initData || {};
                 return Boolean(this.allowRegistration) !== Boolean(p.allowRegistration)
+                    || Boolean(this.requireEmailActivation) !== Boolean(p.requireEmailActivation)
                     || Boolean(this.allowGoogleLogin) !== Boolean(p.allowGoogleLogin)
                     || Boolean(this.force2FA) !== Boolean(p.force2FA);
             },
@@ -384,6 +387,7 @@
                 this.allowLanguageSwitch = Boolean(p.allowLanguageSwitch);
                 this.allowThemeSwitch = Boolean(p.allowThemeSwitch);
                 this.allowRegistration = Boolean(p.allowRegistration);
+                this.requireEmailActivation = Boolean(p.requireEmailActivation);
                 this.allowGoogleLogin = Boolean(p.allowGoogleLogin);
                 this.force2FA = Boolean(p.force2FA);
                 this.maintenanceMode = Boolean(p.maintenanceMode);

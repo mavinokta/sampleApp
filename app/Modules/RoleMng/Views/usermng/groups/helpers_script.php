@@ -259,6 +259,59 @@
             }
 
             return data;
+        },
+
+        /**
+         * Builds a `FormData` payload for member/permission mutations with optional Sudo password.
+         *
+         * @param {Record<string, any>|null} payload   Key-value form parameters
+         * @param {string}                   [inlinePwd=''] Optional Sudo Mode password
+         * @returns {FormData}
+         */
+        buildConfirmFormData(payload, inlinePwd = '') {
+            const fd = new FormData();
+            Object.entries(payload || {}).forEach(([k, v]) => fd.append(k, String(v)));
+            if (inlinePwd) {
+                fd.append('sudo_password', inlinePwd);
+            }
+            return fd;
+        },
+
+        /**
+         * Synchronizes RoleMng server mutation fields into reactive Alpine component state.
+         *
+         * @param {Record<string, any>} ctx  Alpine component instance
+         * @param {Record<string, any>} data Parsed server response
+         * @returns {void}
+         */
+        applyMutationPayload(ctx, data) {
+            if (Array.isArray(data.groups)) {
+                ctx.groups = data.groups;
+                if (ctx.selectedGroup) {
+                    const updatedSel = data.groups.find((g) => g.name === ctx.selectedGroup.name);
+                    if (updatedSel) {
+                        ctx.selectedGroup = { ...updatedSel };
+                    }
+                }
+            }
+            if (data.groupMatrix && typeof data.groupMatrix === 'object') {
+                ctx.groupMatrix = data.groupMatrix;
+            }
+            if (data.groupMatrixHashes && typeof data.groupMatrixHashes === 'object') {
+                ctx.groupMatrixHashes = data.groupMatrixHashes;
+            }
+            if (typeof data.uniqueAssignedUsers === 'number') {
+                ctx.uniqueAssignedUsers = data.uniqueAssignedUsers;
+            }
+            if (Array.isArray(data.members)) {
+                ctx.membersModal.members = data.members;
+            }
+            if (data.directPermissions) {
+                ctx.directPermissions = data.directPermissions;
+            }
+            if (Array.isArray(data.auditHistory)) {
+                ctx.auditHistory = data.auditHistory;
+            }
         }
     };
 </script>

@@ -70,7 +70,7 @@ final class SudoFilter implements FilterInterface
             $fallbackUrl
         );
 
-        return redirect()->to($redirectUrl)->with('error', lang('Settings.sec_policy.sudo_required'));
+        return redirect()->to($redirectUrl)->withInput()->with('error', lang('Settings.sec_policy.sudo_required'));
     }
 
     /**

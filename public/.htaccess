@@ -19,7 +19,7 @@ Options -Indexes
     RewriteRule \.map$ - [R=404,L]
 
     # Block script and active markup execution under uploads/ on both Apache and OpenLiteSpeed
-    RewriteRule (^|/)uploads/.*\.(php\d?|phtml|phar|pl|py|cgi|sh|asp|aspx|jsp|svg|js|html?)$ - [F,L,NC]
+    RewriteRule (^|/)uploads/.*\.(php\d?|phtml|phar|pl|py|cgi|sh|asp|aspx|jsp|svg|[mc]?js|html?)$ - [F,L,NC]
 
     # Redirect Trailing Slashes (official CI4 4.7.7 rule)
     RewriteCond %{REQUEST_FILENAME} !-d

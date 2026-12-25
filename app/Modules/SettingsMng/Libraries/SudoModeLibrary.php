@@ -30,7 +30,7 @@ final class SudoModeLibrary
      *
      * @var list<string>
      */
-    public const AUTH_SECURITY_FLAGS = ['force2FA', 'allowRegistration', 'allowGoogleLogin'];
+    public const AUTH_SECURITY_FLAGS = ['force2FA', 'requireEmailActivation', 'allowRegistration', 'allowGoogleLogin'];
 
     /**
      * Extracts the optional inline Sudo password (`sudo_password` / `sudoPassword`) from a request payload.

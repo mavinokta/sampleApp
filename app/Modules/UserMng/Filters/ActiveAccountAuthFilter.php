@@ -33,7 +33,8 @@ final class ActiveAccountAuthFilter implements FilterInterface
      */
     public function before(RequestInterface $request, $arguments = null)
     {
-        if ((function_exists('is_cli') && is_cli()) || ! ($request instanceof IncomingRequest)) {
+        $isSelfTest = function_exists('is_cli') && is_cli() && ($arguments[0] ?? '') === 'selftest_active_auth';
+        if ((function_exists('is_cli') && is_cli() && ! $isSelfTest) || ! ($request instanceof IncomingRequest)) {
             return null;
         }
 
@@ -75,9 +76,10 @@ final class ActiveAccountAuthFilter implements FilterInterface
             }
 
             $user = (new UserModel())->findByCredentials(['email' => $email]);
-            if ($user instanceof ShieldUser && UserAccountLifecycleLibrary::isUserBlockedFromAuth($user)) {
+            if ($user instanceof ShieldUser && (UserAccountLifecycleLibrary::isUserBlockedFromAuth($user) || ! $user->active)) {
                 // Return the same neutral confirmation view as Shield's MagicLinkController
-                // without creating a token or sending mail, preventing account enumeration.
+                // without creating a token or sending mail, preventing account enumeration
+                // and blocking pre-account takeover of unactivated registrations (`[A5]`).
                 $messageView = (string) (setting('Auth.views')['magic-link-message'] ?? '\Modules\UserMng\Views\auth\magic_link_message');
 
                 return service('response')
@@ -101,7 +103,7 @@ final class ActiveAccountAuthFilter implements FilterInterface
             }
 
             $user = (new UserModel())->findById((int) $identity->user_id);
-            if (! $user instanceof ShieldUser || UserAccountLifecycleLibrary::isUserBlockedFromAuth($user)) {
+            if (! $user instanceof ShieldUser || UserAccountLifecycleLibrary::isUserBlockedFromAuth($user) || ! $user->active) {
                 $identityModel->delete($identity->id);
 
                 return redirect()->route('login')

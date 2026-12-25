@@ -184,6 +184,14 @@ final class ProfileSelfTestHelperLibrary
                 if (! $migrated || $legActive === null || $legActive->isRevoked() || $legRevoked === null || ! $legRevoked->isRevoked() || ! $legacyGone) {
                     $failures[] = 'Legacy settings JSON lazy migration to user_devices failed';
                 }
+
+                // 4d. [A4] revokeAllOtherDevices($uid, false, false) purges all remember tokens without wiping PATs unless requested
+                $remModel->whereIn('selector', [$targetSel, $otherSel])->delete();
+                $remModel->insert(['user_id' => $uid, 'selector' => $otherSel, 'hashedValidator' => hash('sha256', 'v3'), 'expires' => $remExpires]);
+                UserDeviceTracker::revokeAllOtherDevices($uid, false, false);
+                if ($remModel->getRememberToken($otherSel) !== null) {
+                    $failures[] = '[A4] revokeAllOtherDevices did not purge unlinked remember-me token';
+                }
             } finally {
                 $remModel->whereIn('selector', [$targetSel, $otherSel])->delete();
                 $model->where('user_id', $uid)

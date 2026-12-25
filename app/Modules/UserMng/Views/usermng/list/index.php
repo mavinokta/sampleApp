@@ -329,7 +329,7 @@ $currentEngine = session()->get('frontend_engine') ?? ($frontendEngine ?? 'html'
                                     <td class="p-3.5 font-mono text-xs text-muted whitespace-nowrap">
                                         <?= esc($uLastActive ?: lang('UserMng.never_active')) ?>
                                     </td>
-                                    <td class="p-3.5 text-center" x-data="{ uActive: <?= $uActive ? 1 : 0 ?> }">
+                                    <td class="p-3.5 text-center" x-data="{ uActive: <?= $uActive ? 1 : 0 ?> }" @usermng-active-updated.window="if ($event.detail.id === <?= (int) $uId ?>) { uActive = $event.detail.active }">
                                         <?php if ($uIsSelf || ! $rowCanManage): ?>
                                             <button
                                                 type="button"

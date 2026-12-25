@@ -6,6 +6,7 @@
  */
 import { ref } from 'vue'
 import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
+import SudoConfirmModal from '@/components/common/SudoConfirmModal.vue'
 import { useI18n } from '@/composables/useI18n'
 import { useToast } from '@/composables/useToast'
 import { navigateTo } from '@/composables/usePageRouter'
@@ -20,6 +21,8 @@ const errorMsg = ref((typeof window !== 'undefined' && window.vueFlash?.error) |
 const submitting = ref(false)
 const showPassword = ref(false)
 const passwordCopied = ref(false)
+const sudoModalOpen = ref(false)
+const sudoModalError = ref('')
 
 const oldSource = (typeof window !== 'undefined' && window.vueOld) || {}
 if (typeof window !== 'undefined' && window.vueOld) {
@@ -75,13 +78,15 @@ const handleCopyPassword = () => {
 }
 
 /**
- * Validates passwords and submits the new user form via CSRF-protected POST.
+ * Validates passwords and submits the new user form via CSRF-protected POST with Sudo Mode support.
  *
+ * @param {string} [inlinePwd=''] Optional Sudo Mode confirmation password
  * @returns {Promise<void>}
  */
-const handleSubmit = async () => {
+const handleSubmit = async (inlinePwd = '') => {
   errorMsg.value = ''
   successMsg.value = ''
+  sudoModalError.value = ''
 
   if (form.value.password !== form.value.password_confirm) {
     errorMsg.value = t('UserMng.addmodul.password_confirm_matches')
@@ -101,11 +106,15 @@ const handleSubmit = async () => {
     formData.append('password_confirm', form.value.password_confirm)
     formData.append('group', form.value.group || defaultGroupKey)
     formData.append('active', form.value.active ? '1' : '0')
+    if (typeof inlinePwd === 'string' && inlinePwd) {
+      formData.append('sudo_password', inlinePwd)
+    }
 
     const res = await usermngHttp.post(USERMNG_API.addSave, formData)
     const data = res.data
 
     if (data && data.success) {
+      sudoModalOpen.value = false
       usermngMemoryCache.users = null
       usermngMemoryCache.summary = null
       addToast({
@@ -119,7 +128,13 @@ const handleSubmit = async () => {
       window.scrollTo({ top: 0, behavior: 'smooth' })
     }
   } catch (err) {
+    const status = err?.response?.status
     const resp = err && err.response ? err.response.data : null
+    if (status === 428 || resp?.sudoRequired) {
+      sudoModalError.value = sudoModalOpen.value ? ((resp && resp.message) || t('App.sudo.required')) : ''
+      sudoModalOpen.value = true
+      return
+    }
     errorMsg.value = (resp && resp.message) || t('UserMng.addmodul.create_error')
     window.scrollTo({ top: 0, behavior: 'smooth' })
   } finally {
@@ -162,7 +177,7 @@ const handleSubmit = async () => {
 
     <!-- Form Container Card -->
     <div class="card card-body">
-      <form @submit.prevent="handleSubmit" class="space-y-6">
+      <form @submit.prevent="handleSubmit()" class="space-y-6">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
           <!-- Column 1: Account Info -->
           <div class="space-y-4">
@@ -285,5 +300,7 @@ const handleSubmit = async () => {
         </div>
       </form>
     </div>
+
+    <SudoConfirmModal v-model:is-open="sudoModalOpen" :loading="submitting" :error="sudoModalError" input-id="vue-usermng-add-sudo-pwd" @confirm="handleSubmit" />
   </div>
 </template>

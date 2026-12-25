@@ -10,7 +10,7 @@ use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Modules\LegalMng\Libraries\LegalRenderer;
 use Modules\LegalMng\Models\LegalPageModel;
-use Modules\SettingsMng\Libraries\HostProfileLibrary;
+use Modules\SettingsMng\Services\RequestContext;
 
 /**
  * LegalConsentFilter (`app/Modules/LegalMng/Filters/LegalConsentFilter.php`)
@@ -71,11 +71,9 @@ final class LegalConsentFilter implements FilterInterface
             service('language')->setLocale($locale);
         }
         $message = lang('LegalMng.register_consent_required');
+        $ctx     = RequestContext::current();
 
-        $isAjaxOrJson = ($request instanceof IncomingRequest && $request->isAJAX())
-            || str_contains(strtolower($request->getHeaderLine('Accept')), 'application/json');
-
-        if ($isAjaxOrJson) {
+        if ($ctx->wantsJson($request)) {
             return service('response')
                 ->noCache()
                 ->setStatusCode(422)
@@ -85,10 +83,7 @@ final class LegalConsentFilter implements FilterInterface
                 ]);
         }
 
-        $rawPath  = (string) $request->getUri()->getPath();
-        $cleanUri = class_exists(HostProfileLibrary::class)
-            ? HostProfileLibrary::normalizeRoutePath($rawPath)
-            : trim($rawPath, '/');
+        $cleanUri    = $ctx->normalizedPath($request);
         $targetRoute = str_starts_with($cleanUri, 'auth/google/complete') ? 'auth/google/complete' : 'register';
 
         return redirect()->to(site_url($targetRoute))->withInput()->with('error', $message);

@@ -151,6 +151,40 @@ final class IpStrikeBoxLibrary
     }
 
     /**
+     * Checks whether the current request belongs to an already-authenticated Shield session or Bearer PAT actor
+     * without starting a new PHP session on cookie-less or forged-cookie traffic (`[KI-21]`, `[A1]`).
+     *
+     * @return bool
+     */
+    public static function isCurrentActorAuthenticated(): bool
+    {
+        if (! function_exists('auth')) {
+            return false;
+        }
+
+        try {
+            $hasActiveSession = session_status() === PHP_SESSION_ACTIVE;
+            if (! $hasActiveSession && is_cli()) {
+                $sessField        = (string) (config('Auth')->sessionConfig['field'] ?? 'user');
+                $hasActiveSession = session()->get($sessField) !== null;
+            }
+
+            if ($hasActiveSession && auth('session')->loggedIn()) {
+                return true;
+            }
+
+            $req = service('request');
+            if ($req instanceof IncomingRequest && $req->hasHeader('Authorization') && auth('tokens')->loggedIn()) {
+                return true;
+            }
+        } catch (\Throwable $e) {
+            return false;
+        }
+
+        return false;
+    }
+
+    /**
      * Checks whether the current Shield authenticated actor belongs to `superadmin`.
      *
      * @return bool
@@ -262,6 +296,9 @@ final class IpStrikeBoxLibrary
         if (filter_var($ip, FILTER_VALIDATE_IP) === false || self::isCurrentActorExemptSuperadmin()) {
             return false;
         }
+        if ($reason === 'http_403' && self::isCurrentActorAuthenticated()) {
+            return false;
+        }
         if ($reason === 'http_404' && self::isBenign404Path($path)) {
             return false;
         }
@@ -290,9 +327,11 @@ final class IpStrikeBoxLibrary
                 $cache->save($curKey, $curCount, $windowTtl);
             }
 
-            $prevRaw   = $cache->get($prevKey);
-            $prevCount = is_numeric($prevRaw) ? max(0, (int) $prevRaw) : 0;
-            $strikes   = $curCount + $prevCount;
+            $prevRaw         = $cache->get($prevKey);
+            $prevCount       = is_numeric($prevRaw) ? max(0, (int) $prevRaw) : 0;
+            $elapsedInWindow = $now % self::STRIKE_WINDOW_SECONDS;
+            $prevWeight      = (self::STRIKE_WINDOW_SECONDS - $elapsedInWindow) / self::STRIKE_WINDOW_SECONDS;
+            $strikes         = $curCount + (int) round($prevCount * $prevWeight);
 
             $policy       = SecurityPolicyLibrary::getPolicy();
             $thresholdMap = [

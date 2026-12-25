@@ -75,6 +75,8 @@ return [
     'sec_subtitle'      => 'Sisteme kayıt olma izinleri, iki adımlı güvenlik ve bakım modu kontrolü.',
     'reg_title'           => 'Yeni Kullanıcı Kayıtları',
     'reg_desc'            => 'Açık olduğunda dışarıdan yeni kullanıcılar kayıt ekranını kullanarak hesap oluşturabilir.',
+    'email_act_title'     => 'Yeni Kayıtlarda E-Posta Aktivasyonu Zorunluluğu',
+    'email_act_desc'      => 'Açık olduğunda yeni açılan hesaplar e-posta adresine gönderilen 6 haneli doğrulama kodu onaylanana kadar aktifleşmez.',
     'google_login_title'  => 'Google ile Giriş & Kayıt (OAuth 2.0)',
     'google_login_desc'   => 'Açık olduğunda ve sunucuda Google OAuth istemci anahtarları tanımlıysa giriş/kayıt ekranlarında "Google ile Devam Et" butonu gösterilir.',
     'twofa_title'       => 'İki Faktörlü E-Posta Doğrulaması (2FA)',
@@ -96,7 +98,7 @@ return [
     // Messages
     'no_access'            => 'Site ayarlarına erişim yetkiniz bulunmamaktadır.',
     'no_save_access'       => 'Site ayarlarını değiştirme yetkiniz bulunmamaktadır.',
-    'auth_security_superadmin_only' => '2FA zorunluluğu, kayıt ve Google giriş ayarlarını yalnızca superadmin değiştirebilir.',
+    'auth_security_superadmin_only' => '2FA zorunluluğu, e-posta aktivasyonu, kayıt ve Google giriş ayarlarını yalnızca superadmin değiştirebilir.',
     'unauthorized'         => 'Yetkisiz erişim.',
     'saved_success'        => 'Site ayarları başarıyla kaydedildi.',
     'updated_success'      => 'Site ayarları başarıyla güncellendi.',

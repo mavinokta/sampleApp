@@ -42,11 +42,11 @@ $routes->group('usermng', ['namespace' => 'Modules\UserMng\Controllers', 'filter
     $routes->get('reset', 'UserMngListController::reset', ['filter' => ['custom_permission:usermng.access', 'session', 'throttle:60,60,usermng_read']]);
     $routes->get('index/(:num)', 'UserMngListController::index/$1', ['filter' => ['custom_permission:usermng.access', 'session', 'throttle:60,60,usermng_read']]);
     $routes->post('delete/(:num)', 'UserMngListController::delete/$1', ['filter' => ['custom_permission:usermng.action', 'session', 'throttle:20,60,usermng_write', 'sudo']]);
-    $routes->post('active/(:num)', 'UserMngListController::active/$1', ['filter' => ['custom_permission:usermng.action', 'session', 'throttle:20,60,usermng_write']]);
+    $routes->post('active/(:num)', 'UserMngListController::active/$1', ['filter' => ['custom_permission:usermng.action', 'session', 'throttle:20,60,usermng_write', 'sudo']]);
 
     // Add controller routes
     $routes->get('add', 'UserMngAddController::index', ['filter' => ['custom_permission:usermng.action', 'session', 'throttle:60,60,usermng_read']]);
-    $routes->post('add/save', 'UserMngAddController::save', ['filter' => ['custom_permission:usermng.action', 'session', 'throttle:20,60,usermng_write']]);
+    $routes->post('add/save', 'UserMngAddController::save', ['filter' => ['custom_permission:usermng.action', 'session', 'throttle:20,60,usermng_write', 'sudo']]);
 
     // Profile controller routes
     $routes->get('edit/(:num)', 'UserMngProfileController::index/$1', ['filter' => ['custom_permission:usermng.view,usermng.action', 'session', 'throttle:60,60,usermng_read']]);

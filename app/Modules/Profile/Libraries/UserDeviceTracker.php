@@ -39,6 +39,17 @@ final class UserDeviceTracker
     private static string $capturedSessionId = '';
 
     /**
+     * Resets per-request captured logout identifiers (safe for FrankenPHP Worker Mode between requests).
+     *
+     * @return void
+     */
+    public static function resetRuntimeState(): void
+    {
+        self::$capturedDeviceId  = '';
+        self::$capturedSessionId = '';
+    }
+
+    /**
      * Parses readable Browser, Operating System, and Icon metadata from a User-Agent string.
      *
      * @param string $ua Raw HTTP `User-Agent` header value
@@ -547,23 +558,26 @@ final class UserDeviceTracker
 
     /**
      * Revokes device sessions in O(K) via `user_devices`, deletes their backing session records,
-     * marks revocation tombstones (`revoked_at`), and clears Remember-Me/PAT tokens via Shield APIs.
+     * marks revocation tombstones (`revoked_at`), and purges other devices' Remember-Me tokens
+     * while preserving the current device's `remember_selector` and Bearer PATs by default (`[A4]`).
      *
-     * @param int  $userId            Target Shield user ID
-     * @param bool $keepCurrentDevice When false (or when actor != target), revokes 100% of sessions including current
+     * @param int  $userId             Target Shield user ID
+     * @param bool $keepCurrentDevice  When false (or when actor != target), revokes 100% of sessions including current
+     * @param bool $revokeAccessTokens When true, also revokes all Bearer Personal Access Tokens (`shield_auth_tokens`)
      *
      * @return int Total number of revoked device sessions
      */
-    public static function revokeAllOtherDevices(int $userId, bool $keepCurrentDevice = true): int
+    public static function revokeAllOtherDevices(int $userId, bool $keepCurrentDevice = true, bool $revokeAccessTokens = false): int
     {
         if ($userId <= 0) {
             return 0;
         }
 
-        $isSelfActor     = ! is_cli() && function_exists('auth') && auth()->loggedIn() && (int) (auth()->id() ?? 0) === $userId;
-        $preserveCurrent = $keepCurrentDevice && $isSelfActor;
-        $currentDeviceId = $preserveCurrent ? self::getOrCreateCurrentDeviceId() : '';
-        $currentSessId   = $preserveCurrent ? (string) session_id() : '';
+        $isSelfActor       = ! is_cli() && function_exists('auth') && auth()->loggedIn() && (int) (auth()->id() ?? 0) === $userId;
+        $preserveCurrent   = $keepCurrentDevice && $isSelfActor;
+        $currentDeviceId   = $preserveCurrent ? self::getOrCreateCurrentDeviceId() : '';
+        $currentSessId     = $preserveCurrent ? (string) session_id() : '';
+        $preservedSelector = $preserveCurrent ? ProfileSecurityLifecycleLibrary::resolveCurrentRememberSelector() : '';
 
         $model = new UserDeviceModel();
         $model->importLegacySettingsIfPresent($userId);
@@ -574,6 +588,10 @@ final class UserDeviceTracker
 
         foreach ($activeRows as $row) {
             if ($preserveCurrent && (string) $row->device_id === $currentDeviceId) {
+                if ($preservedSelector === '') {
+                    $preservedSelector = trim((string) ($row->remember_selector ?? ''));
+                }
+
                 continue;
             }
 
@@ -594,15 +612,27 @@ final class UserDeviceTracker
 
         $model->pruneExcessRevokedRows($userId);
 
-        // Purge Remember-Me and Access Token records via official Shield APIs
+        // Purge any remaining/orphan Remember-Me tokens except the preserved current device selector
         try {
-            $user = auth()->getProvider()->findById($userId);
-            if ($user instanceof \CodeIgniter\Shield\Entities\User) {
-                auth('session')->forget($user);
-                $user->revokeAllAccessTokens();
+            $rememberModel = model(\CodeIgniter\Shield\Models\RememberModel::class);
+            $remBuilder    = $rememberModel->where('user_id', $userId);
+            if ($preserveCurrent && $preservedSelector !== '') {
+                $remBuilder->where('selector !=', $preservedSelector);
             }
+            $remBuilder->delete();
         } catch (\Throwable $e) {
-            // Non-fatal if Shield provider is unavailable
+            // Non-fatal if RememberModel is unavailable
+        }
+
+        if ($revokeAccessTokens) {
+            try {
+                $user = auth()->getProvider()->findById($userId);
+                if ($user instanceof \CodeIgniter\Shield\Entities\User) {
+                    $user->revokeAllAccessTokens();
+                }
+            } catch (\Throwable $e) {
+                // Non-fatal if Shield provider is unavailable
+            }
         }
 
         return $revokedCount;

@@ -85,7 +85,7 @@ $alpinePayload = [
             membersModal: { open: false, loading: false, group: null, members: [], search: '' },
             membersRequestSeq: 0,
             confirmModal: { open: false, busy: false, action: '', title: '', desc: '', detail: '', confirmLabel: '', payload: null },
-            sudoModal: { open: false, password: '', error: '' },
+            sudoModal: { open: false, password: '', error: '', target: 'save_group' },
             saving: false,
             toasts: [],
             toastCounter: 0,
@@ -213,33 +213,7 @@ $alpinePayload = [
              * @returns {void}
              */
             applyMutationResponseData(data) {
-                if (Array.isArray(data.groups)) {
-                    this.groups = data.groups;
-                    if (this.selectedGroup) {
-                        const updatedSel = data.groups.find((g) => g.name === this.selectedGroup.name);
-                        if (updatedSel) {
-                            this.selectedGroup = { ...updatedSel };
-                        }
-                    }
-                }
-                if (data.groupMatrix && typeof data.groupMatrix === 'object') {
-                    this.groupMatrix = data.groupMatrix;
-                }
-                if (data.groupMatrixHashes && typeof data.groupMatrixHashes === 'object') {
-                    this.groupMatrixHashes = data.groupMatrixHashes;
-                }
-                if (typeof data.uniqueAssignedUsers === 'number') {
-                    this.uniqueAssignedUsers = data.uniqueAssignedUsers;
-                }
-                if (Array.isArray(data.members)) {
-                    this.membersModal.members = data.members;
-                }
-                if (data.directPermissions) {
-                    this.directPermissions = data.directPermissions;
-                }
-                if (Array.isArray(data.auditHistory)) {
-                    this.auditHistory = data.auditHistory;
-                }
+                ui.applyMutationPayload(this, data);
             },
 
             /**
@@ -511,8 +485,8 @@ $alpinePayload = [
                     }
                     if (data && data.sudoRequired) {
                         this.sudoModal = this.sudoModal.open
-                            ? { open: true, password: '', error: data.message || <?= json_encode(lang('App.sudo.required'), $jsonFlags) ?> }
-                            : { open: true, password: '', error: '' };
+                            ? { open: true, target: 'save_group', password: '', error: data.message || <?= json_encode(lang('App.sudo.required'), $jsonFlags) ?> }
+                            : { open: true, target: 'save_group', password: '', error: '' };
                         return;
                     }
                     if (data && data.conflict) {
@@ -522,7 +496,7 @@ $alpinePayload = [
                         return;
                     }
                     if (data && data.success) {
-                        this.sudoModal = { open: false, password: '', error: '' };
+                        this.sudoModal = { open: false, password: '', error: '', target: 'save_group' };
                         const synced = Array.isArray(data.savedPermissions) ? [...data.savedPermissions] : [...this.selectedPermissions];
                         this.selectedPermissions = synced;
                         this.groupMatrix[this.selectedGroup.name] = [...synced];
@@ -650,11 +624,12 @@ $alpinePayload = [
             },
 
             /**
-             * Executes confirmed group-switch discard, member removal, or direct-permission revocation.
+             * Executes confirmed group-switch discard, member removal, or direct-permission revocation with Sudo Mode support.
              *
+             * @param {string} [inlinePwd=''] Optional Sudo Mode confirmation password
              * @returns {Promise<void>}
              */
-            async executeConfirmAction() {
+            async executeConfirmAction(inlinePwd = '') {
                 const action = this.confirmModal.action;
                 if (action === 'discard_switch') {
                     const targetGroup = this.confirmModal.payload && this.confirmModal.payload.group;
@@ -672,14 +647,21 @@ $alpinePayload = [
                     return;
                 }
                 this.confirmModal.busy = true;
+                this.sudoModal.error = '';
                 try {
-                    const fd = new FormData();
-                    Object.entries(this.confirmModal.payload || {}).forEach(([k, v]) => fd.append(k, String(v)));
+                    const fd = ui.buildConfirmFormData(this.confirmModal.payload, inlinePwd);
                     const data = await ui.requestJson(this.csrf, this.urls, url, { method: 'POST', body: fd });
                     if (data && data.redirected) {
                         return;
                     }
+                    if (data && data.sudoRequired) {
+                        this.sudoModal = this.sudoModal.open
+                            ? { open: true, target: 'confirm_action', password: '', error: data.message || <?= json_encode(lang('App.sudo.required'), $jsonFlags) ?> }
+                            : { open: true, target: 'confirm_action', password: '', error: '' };
+                        return;
+                    }
                     if (data && data.success) {
+                        this.sudoModal = { open: false, password: '', error: '', target: 'save_group' };
                         this.applyMutationResponseData(data);
                         this.confirmModal.open = false;
                         this.addToast('success', <?= json_encode(lang('RoleMng.toast_success_title'), $jsonFlags) ?>, data.message || '');
@@ -690,6 +672,23 @@ $alpinePayload = [
                     this.addToast('error', <?= json_encode(lang('RoleMng.toast_error_title'), $jsonFlags) ?>, <?= json_encode(lang('RoleMng.connection_error_msg'), $jsonFlags) ?>);
                 } finally {
                     this.confirmModal.busy = false;
+                }
+            },
+
+            /**
+             * Dispatches Sudo Mode password confirmation to the active matrix save or member/permission revocation.
+             *
+             * @returns {void}
+             */
+            submitSudoConfirm() {
+                if (!this.sudoModal.password || !this.sudoModal.password.trim()) {
+                    this.sudoModal.error = <?= json_encode(lang('App.sudo.required'), $jsonFlags) ?>;
+                    return;
+                }
+                if (this.sudoModal.target === 'confirm_action') {
+                    this.executeConfirmAction(this.sudoModal.password);
+                } else {
+                    this.saveGroup(this.sudoModal.password);
                 }
             }
         };

@@ -7,9 +7,12 @@ namespace Modules\SettingsMng\Libraries;
 use CodeIgniter\Events\Events;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\Shield\Authentication\Actions\Email2FA;
+use CodeIgniter\Shield\Authentication\Actions\EmailActivator;
+use CodeIgniter\Shield\Models\RememberModel;
 use Modules\MenuMng\Models\MenuModel;
 use Modules\ModuleMng\Libraries\ModuleManager;
 use Modules\ModuleMng\Models\SystemActivityLogModel;
+use Modules\Profile\Models\UserDeviceModel;
 use Modules\SettingsMng\Handlers\CachedDatabaseHandler;
 use Modules\SettingsMng\Services\RequestContext;
 use Modules\ThemeMng\Libraries\LangFlagSvgLibrary;
@@ -81,29 +84,33 @@ final class SettingsStateLibrary
             array_unshift($rawEngines, $defaultEngine);
         }
 
-        $siteTitle = (string) (setting('Site.siteTitle') ?? lang('App.fallback_brand.title'));
+        $siteTitle          = (string) (setting('Site.siteTitle') ?? lang('App.fallback_brand.title'));
+        $storedActions      = (array) (setting('Auth.actions') ?? []);
+        $storedRegAction    = (string) ($storedActions['register'] ?? '');
+        $hasStoredActivator = $storedRegAction !== '' && str_contains($storedRegAction, 'Activator');
 
         return [
-            'siteTitle'           => $siteTitle,
-            'siteSlogan'          => setting('Site.siteSlogan') ?? lang('App.fallback_brand.slogan'),
-            'siteEmail'           => setting('Site.siteEmail') ?? lang('App.fallback_brand.email'),
-            'sitePhone'           => setting('Site.sitePhone') ?? '',
-            'siteAddress'         => setting('Site.siteAddress') ?? '',
-            'siteFooter'          => setting('Site.siteFooter') ?? ('© ' . date('Y') . ' ' . ($siteTitle ?: lang('App.fallback_brand.title'))),
-            'defaultEngine'       => $defaultEngine,
-            'defaultLanguage'     => $defaultLanguage,
-            'defaultTheme'        => setting('Site.defaultTheme') ?? 'light',
-            'defaultColorTheme'   => LayoutViewData::resolveValidColorTheme((string) (setting('Site.defaultColorTheme') ?? 'Blue_Theme')),
-            'defaultLandingTheme' => self::resolveValidLandingTheme((string) (setting('Site.defaultLandingTheme') ?? '')),
-            'allowEngineSwitch'   => (bool) (setting('Site.allowEngineSwitch') ?? true),
-            'allowLanguageSwitch' => (bool) (setting('Site.allowLanguageSwitch') ?? true),
-            'allowThemeSwitch'    => (bool) (setting('Site.allowThemeSwitch') ?? true),
-            'supportedLanguages'  => array_values(array_unique($rawLangs)),
-            'supportedEngines'    => array_values(array_unique($rawEngines)),
-            'allowRegistration'   => (bool) (setting('Site.allowRegistration') ?? setting('Auth.allowRegistration') ?? true),
-            'allowGoogleLogin'    => (bool) (setting('Site.allowGoogleLogin') ?? setting('Auth.allowGoogleLogin') ?? true),
-            'force2FA'            => (bool) (setting('Site.force2FA') ?? false),
-            'maintenanceMode'     => (bool) (setting('Site.maintenanceMode') ?? false),
+            'siteTitle'              => $siteTitle,
+            'siteSlogan'             => setting('Site.siteSlogan') ?? lang('App.fallback_brand.slogan'),
+            'siteEmail'              => setting('Site.siteEmail') ?? lang('App.fallback_brand.email'),
+            'sitePhone'              => setting('Site.sitePhone') ?? '',
+            'siteAddress'            => setting('Site.siteAddress') ?? '',
+            'siteFooter'             => setting('Site.siteFooter') ?? ('© ' . date('Y') . ' ' . ($siteTitle ?: lang('App.fallback_brand.title'))),
+            'defaultEngine'          => $defaultEngine,
+            'defaultLanguage'        => $defaultLanguage,
+            'defaultTheme'           => setting('Site.defaultTheme') ?? 'light',
+            'defaultColorTheme'      => LayoutViewData::resolveValidColorTheme((string) (setting('Site.defaultColorTheme') ?? 'Blue_Theme')),
+            'defaultLandingTheme'    => self::resolveValidLandingTheme((string) (setting('Site.defaultLandingTheme') ?? '')),
+            'allowEngineSwitch'      => (bool) (setting('Site.allowEngineSwitch') ?? true),
+            'allowLanguageSwitch'    => (bool) (setting('Site.allowLanguageSwitch') ?? true),
+            'allowThemeSwitch'       => (bool) (setting('Site.allowThemeSwitch') ?? true),
+            'supportedLanguages'     => array_values(array_unique($rawLangs)),
+            'supportedEngines'       => array_values(array_unique($rawEngines)),
+            'allowRegistration'      => (bool) (setting('Site.allowRegistration') ?? setting('Auth.allowRegistration') ?? true),
+            'requireEmailActivation' => (bool) (setting('Site.requireEmailActivation') ?? $hasStoredActivator),
+            'allowGoogleLogin'       => (bool) (setting('Site.allowGoogleLogin') ?? setting('Auth.allowGoogleLogin') ?? true),
+            'force2FA'               => (bool) (setting('Site.force2FA') ?? false),
+            'maintenanceMode'        => (bool) (setting('Site.maintenanceMode') ?? false),
         ];
     }
 
@@ -340,7 +347,7 @@ final class SettingsStateLibrary
         }
 
         $boolFields = [
-            'allowRegistration', 'allowGoogleLogin', 'force2FA', 'maintenanceMode',
+            'allowRegistration', 'requireEmailActivation', 'allowGoogleLogin', 'force2FA', 'maintenanceMode',
             'allowEngineSwitch', 'allowLanguageSwitch', 'allowThemeSwitch',
         ];
         foreach ($boolFields as $field) {
@@ -349,21 +356,32 @@ final class SettingsStateLibrary
         }
 
         $allowReg         = self::toBoolFlag($data['allowRegistration'] ?? false);
+        $requireEmailAct  = self::toBoolFlag($data['requireEmailActivation'] ?? false);
         $allowGoogleLogin = self::toBoolFlag($data['allowGoogleLogin'] ?? false);
         $force2FA         = self::toBoolFlag($data['force2FA'] ?? false);
+        $wasForce2FA      = (bool) ($oldSettings['force2FA'] ?? false);
+        $registerAction   = $requireEmailAct ? EmailActivator::class : null;
+        $loginAction      = $force2FA ? Email2FA::class : null;
+
         $settingsService->set('Auth.allowRegistration', $allowReg);
         $settingsService->set('Auth.allowGoogleLogin', $allowGoogleLogin);
         $settingsService->set('Auth.actions', [
-            'register' => null,
-            'login'    => $force2FA ? Email2FA::class : null,
+            'register' => $registerAction,
+            'login'    => $loginAction,
         ]);
 
         try {
-            $authConfig                    = config('Auth');
-            $authConfig->allowRegistration = $allowReg;
-            $authConfig->actions['login']  = $force2FA ? Email2FA::class : null;
+            $authConfig                       = config('Auth');
+            $authConfig->allowRegistration    = $allowReg;
+            $authConfig->actions['register']  = $registerAction;
+            $authConfig->actions['login']     = $loginAction;
         } catch (\Throwable $e) {
             // Ignore when running without Auth config
+        }
+
+        // Invalidate existing 30-day Remember-Me tokens when global 2FA enforcement is newly activated (`[A6]`)
+        if (! $wasForce2FA && $force2FA) {
+            self::purgeAllRememberTokens();
         }
 
         ModuleManager::clearCache();
@@ -546,6 +564,30 @@ final class SettingsStateLibrary
             'googleAuthCallbackUrl'    => site_url('auth/google/callback'),
             'googleProfileCallbackUrl' => site_url('profile/google/callback'),
         ];
+    }
+
+    /**
+     * Purges all active Shield Remember-Me tokens and clears `user_devices.remember_selector` bindings
+     * so pre-existing persistent cookies cannot bypass newly enabled `force2FA` (`[A6]`).
+     *
+     * @return void
+     */
+    private static function purgeAllRememberTokens(): void
+    {
+        try {
+            $rememberModel = model(RememberModel::class);
+            $rememberModel->where('user_id >', 0)->delete();
+        } catch (\Throwable $e) {
+            log_message('warning', '[SettingsMng] RememberModel purge skipped on force2FA enable: ' . $e->getMessage());
+        }
+
+        if (class_exists(UserDeviceModel::class)) {
+            try {
+                (new UserDeviceModel())->clearAllRememberSelectors();
+            } catch (\Throwable $e) {
+                log_message('warning', '[SettingsMng] user_devices selector clear skipped on force2FA enable: ' . $e->getMessage());
+            }
+        }
     }
 
     /**

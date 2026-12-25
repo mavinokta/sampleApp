@@ -333,6 +333,19 @@ final class UserDeviceModel extends Model
     }
 
     /**
+     * Clears all stored `remember_selector` bindings across `user_devices` when global `force2FA`
+     * enforcement invalidates existing persistent Remember-Me tokens (`[A6]`).
+     *
+     * @return void
+     */
+    public function clearAllRememberSelectors(): void
+    {
+        $this->where('remember_selector IS NOT NULL', null, false)
+            ->set(['remember_selector' => null])
+            ->update();
+    }
+
+    /**
      * One-time lazy migration of legacy `Profile.userDevices` / `Profile.revokedDevices`
      * `settings` rows (`context = 'user:{id}'`) into `user_devices`, then removes the legacy keys.
      *
