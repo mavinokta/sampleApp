@@ -5,7 +5,7 @@
 import { useTheme } from '@/composables/useTheme'
 import { useI18n } from '@/composables/useI18n'
 
-const { toggleTheme } = useTheme()
+const { isDarkMode, toggleTheme } = useTheme()
 const { t } = useI18n()
 </script>
 
@@ -17,7 +17,7 @@ const { t } = useI18n()
     :aria-label="t('App.header.toggle_theme')"
     @click.prevent="toggleTheme"
   >
-    <i class="pi pi-sun text-base hidden dark:inline-block"></i>
-    <i class="pi pi-moon text-base dark:hidden"></i>
+    <i v-if="isDarkMode" class="pi pi-sun text-base"></i>
+    <i v-else class="pi pi-moon text-base"></i>
   </button>
 </template>
