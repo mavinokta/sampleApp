@@ -205,7 +205,7 @@ final class SettingsStateLibrary
                 'label'       => $label !== '' ? $label : strtoupper($code),
                 'flag'        => $flags[$code] ?? '🌐',
                 'flagSvg'     => $svg,
-                'flagDataUri' => 'data:image/svg+xml;utf8,' . rawurlencode($svg),
+                'flagDataUri' => LangFlagSvgLibrary::getDataUri($code),
             ];
         }
 

@@ -53,4 +53,28 @@ final class LangFlagSvgLibrary
 
         return self::SVG_MAP[$clean] ?? self::GLOBE_SVG;
     }
+
+    /**
+     * Returns an RFC-3986 encoded standalone `data:image/svg+xml` URI with the required
+     * XML namespace (`xmlns="http://www.w3.org/2000/svg"`) for `<img src="...">` rendering.
+     *
+     * @param string $code ISO 639-1 language code (e.g. `'tr'`, `'en'`, `'de'`).
+     *
+     * @return string Encoded SVG data URI, or empty string when no flag entry exists.
+     */
+    public static function getDataUri(string $code): string
+    {
+        $clean = strtolower(trim($code));
+        if (! isset(self::SVG_MAP[$clean])) {
+            return '';
+        }
+
+        $standaloneSvg = str_replace(
+            '<svg class="w-4 h-3 rounded-[2px] shadow-2xs shrink-0" ',
+            '<svg xmlns="http://www.w3.org/2000/svg" ',
+            self::SVG_MAP[$clean]
+        );
+
+        return 'data:image/svg+xml;charset=utf-8,' . rawurlencode($standaloneSvg);
+    }
 }
